@@ -172,7 +172,7 @@ class PvgisSource:
     def __init__(self, cache_dir: Path, get=pvlib.iotools.get_pvgis_hourly): ...
 ```
 
-- [ ] **Step 1: Write the failing tests.** `fake_get` returns the `(data, metadata)` pair that pvlib 0.16 returns, with columns `poa_direct`, `poa_sky_diffuse`, `poa_ground_diffuse`, `temp_air` and `wind_speed`, and an index at 10 minutes past each hour. It records its keyword arguments in `fake_get.calls`.
+- [x] **Step 1: Write the failing tests.** `fake_get` returns the `(data, metadata)` pair that pvlib 0.16 returns, with columns `poa_direct`, `poa_sky_diffuse`, `poa_ground_diffuse`, `temp_air` and `wind_speed`, and an index at 10 minutes past each hour. It records its keyword arguments in `fake_get.calls`.
 
 ```python
 def test_request_settings(tmp_path):
@@ -228,12 +228,12 @@ def test_missing_end_of_year_is_a_gap():
 
 `failing_get` raises `requests.ConnectionError`. `refusing_get` raises `requests.HTTPError("Location over the sea")`.
 
-- [ ] **Step 2: Run** `pytest tests/test_weather.py -v`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement `weather.py`.** `ghi` is the sum of the direct and sky-diffuse columns, and `dhi` is the sky-diffuse column. Cache each request as compressed CSV plus a JSON file holding the other `WeatherData` fields. The file name uses coordinates rounded to 4 decimals and the years. Write to a temporary file and rename it, so an interrupted download leaves no broken cache. Treat a redirect or non-JSON reply as “could not be reached”.
+- [x] **Step 2: Run** `pytest tests/test_weather.py -v`. Expected: FAIL, module not found.
+- [x] **Step 3: Implement `weather.py`.** `ghi` is the sum of the direct and sky-diffuse columns, and `dhi` is the sky-diffuse column. Cache each request as compressed CSV plus a JSON file holding the other `WeatherData` fields. The file name uses coordinates rounded to 4 decimals and the years. Write to a temporary file and rename it, so an interrupted download leaves no broken cache. Treat a redirect or non-JSON reply as “could not be reached”.
 
   `fill_gaps` (DS-5) works on the frame from any weather source, and the cache keeps the data as downloaded. A gap is a missing hour or an empty value, counted against every hour of the requested years at the minute offset of the data. Gaps of up to 3 hours are interpolated linearly. Longer gaps raise `WeatherGapError` unless `accept_long` is set. They are then filled with the average for the same date and hour in the other years, and refused if no other year has it.
-- [ ] **Step 4: Run** the same command. Expected: PASS.
-- [ ] **Step 5: Commit** with `git commit -m "add PVGIS weather download and cache"`.
+- [x] **Step 4: Run** the same command. Expected: PASS.
+- [x] **Step 5: Commit** with `git commit -m "add PVGIS weather download and cache"`.
 
 ## Task 3: Sunlight on a tilted surface
 
