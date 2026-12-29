@@ -16,7 +16,8 @@ def surface_irradiance(weather: pd.DataFrame, location: Location, tilt_deg: floa
 
     The sun position is taken at the exact timestamps of the weather data. That suits both
     instantaneous values and hourly averages stamped at the centre of the hour.
-    The aoi column is the angle of incidence of direct light, in degrees.
+    The aoi column is the angle of incidence of direct light, in degrees. poa_sky_in_shade is
+    the sky light left when something blocks the sun; it is not part of the total.
     """
     sun = pvlib.solarposition.get_solarposition(
         weather.index, location.latitude, location.longitude)
@@ -36,7 +37,10 @@ def surface_irradiance(weather: pd.DataFrame, location: Location, tilt_deg: floa
         "poa_ground_diffuse": weather.ghi * albedo * (1 - np.cos(np.radians(tilt_deg))) / 2,
     }, index=weather.index)
     out["poa_global"] = out.sum(axis=1)
+    out["poa_sky_in_shade"] = dhi * muneer_factor(tilt_deg, 180, 0, 0, 0)
     out["aoi"] = aoi
+    out["sun_azimuth"] = sun.azimuth
+    out["sun_elevation"] = elevation
     return out
 
 
@@ -46,6 +50,7 @@ def muneer_factor(tilt_deg: float, aoi_deg, elevation_deg, azimuth_diff_deg, bea
     This is the Muneer (1990) model that PVGIS uses, with the constants found in the open
     GRASS r.sun code. azimuth_diff_deg is the sun's azimuth minus the surface's.
     beam_fraction is direct light divided by its value outside the atmosphere.
+    An aoi_deg over 90 gives the factor for a surface in shade.
     """
     if tilt_deg == 0:
         return np.ones(np.shape(aoi_deg))
