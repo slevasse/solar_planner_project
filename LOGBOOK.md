@@ -60,12 +60,14 @@ The requirements specification and the step 1 plan were written on this date. Th
 | D34 | Panels that do not fit give a warning, not an error | The production figure is still useful while the user changes the design | Developer |
 | D35 | Keep 0.3 m free along roof edges by default | A placeholder. It must be checked against mounting guidance before release | Developer |
 
+### 29 December 2026: answers from the owner
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D36 | Default uncertainty: installed cost ±10%, consumption ±15%, production ±5% and yearly price growth ±2 percentage points. Each is drawn independently, from a triangular distribution around its base value. Weather years come from the PVGIS record (was Q1) | The verdict depends on these ranges, so they had to be fixed. The figures are judgement, not measured, and the user can change them. Wider ranges make a clear verdict less likely | Owner |
+| D37 | The 4% discount rate and the price growth include inflation. Maintenance and replacement costs grow by 2% a year (was Q2) | Mixing figures with and without inflation would distort the net present value | Owner |
+| D38 | Peak-power fees become a **Must**, as the new requirement EC-14. EC-8 keeps loan financing as a **Should** (was Q3) | Leaving the fees out misstates savings where a grid company charges them. A separate number keeps one priority per requirement | Owner |
+
 ## Waiting for the owner
 
-These choices affect the verdict. The plan uses the proposed answer until the owner decides.
-
-| No. | Question | Proposed answer |
-| --- | --- | --- |
-| Q1 | Which low and high values does the Monte Carlo simulation use, and how are they spread (EC-7, EC-9)? | Installed cost ±10%, price growth ±2 percentage points, consumption ±15%, production model ±5%, each spread as a triangle around the base value and drawn independently. Weather years are drawn from the PVGIS record |
-| Q2 | Do the 4% discount rate and 2% price growth include inflation? | Yes, both do. Maintenance and replacement costs then need a growth rate as well, proposed at 2% |
-| Q3 | Should peak-power fees become a **Must** (EC-8)? | Yes. Where a grid company charges them, leaving them out misstates savings |
+Nothing at the moment.

@@ -122,7 +122,7 @@ Draw the scene of Task 9 in Plotly with obstacles, panels and shadows, and play 
 
 ### Task 15: Prices and tariffs
 
-**Covers:** IN-13, IN-19, EC-2, EC-8 (peak-power fees), UX-4, QU-4. **Files:** `prices.py`, `tariffs/`. A common price interface with three sources: ENTSO-E with the user's own token, a price file, and a typical hourly pattern around the price on the bill, labelled as an estimate. Fixed, monthly and hourly contracts.
+**Covers:** IN-13, IN-19, EC-2, EC-14, UX-4, QU-4. **Files:** `prices.py`, `tariffs/`. A common price interface with three sources: ENTSO-E with the user's own token, a price file, and a typical hourly pattern around the price on the bill, labelled as an estimate. Fixed, monthly and hourly contracts.
 
 ### Task 16: Matching the period
 
@@ -140,7 +140,7 @@ Draw the scene of Task 9 in Plotly with obstacles, panels and shadows, and play 
 
 ### Task 19: Cases, Monte Carlo and verdict
 
-**Covers:** EC-7, EC-9, UX-5, VI-11 (data). **File:** `verdict.py`. **Needs an answer to Q1 and Q2 in the logbook.** At least 1,000 outcomes with a fixed random seed, so reruns are identical. Without variation it equals the base case.
+**Covers:** EC-7, EC-9, UX-5, VI-11 (data). **File:** `verdict.py`. The ranges are in EC-7 and D36. At least 1,000 outcomes with a fixed random seed, so reruns are identical. Without variation it equals the base case.
 
 ### Task 20: Project storage and jobs
 

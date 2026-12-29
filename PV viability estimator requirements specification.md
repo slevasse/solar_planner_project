@@ -45,7 +45,7 @@ The user must supply the location, orientation, system size, cost and electricit
 | IN-11 | Battery | No | None. When enabled: 10 kWh usable, 5 kW, 90% round-trip efficiency, 15-year life |
 | IN-12 | Obstacles | No | Terrain horizon only |
 | IN-13 | Price zone and tariff: supplier fee, grid fee, energy tax, VAT, export terms | No | Zone from location, with an editable tariff template |
-| IN-14 | Financial settings | No | 25 years, 4% discount rate, yearly price growth of 2% for purchases and 0% for exports, yearly maintenance at 1% of cost |
+| IN-14 | Financial settings | No | 25 years, 4% discount rate, yearly price growth of 2% for purchases and 0% for exports, yearly maintenance at 1% of cost. All of these include inflation, and maintenance and replacement costs grow by 2% a year |
 
 - **IN-15 (Must):** Panel specifications can be typed in, loaded from a file or picked from a built-in library.
 - **IN-16 (Must):** Every input shows its unit and whether its value came from the user, a default or a data service.
@@ -134,13 +134,14 @@ Proposed transparency defaults are 0% for terrain and buildings, 10% for evergre
 - **EC-4 (Must):** Include maintenance, inverter and battery replacement, ageing and price growth.
 - **EC-5 (Must):** Show the battery’s own return separately, by comparing the design with and without it.
 - **EC-6 (Must):** Keep subsidies and taxes in dated, editable rule files, so a rule change needs no code change.
-- **EC-7 (Must):** Run low, base and high cases for price, production, cost and consumption.
-- **EC-8 (Should):** Support loan financing and fees based on peak power.
-- **EC-9 (Must):** Run a Monte Carlo simulation of at least 1,000 outcomes, varying the EC-7 inputs within their low and high values and using different weather years. Report the share with a positive net present value. With all variation switched off, it must match the base case.
+- **EC-7 (Must):** Run low, base and high cases for price, production, cost and consumption. The default ranges are installed cost ±10%, consumption ±15%, production ±5% and yearly price growth ±2 percentage points, all editable.
+- **EC-8 (Should):** Support loan financing.
+- **EC-9 (Must):** Run a Monte Carlo simulation of at least 1,000 outcomes, varying the EC-7 inputs within their low and high values and using different weather years. Each input is drawn independently, from a triangular distribution around its base value. Report the share with a positive net present value. With all variation switched off, it must match the base case.
 - **EC-10 (Must):** Use separate growth rates for purchase and export prices, because more solar on the grid tends to lower midday prices.
 - **EC-11 (Must):** Count negative export prices as a cost, and offer a setting that stops exports during those hours.
 - **EC-12 (Must):** Show when the tax rule file was last checked, and warn when that was over 12 months ago. The project names a maintainer for each country’s file.
 - **EC-13 (Should):** Prompt for costs outside the quote: roof repairs before installation, insurance changes and removal at end of life.
+- **EC-14 (Must):** Include fees based on peak power where the grid company charges them.
 
 **Swedish rules to ship as the first rule file**
 

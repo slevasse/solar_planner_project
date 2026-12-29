@@ -6,12 +6,12 @@
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 20 | 21 | 5 | 35 | 81 |
+| Must | 20 | 21 | 5 | 36 | 82 |
 | Should | 1 | 0 | 0 | 13 | 14 |
 | Could | 0 | 0 | 0 | 2 | 2 |
 | Inputs table | 6 | 3 | 0 | 5 | 14 |
 | Validation | 2 | 0 | 3 | 3 | 8 |
-| **All** | 29 | 24 | 8 | 58 | 119 |
+| **All** | 29 | 24 | 8 | 59 | 120 |
 
 The tool can estimate production from the command line, including shade from terrain, buildings, trees and other panel rows. It cannot yet say whether an installation is worth its cost: household use, prices, economics, the verdict and the graphical interface are all missing. Production and terrain shading have not been checked against PVGIS, because the service is offline.
 
@@ -109,12 +109,13 @@ The tool can estimate production from the command line, including shade from ter
 | EC-5 | Missing | The battery's own return | 18 |
 | EC-6 | Missing | Tax and subsidy rule files | 17 |
 | EC-7 | Missing | Low, base and high cases | 19 |
-| EC-8 | Missing | Loans and peak-power fees | 15, 25 |
+| EC-8 | Missing | Loan financing | 25 |
 | EC-9 | Missing | Monte Carlo simulation | 19 |
 | EC-10 | Missing | Separate price growth | 18 |
 | EC-11 | Missing | Negative export prices | 18 |
 | EC-12 | Missing | Age of the rule file | 17 |
 | EC-13 | Missing | Costs outside the quote | 21 |
+| EC-14 | Missing | Peak-power fees | 15 |
 
 ## Results
 
