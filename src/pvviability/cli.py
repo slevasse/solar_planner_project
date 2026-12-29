@@ -12,14 +12,23 @@ from pathlib import Path
 
 import pandas as pd
 
+from .analysis import Analysis, Simulated, Sources, analyse, simulate_production, with_terrain
+from .consumption import read_meter
 from .layout import check_fit
-from .localtime import to_local
-from .production import ProductionResult, simulate
+from .localtime import timezone_of, to_local
+from .open_meteo import OpenMeteoSource
+from .prices import TOKEN_VARIABLE, UNITS, EntsoePrices, PriceError, read_prices
+from .production import ProductionResult
 from .project import (
-    Project, ProjectError, check_project, load_project, monthly_transparency)
+    MeterData, Project, ProjectError, check_project, load_project, monthly_transparency,
+    save_project)
+from .rules import RuleError, load_rules
+from .tables import TableError
+from .texts import money, number, percent, text, verdict_lines
+from .value import follow_energy
 from .weather import (
-    PVGIS_YEARS, Gap, HorizonSource, PvgisSource, WeatherData, WeatherError, WeatherGapError,
-    WeatherSource, fill_gaps)
+    PVGIS_YEARS, Gap, HorizonSource, PvgisFile, PvgisSource, WeatherError, WeatherGapError,
+    WeatherSource)
 
 LIFETIME_YEARS = 25
 
@@ -34,6 +43,10 @@ STAGE_LABELS = {
     "inverter": "after the inverter",
     "output": "after the inverter's power limit",
 }
+
+UNIT_ENDINGS = {
+    "_per_kwh": " per kWh", "_per_cycle_pct": "% per cycle", "_deg": "°", "_pct": "%",
+    "_m": " m", "_kwh": " kWh", "_kw": " kW", "_a": " A", "_c": " °C"}
 
 # Label and unit of every input except the surfaces.
 INPUTS = {
@@ -57,41 +70,92 @@ INPUTS = {
 }
 
 
-def main(argv: list[str] | None = None, source: WeatherSource | None = None) -> int:
-    """Run the command. source must supply both weather and the terrain horizon."""
+def main(argv: list[str] | None = None, source: WeatherSource | None = None,
+         recent: WeatherSource | None = None) -> int:
+    """Run the command. source replaces PVGIS for weather and terrain, and recent Open-Meteo."""
     args = _parser().parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")  # some Windows consoles lack some letters
-    source = source or PvgisSource(args.cache or default_cache_dir(sys.platform, os.environ))
     try:
         project = load_project(args.project)
-        warnings = check_project(project)
-        if args.command == "scene":
-            return _scene(project, args, source)
-        weather = source.fetch(project.location, *args.years)
-        if project.horizon_deg is None and not args.no_horizon:
-            project = _with_terrain(project, source)
-        frame, gaps = fill_gaps(weather.frame, *args.years, accept_long=args.accept_gaps)
-        result = simulate(project, frame)
-        if args.csv:
-            _write_csv(project, result, args.csv)
+        return COMMANDS[args.command](project, args, source, recent)
     except WeatherGapError as e:
         print("Error: the weather data has long gaps. The longest, in local time:",
               *_longest(e.gaps, project),
               "Add --accept-gaps to fill them with the average of other years.",
               sep="\n", file=sys.stderr)
-        return 1
-    except (ProjectError, WeatherError) as e:
+    except (ProjectError, WeatherError, PriceError, RuleError, TableError) as e:
         print(f"Error: {e}", file=sys.stderr)
-        return 1
     except OSError as e:
         print(f"Error: could not write {e.filename}: {e.strerror}.", file=sys.stderr)
-        return 1
-    print(_report(project, warnings, weather, args.years, gaps, result))
+    return 1
+
+
+def _run(project: Project, args: argparse.Namespace, source, recent) -> int:
+    done = simulate_production(project, _sources(args, source), args.years, args.accept_gaps)
+    if args.csv:
+        _write_csv(done.project, done.production, args.csv)
+    print(_report(done))
     return 0
 
 
-def _scene(project: Project, args: argparse.Namespace, source: HorizonSource) -> int:
+def _verdict(project: Project, args: argparse.Namespace, source, recent) -> int:
+    sources = _sources(args, source)
+    cache = args.cache or default_cache_dir(sys.platform, os.environ)
+    prices = None
+    if args.price_file:
+        prices = read_prices(args.price_file, timezone_of(project.location), args.price_unit)
+    market = None
+    if args.market_prices and prices is None:
+        market = EntsoePrices(os.environ.get(TOKEN_VARIABLE), cache,
+                              project.finance.currency if project.finance else "SEK")
+    sources = replace(
+        sources, market=market, price_file=prices,
+        recent=None if args.no_recent_year else recent or OpenMeteoSource(cache),
+        rules=load_rules(project.country, args.rules) if args.rules else None)
+    result = analyse(project, sources, args.years, args.accept_gaps)
+    if args.csv:
+        write_hours(result, args.csv)
+    print(_verdict_report(result))
+    return 0
+
+
+def _meter(project: Project, args: argparse.Namespace, source, recent) -> int:
+    meter, notes = read_meter(args.file, timezone_of(project.location), args.time_column,
+                              args.use_column, args.accept_gaps)
+    household = project.household
+    if household is None:
+        from .project import Household
+
+        household = Household(meter=meter)
+    else:
+        household = replace(household, meter=meter, yearly_kwh=None, heating_kwh=0.0)
+    project = replace(project, household=household)
+    check_project(project)
+    out = args.out or args.project
+    save_project(project, out)
+    print(*notes, f"Read {sum(meter.kwh):,.0f} kWh over {_days(meter):.0f} days, and saved it in "
+          f"{out}.", sep="\n")
+    return 0
+
+
+def _days(meter: MeterData) -> float:
+    return len(meter.kwh) * meter.step_minutes / 1440
+
+
+def _sources(args: argparse.Namespace, source) -> Sources:
+    cache = args.cache or default_cache_dir(sys.platform, os.environ)
+    pvgis = source or PvgisSource(cache)
+    weather = pvgis
+    if args.weather_file:
+        weather = PvgisFile(args.weather_file)
+    elif args.weather == "open-meteo":
+        weather = source or OpenMeteoSource(cache)
+    return Sources(weather, None if args.no_horizon else pvgis)
+
+
+def _scene(project: Project, args: argparse.Namespace, source: HorizonSource, recent) -> int:
+    check_project(project)
     try:
         from .scene_figure import scene_figure
     except ModuleNotFoundError as e:
@@ -101,21 +165,12 @@ def _scene(project: Project, args: argparse.Namespace, source: HorizonSource) ->
               file=sys.stderr)
         return 1
     if project.horizon_deg is None and not args.no_horizon:
-        project = _with_terrain(project, source)
+        cache = args.cache or default_cache_dir(sys.platform, os.environ)
+        project = with_terrain(project, source or PvgisSource(cache))
     html = scene_figure(project, args.date).to_html(include_plotlyjs=True, auto_play=False)
     args.out.write_text(html, encoding="utf-8")
     print(f"Saved the 3D view to {args.out}. Open it in a browser.")
     return 0
-
-
-def _with_terrain(project: Project, source: HorizonSource) -> Project:
-    try:
-        horizon = source.fetch_horizon(project.location)
-    except WeatherError as e:
-        raise WeatherError(f"The terrain horizon is missing. {e}\n"
-                           "Add --no-horizon to leave hills and mountains out.") from e
-    return replace(project, horizon_deg=horizon.heights_deg,
-                   sources=project.sources | {"horizon_deg": "data service"})
 
 
 def default_cache_dir(platform: str, env: Mapping[str, str]) -> Path:
@@ -131,25 +186,52 @@ def default_cache_dir(platform: str, env: Mapping[str, str]) -> Path:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="pvviability", description="Estimate the electricity production of solar panels.")
+        prog="pvviability", description="Estimate what solar panels produce and are worth.")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run", help="estimate the production of a project")
+    verdict = commands.add_parser("verdict", help="estimate whether a project is worth its cost")
     scene = commands.add_parser("scene", help="save a 3D view with moving shadows as a web page")
-    for command in (run, scene):
+    meter = commands.add_parser("meter", help="read a meter file into a project")
+    for command in (run, verdict, scene, meter):
         command.add_argument("project", type=Path, metavar="PROJECT.json")
+    for command in (run, verdict, scene):
         command.add_argument("--cache", type=Path, metavar="DIR",
-                             help="folder for downloaded weather and terrain")
+                             help="folder for downloaded data")
         command.add_argument("--no-horizon", action="store_true",
                              help="leave out shade from hills and mountains")
+    for command in (run, verdict):
+        command.add_argument("--years", type=_years, default=PVGIS_YEARS, metavar="FIRST-LAST",
+                             help="weather years to use, such as 2005-2023 or 2023 (default: all)")
+        command.add_argument("--csv", type=Path, metavar="OUT.csv", help="save the hourly values")
+        command.add_argument("--accept-gaps", action="store_true",
+                             help="fill weather gaps over 3 hours with the average of other years")
+        command.add_argument("--weather", choices=("pvgis", "open-meteo"), default="pvgis",
+                             help="where the long weather record comes from (default: pvgis)")
+        command.add_argument("--weather-file", type=Path, metavar="FILE",
+                             help="hourly data downloaded from the PVGIS website")
+    verdict.add_argument("--market-prices", action="store_true",
+                         help=f"use ENTSO-E prices, with your token in {TOKEN_VARIABLE}")
+    verdict.add_argument("--price-file", type=Path, metavar="FILE.csv",
+                         help="spot prices without VAT, one per hour or 15 minutes")
+    verdict.add_argument("--price-unit", choices=UNITS, default="SEK/kWh")
+    verdict.add_argument("--no-recent-year", action="store_true",
+                         help="do not download the sunlight of a recent year from Open-Meteo")
+    verdict.add_argument("--rules", type=Path, metavar="RULES.json",
+                         help="your own tax rules instead of the built-in ones")
     scene.add_argument("--date", type=dt.date.fromisoformat, metavar="YYYY-MM-DD",
                        default=dt.date(dt.date.today().year, 6, 21), help="default: 21 June")
     scene.add_argument("--out", type=Path, default=Path("scene.html"), metavar="OUT.html")
-    run.add_argument("--years", type=_years, default=PVGIS_YEARS, metavar="FIRST-LAST",
-                     help="weather years to use, such as 2005-2023 or 2023 (default: all)")
-    run.add_argument("--csv", type=Path, metavar="OUT.csv", help="save hourly production")
-    run.add_argument("--accept-gaps", action="store_true",
-                     help="fill weather gaps over 3 hours with the average of other years")
+    meter.add_argument("file", type=Path, metavar="METER.csv")
+    meter.add_argument("--time-column", metavar="NAME")
+    meter.add_argument("--use-column", metavar="NAME")
+    meter.add_argument("--accept-gaps", action="store_true",
+                       help="fill gaps over 3 hours with the average for the weekday and time")
+    meter.add_argument("--out", type=Path, metavar="OUT.json",
+                       help="save as another project file")
     return parser
+
+
+COMMANDS = {"run": _run, "verdict": _verdict, "scene": _scene, "meter": _meter}
 
 
 def _years(text: str) -> tuple[int, int]:
@@ -168,8 +250,104 @@ def _write_csv(project: Project, result: ProductionResult, path: Path) -> None:
                      date_format="%Y-%m-%dT%H:%M:%SZ")
 
 
-def _report(project: Project, warnings: list[str], weather: WeatherData,
-            years: tuple[int, int], gaps: tuple[Gap, ...], result: ProductionResult) -> str:
+def write_hours(a: Analysis, path: Path) -> None:
+    """Save production, use, battery, grid and price for every step of the compared period."""
+    flows = follow_energy(a.project, a.period)
+    frame = a.period.frame
+    table = pd.DataFrame({
+        "time_local": [t.isoformat() for t in frame.index.tz_convert(a.period.timezone)],
+        "production_kwh": frame.production_kwh, "use_kwh": frame.use_kwh,
+        "import_kwh": flows.imported[:, 0], "export_kwh": flows.exported[:, 0],
+        "battery_kwh": flows.level[:, 0], "spot_per_kwh": frame.spot}, frame.index)
+    with path.open("w", encoding="utf-8", newline="") as f:
+        table.to_csv(f, index_label="time_utc", float_format="%.4f",
+                     date_format="%Y-%m-%dT%H:%M:%SZ")
+
+
+def _verdict_report(a: Analysis) -> str:
+    project, v, value = a.project, a.verdict, a.value
+    currency = project.finance.currency
+    kind, headline, reasons = verdict_lines(a)
+    produced, used = float(value.produced_kwh[0]), float(value.used_kwh[0])
+    self_used = float(value.self_used_kwh[0])
+
+    def amount(x, decimals=0):
+        return money(x, currency, decimals=decimals).replace("\u00a0", " ")
+
+    def years(x):
+        return "not within the period" if x is None else f"{x:.1f} years"
+
+    def rate(x):
+        return "none" if x is None else f"{x:.1%}"
+
+    lines = [project.name, "=" * len(project.name), ""]
+    lines += [f"Warning: {w}" for w in a.warnings]
+    lines += [""] if a.warnings else []
+    lines += [f"Verdict: {kind}", headline, "", *(f"- {r}" for r in reasons), "",
+              text("disclaimer"), "",
+              "An average year with new panels",
+              f"  {'Production':<34}{produced:>10,.0f} kWh"
+              f" ({produced / project.total_kwp:,.0f} per kWp)",
+              f"  {'Sunlight lost to shade':<34}{percent(shade_loss(a), decimals=1):>10}",
+              f"  {'Electricity use':<34}{used:>10,.0f} kWh",
+              f"  {'Own use of the solar power':<34}{self_used:>10,.0f} kWh"
+              f" ({percent(self_used / produced)} of the production)",
+              f"  {'Share of your use covered':<34}{percent(self_used / used):>10}",
+              f"  {'Sold to the grid':<34}{float(value.exported_kwh[0]):>10,.0f} kWh",
+              f"  {'Saved on the electricity bill':<34}"
+              f"{amount(float(value.purchase_saving[0])):>14}",
+              f"  {'Income from sold power':<34}{amount(float(value.export_income[0])):>14}", ""]
+    flow = a.flow
+    lines += [f"Money over {project.finance.years} years",
+              f"  {'Paid at the start, after deductions':<40}{amount(-flow.net[0, 0]):>14}",
+              f"  {'Net present value':<40}{amount(flow.net_present_value[0]):>14}",
+              f"  {'  if everything goes badly':<40}{amount(v.cases['low']):>14}",
+              f"  {'  if everything goes well':<40}{amount(v.cases['high']):>14}",
+              f"  {'Internal rate of return':<40}{rate(flow.internal_rate_of_return()):>14}",
+              f"  {'Payback':<40}{years(flow.payback_years()):>14}",
+              f"  {'Payback, counting interest':<40}"
+              f"{years(flow.payback_years(discounted=True)):>14}",
+              f"  {'Cost per kWh produced, panels only':<40}"
+              f"{amount(a.solar_flow.cost_per_kwh[0], 2):>14}"]
+    if (b := a.battery_flow) is not None:
+        lines += ["The battery on its own",
+                  f"  {'Net present value':<40}{amount(b.net_present_value[0]):>14}",
+                  f"  {'Payback':<40}{years(b.payback_years()):>14}"]
+    lines += ["", "What the net present value depends on (low to high end of the range)"]
+    lines += [f"  {text(e.name)[0].upper() + text(e.name)[1:]:<40}{number(e.low):>12} to "
+              f"{number(e.high):>10}" for e in v.effects]
+    lines += ["", *a.period.notes]
+    if project.tariff.contract == "unknown":
+        lines.append("The contract type is unknown, so the monthly average price is used.")
+    lines += ["", "Inputs", *_inputs(a.project), "", *_source_lines(a.simulated),
+              *a.period.sources]
+    if a.rules is not None:
+        date = project.finance.start_date
+        lines.append(f"Tax rules: {a.rules.country}, last checked {a.rules.last_checked}, for "
+                     f"{date}. Your own values replace them")
+        lines += [f"  {name.replace('_', ' '):<40}{rule['value']:>8}  {rule['source']}"
+                  for name, rule in a.rules.applied(date).items()]
+    return "\n".join(lines)
+
+
+def shade_loss(a: Analysis) -> float:
+    """Return the share of the sunlight on the panels that shade takes away."""
+    stages = a.simulated.production.stages_kwh
+    return 1 - stages["shading"] / stages["sunlight"]
+
+
+def _source_lines(done: Simulated) -> list[str]:
+    first, last = done.years
+    period = f"{first}-{last}" if first != last else str(first)
+    lines = [f"Sunlight and weather: {done.weather.source}, database {done.weather.database}, "
+             f"{period}. Downloaded {done.weather.downloaded_at[:10]}."]
+    if "PVGIS" in done.weather.source:
+        lines.append("  Source: European Commission, Joint Research Centre.")
+    return lines + _gap_lines(done.gaps, done.project)
+
+
+def _report(done: Simulated) -> str:
+    project, warnings, result = done.project, done.warnings, done.production
     yearly = result.yearly()
     average = yearly.mean()
     lifetime = result.lifetime(project.panel, LIFETIME_YEARS)
@@ -206,13 +384,7 @@ def _report(project: Project, warnings: list[str], weather: WeatherData,
 
     lines += ["", "Inputs", *_inputs(project)]
 
-    period = f"{years[0]}-{years[1]}" if years[0] != years[1] else str(years[0])
-    lines += [
-        "",
-        f"Sunlight and weather: {weather.source}, database {weather.database}, {period}",
-        "  Source: European Commission, Joint Research Centre. "
-        f"Downloaded {weather.downloaded_at[:10]}.",
-        *_gap_lines(gaps, project)]
+    lines += ["", *_source_lines(done)]
     return "\n".join(lines)
 
 
@@ -271,6 +443,10 @@ def _inputs(project: Project) -> list[str]:
         elif isinstance(value, bool):
             value = "yes" if value else "no"
         lines.append(f"  {label:<32}{value}{unit} ({project.source_of(key)})")
+    for section in ("household", "battery", "tariff", "finance", "uncertainty"):
+        if (item := getattr(project, section)) is not None and project.finance is not None:
+            lines.append(f"  {section.capitalize()}")
+            lines += _details(project, section, item)
     return lines
 
 
@@ -287,9 +463,14 @@ def _details(project: Project, key: str, item, shown: tuple[str, ...] = ()) -> l
         if f.name in ("name", "panel_count", "kwp", *shown) or value is None:
             continue
         label, unit = f.name, ""
-        for ending, text in (("_deg", "°"), ("_pct", "%"), ("_m", " m")):
+        for ending, name in UNIT_ENDINGS.items():
             if f.name.endswith(ending):
-                label, unit = f.name.removesuffix(ending), text
+                label, unit = f.name.removesuffix(ending), name
+                break
+        if f.name == "meter":
+            value = f"{sum(value.kwh):,.0f} kWh over {_days(value):.0f} days"
+        elif f.name == "peak_fees":
+            value = "; ".join(str(fee) for fee in value) or "none"
         if isinstance(value, bool):
             value = "yes" if value else "no"
         lines.append(f"    {label.replace('_', ' '):<30}{value}{unit}{unit_note} "

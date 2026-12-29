@@ -1,6 +1,6 @@
 # PV viability estimator
 
-Estimates whether a photovoltaic (PV) installation is worth its cost. The project is at an early stage: so far it estimates yearly electricity production, including shade, but not storage or economics.
+Estimates whether a photovoltaic (PV) installation is worth its cost: production with shade, use at home, battery, savings, Swedish tax rules and uncertainty, ending in a verdict. **The production figures have not been validated yet**, see below.
 
 ## Install
 
@@ -20,18 +20,43 @@ pvviability run examples/stockholm.json
 
 The first run downloads sunlight and weather data from [PVGIS](https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis_en) and keeps a copy, so later runs work offline. Only the coordinates and years are sent. All calculations run on your computer.
 
+## Get a verdict
+
+```
+pvviability verdict examples/stockholm_verdict.json
+```
+
+This needs `household`, `tariff` and `finance` in the project file, as in [the example](examples/stockholm_verdict.json). Besides PVGIS, it downloads the sunlight of a recent year from [Open-Meteo](https://open-meteo.com/). Without market prices, it spreads the price on your bill over the hours in a typical pattern, and says so.
+
+| Option | Effect |
+| --- | --- |
+| `--price-file FILE.csv` | Use your own spot prices, without VAT. Add `--price-unit` if they are not in SEK/kWh |
+| `--market-prices` | Use ENTSO-E prices, with your own token in the environment variable `ENTSOE_TOKEN` |
+| `--no-recent-year` | Do not contact Open-Meteo |
+| `--rules RULES.json` | Use your own tax rules instead of [the built-in ones](src/pvviability/data/rules_SE.json) |
+
+The options for `run` below work here too. To use measured electricity use, read a CSV file from your grid company into the project. The data stays on your computer:
+
+```
+pvviability meter my_home.json meter.csv --time-column Start --use-column kWh
+```
+
+## See the site
+
 To see the site in 3D, with shadows moving through a day:
 
 ```
 pvviability scene examples/stockholm_shaded.json --date 2026-06-21 --out scene.html
 ```
 
-Options for `run`:
+## Options for `run`
 
 | Option | Effect |
 | --- | --- |
 | `--years 2005-2023` | Weather years to use, or a single year. The default is all of them |
 | `--csv OUT.csv` | Save production for every hour, in UTC and local time, without ageing |
+| `--weather open-meteo` | Take the long weather record from Open-Meteo instead of PVGIS |
+| `--weather-file FILE` | Use hourly data downloaded from the PVGIS website, with slope 0 and radiation components |
 | `--cache DIR` | Keep downloaded weather in another folder |
 | `--accept-gaps` | Fill weather gaps over 3 hours with the average of other years |
 | `--no-horizon` | Leave out shade from hills and mountains |
@@ -64,6 +89,11 @@ A project is one JSON file. See [examples/stockholm.json](examples/stockholm.jso
 - `rows` splits the panels into rows. Add `row_spacing_m` for free-standing rows on flat ground, measured from the front of one row to the front of the next.
 - `roof_width_m` and `roof_length_m` are optional sizes of the roof across and up the slope. With both, the tool checks that the panels fit.
 - `per_panel` under `inverter` is `true` for optimisers or microinverters. Otherwise the panels of a surface form one string, and shaded panels can hold back the rest.
+- `household`: `yearly_kwh`, and in `heating_kwh` how much of it goes to electric heating. `ev_kwh` and `heat_pump_kwh` add future loads. `main_fuse_a` checks the main fuse.
+- `battery` is optional. `{}` gives a 10 kWh battery.
+- `tariff`: `contract` is `fixed`, `monthly`, `hourly` or `unknown`. `energy_price_per_kwh` is the supplier's price on the bill, including VAT. `grid_fee_per_kwh` and `supplier_fee_per_kwh` include VAT too. `peak_fees` is a list, each with a `price_per_kw` per month.
+- `finance`: `installed_cost` without the battery, `battery_cost`, and optional settings such as `discount_rate_pct`.
+- `country` is `SE`, or `other` if you enter `energy_tax_per_kwh`, `vat_pct` and `subsidy` yourself.
 - `panel`, `inverter` and `losses` are optional, and so is every value inside them. Missing values get defaults.
 
 When the tool saves a project, it writes out every value and lists the ones you did not enter under `sources`. If you edit such a value by hand, remove its line from `sources`.
@@ -71,6 +101,11 @@ When the tool saves a project, it writes out every value and lists the ones you 
 ## Data sources
 
 - Sunlight, weather and terrain: PVGIS, European Commission, Joint Research Centre.
+- Recent sunlight and weather: [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0, with sunlight from EUMETSAT CM SAF SARAH-3 and weather from the Copernicus Climate Change Service.
+- Typical household: house SFH11 in [WPuQ](https://zenodo.org/records/5642902) by Schlemminger and others, CC BY 4.0, scaled.
+- Typical price pattern: averaged ratios derived from [Ember](https://ember-energy.org/data/european-wholesale-electricity-price-data/), CC BY 4.0, based on ENTSO-E.
+- Market prices, only with your own token: ENTSO-E Transparency Platform. Exchange rates: European Central Bank.
+- Tax rules: Swedish law and Skatteverket, with the source of each rule in the rule file.
 - Time zones: OpenStreetMap contributors, through timezonefinder, under the Open Database License.
 
 ## Licence

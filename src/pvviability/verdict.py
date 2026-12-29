@@ -1,0 +1,119 @@
+"""Uncertainty and the verdict: low and high cases, simulated outcomes and what matters most."""
+
+from dataclasses import dataclass, replace
+
+import numpy as np
+
+from .economics import CashFlow, cash_flow
+from .matching import Period
+from .production import ProductionResult, ageing_factor
+from .project import Project
+from .rules import Rules
+from .value import ValueTable
+
+WORTH_IT, MARGINAL, NOT_WORTH_IT = "worth_it", "marginal", "not_worth_it"
+WORTH_IT_SHARE, MARGINAL_SHARE = 0.80, 0.50
+VARIED = ("cost", "consumption", "production", "price_growth")
+
+
+@dataclass(frozen=True)
+class Effect:
+    """Net present value when one input is at the low or the high end of its range."""
+
+    name: str
+    low: float
+    high: float
+
+    @property
+    def size(self) -> float:
+        return abs(self.high - self.low)
+
+
+@dataclass(frozen=True)
+class Verdict:
+    kind: str
+    share_positive: float         # of the simulated outcomes
+    outcomes: np.ndarray          # net present value of each
+    effects: tuple[Effect, ...]   # largest first
+    cases: dict[str, float]       # net present value with all inputs at their worst, base, best
+    break_even_cost: float | None  # highest installed cost, battery not included
+
+
+class Scenario:
+    """Runs the cash flow of one design with inputs moved within their ranges."""
+
+    def __init__(self, project: Project, period: Period, production: ProductionResult,
+                 rules: Rules | None):
+        self.project, self.rules = project, rules
+        matched = period.frame["production_kwh"].sum() / period.years
+        if matched <= 0:
+            raise ValueError("The installation produces nothing in the compared period.")
+        self.weather_years = production.yearly().to_numpy() / matched
+        u, last = project.uncertainty, ageing_factor(project.finance.years, project.panel)
+        self._table = ValueTable(
+            project, period, rules,
+            (self.weather_years.min() * (1 - u.production_pct / 100) * last,
+             self.weather_years.max() * (1 + u.production_pct / 100)),
+            (1 - u.consumption_pct / 100, 1 + u.consumption_pct / 100))
+
+    def base(self) -> CashFlow:
+        return self.run()
+
+    def run(self, cost=0.0, consumption=0.0, production=0.0, price_growth=0.0,
+            weather=None, project: Project | None = None) -> CashFlow:
+        """Run with every input between -1 (low end), 0 (base) and 1 (high end)."""
+        project = project or self.project
+        u, f = project.uncertainty, project.finance
+        weather = self.weather_years.mean() if weather is None else weather
+        production = 1 + np.asarray(production) * u.production_pct / 100
+        if np.ndim(weather) == 2:
+            production = np.atleast_1d(production)[:, None]
+        growth = np.asarray(price_growth) * u.price_growth_points
+        return cash_flow(project, self._table, self.rules, weather * production,
+                         1 + np.asarray(consumption) * u.consumption_pct / 100,
+                         1 + np.asarray(cost) * u.cost_pct / 100,
+                         f.purchase_growth_pct + growth, f.export_growth_pct + growth)
+
+    def simulate(self) -> np.ndarray:
+        """Return the net present value of many outcomes. The same seed gives the same ones."""
+        u = self.project.uncertainty
+        rng = np.random.default_rng(u.seed)
+        draws = {name: rng.triangular(-1, 0, 1, u.outcomes) for name in VARIED}
+        weather = None
+        if u.weather_years:
+            weather = rng.choice(self.weather_years, (u.outcomes, self.project.finance.years))
+        return self.run(**draws, weather=weather).net_present_value
+
+    def break_even_cost(self) -> float | None:
+        """Return the highest installed cost, without battery, that still pays for itself."""
+        def value(cost):
+            finance = replace(self.project.finance, installed_cost=cost)
+            changed = replace(self.project, finance=finance)
+            return float(self.run(project=changed).net_present_value[0])
+
+        low, high = 0.0, self.project.finance.installed_cost
+        if value(low) < 0:
+            return None
+        while value(high) > 0:
+            low, high = high, high * 2
+        while high - low > 1:
+            middle = (low + high) / 2
+            low, high = (middle, high) if value(middle) >= 0 else (low, middle)
+        return low
+
+
+def judge(scenario: Scenario) -> Verdict:
+    outcomes = scenario.simulate()
+    share = float((outcomes > 0).mean())
+    kind = (WORTH_IT if share >= WORTH_IT_SHARE else
+            MARGINAL if share >= MARGINAL_SHARE else NOT_WORTH_IT)
+
+    def value(**inputs):
+        return float(scenario.run(**inputs).net_present_value[0])
+
+    effects = [Effect(name, value(**{name: -1}), value(**{name: 1})) for name in VARIED]
+    better = {e.name: 1 if e.high >= e.low else -1 for e in effects}
+    cases = {"low": value(**{name: -sign for name, sign in better.items()}), "base": value(),
+             "high": value(**better)}
+    return Verdict(kind, share, outcomes, tuple(sorted(effects, key=lambda e: -e.size)), cases,
+                   scenario.break_even_cost())

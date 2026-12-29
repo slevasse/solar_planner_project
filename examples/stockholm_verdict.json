@@ -1,0 +1,11 @@
+{
+  "name": "Stockholm with battery",
+  "location": {"latitude": 59.33, "longitude": 18.07},
+  "surfaces": [
+    {"name": "South roof", "tilt_deg": 35, "azimuth_deg": 180, "panel_count": 20}
+  ],
+  "household": {"yearly_kwh": 14000, "heating_kwh": 8500, "main_fuse_a": 20},
+  "battery": {},
+  "tariff": {"contract": "hourly", "zone": "SE3", "energy_price_per_kwh": 0.80},
+  "finance": {"installed_cost": 145000, "battery_cost": 60000}
+}

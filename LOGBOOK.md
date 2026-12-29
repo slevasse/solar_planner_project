@@ -72,15 +72,43 @@ The requirements specification and the step 1 plan were written on this date. Th
 
 | No. | Decision | Why | Decided by |
 | --- | --- | --- | --- |
-| D39 | Use Plotly for the 3D view, provisionally | The pass mark, set before measuring, was 100 ms per step for the slider and for playback. Only software rendering could be measured, which is slower than a graphics card. The example site took 97 ms and 93 ms. A large site (10 obstacles, 40 panels) took 107 ms and 102 ms, a narrow miss. It becomes final when the owner finds it smooth on a normal computer. Otherwise three.js is tried | Developer |
+| D39 | *Made final by D45.* Use Plotly for the 3D view, provisionally | The pass mark, set before measuring, was 100 ms per step for the slider and for playback. Only software rendering could be measured, which is slower than a graphics card. The example site took 97 ms and 93 ms. A large site (10 obstacles, 40 panels) took 107 ms and 102 ms, a narrow miss. It becomes final when the owner finds it smooth on a normal computer. Otherwise three.js is tried | Developer |
 | D40 | Keep the shapes and shadows apart from the drawing (`scene.py` and `scene_figure.py`) | Replacing Plotly would then touch one file only | Developer |
 | D41 | Show each panel as 24 cells, coloured by the direct light they get | It shows shadows moving across a panel. The production calculation keeps its six points per panel | Developer |
 | D42 | Find the time zone from the coordinates with `timezonefinder` | It works offline and is MIT-licensed. Its map data comes from OpenStreetMap under the ODbL, so it is credited in the README | Developer |
 | D43 | Store UTC, and add a local time column to the CSV file | Meets DS-4. Keeping UTC avoids doubt on the days when the clock changes | Developer |
 | D44 | Plotly is an optional dependency, called `app` | The calculations must work without the interface | Developer |
 
+### 29 December 2026: step 3, household and economics
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D45 | Plotly is final for the 3D view (was Q4, replaces the provisional choice in D39) | The owner found it fast enough | Owner |
+| D46 | The household profile is one real house: SFH11 in the WPuQ dataset (Germany, 2019, CC BY 4.0) | It is close to the median of 37 measured houses in yearly use, season and self-use. An average of all houses is smoother than any real one, and gives 45% self-use instead of 41%. No open Swedish data with one house per series was found | Developer |
+| D47 | Electric heating is a separate input, spread by outdoor temperature below 17 °C, with 20% spread evenly for hot water. Homes above 10,000 kWh without it get a warning | The profile has no heating. Putting heating in the summer would overstate self-use and savings | Developer |
+| D48 | Meter files are stored inside the project file | Keeps a project in one file (ON-1). The data still stays on the user's computer | Developer |
+| D49 | A meter file with times that do not exist in local time is read as standard time all year | Some grid companies never change the clock in their files. Otherwise the summer would be an hour wrong | Developer |
+| D50 | Prices that a household pays are entered including VAT. Spot prices and the energy tax are without VAT | It matches what is printed on bills, on the exchange and in the law | Developer |
+| D51 | Do not use the open price service of the Danish grid company Energinet | Its terms exclude day-ahead prices from the open licence | Developer |
+| D52 | Market prices come from ENTSO-E with the user's own token, or from a file. Exchange rates come from the European Central Bank | No prices are shipped with the tool (OS-6). Not tried on a real ENTSO-E answer, because there is no token | Developer |
+| D53 | Without market prices, the price on the bill follows a typical pattern: the average movement over month and hour in Sweden, 2023 to 2025, from Ember (CC BY 4.0) | Meets UX-4. Only averaged ratios are stored, not prices. It smooths out extreme days, and is always labelled as an estimate. The right to use it should be checked again before release | Developer |
+| D54 | The price comparison uses the calendar year 2025 by default, or the last 365 days of a meter file | A fixed year keeps reruns identical. The user can change `price_year` | Developer |
+| D55 | Recent sunlight comes from Open-Meteo's SARAH-3 data, with each value placed in the middle of its hour | It is the same satellite record as PVGIS. Checked against the sun's position: no time shift | Developer |
+| D56 | Open-Meteo can also supply the long weather record, with `--weather open-meteo`. PVGIS stays the default | It shows that sources can be replaced (QU-4), and works while PVGIS is offline | Developer |
+| D57 | The Swedish deduction is 15% for solar and 50% for batteries, on 97% of the price, up to SEK 50,000 per person | 97% is Skatteverket's standard share for fixed-price contracts. The user can enter another amount | Developer |
+| D58 | The energy tax is SEK 0.362 per kWh from 1 January 2027 | Set by law. The proposed 0.360 from February 2027 is noted in the rule file, but not used until Parliament decides | Developer |
+| D59 | Peak-power fees are entered by the user, and are zero by default | The requirement for all grid companies to have them was withdrawn in 2026, and each company that keeps them has its own model | Developer |
+| D60 | Default grid fee SEK 0.26 per kWh including VAT, from Ellevio's price list of June 2026. Default supplier fee SEK 0.08, a placeholder. Nothing extra for exported power | Fees vary, so users should enter their own. Leaving out the extra is cautious | Developer |
+| D61 | The battery starts empty, only stores solar power, and loses 1% capacity a year and 0.004% per full cycle | Typical figures, to be checked against datasheets before release. Trading on price is optional in the specification (BA-5), and the report says it is not counted | Developer |
+| D62 | Inverter replacement costs SEK 2,000 per kW, and a new battery costs the same as the first, without deduction | Placeholders on the cautious side. Editable | Developer |
+| D63 | Yearly values are calculated exactly at grid points of production, use and battery wear, and read in between | Thousands of outcomes over 25 years would take too long otherwise. The error is below 0.3% of the yearly saving, checked by a test | Developer |
+| D64 | Each simulated year draws its own weather year. Cost, use, production and price growth are drawn once per outcome | Weather varies from year to year, but the other uncertainties last. One draw of price growth moves both purchase and export prices | Developer |
+| D65 | Cost per kWh counts the panels without the battery | It compares solar power with other power, and matches how PVGIS counts it | Developer |
+| D66 | VA-8 uses a spreadsheet with its own formulas, calculated by LibreOffice | It shares no code with the tool | Developer |
+| D67 | Rules take effect by the project's `start_date`, 1 January 2027 by default | A fixed date keeps reruns identical | Developer |
+
 ## Waiting for the owner
 
 | No. | Question | Proposed answer |
 | --- | --- | --- |
-| Q4 | Does the 3D view run smoothly on your computer? | Keep Plotly if it does (D39) |
+| Q5 | Who maintains the Swedish rule file? EC-12 asks for a named person | You, unless someone else takes it on |

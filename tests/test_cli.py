@@ -169,3 +169,51 @@ def test_malformed_years(capsys, years):
     ("darwin", {}, Path.home() / "Library" / "Caches" / "pvviability")])
 def test_default_cache_folder(platform, env, expected):
     assert default_cache_dir(platform, env) == expected
+
+
+VERDICT = ["verdict", str(Path(EXAMPLE).with_name("stockholm_verdict.json")), "--years", "2023",
+           "--no-horizon"]
+
+
+def test_verdict(capsys, tmp_path):
+    f = tmp_path / "hours.csv"
+    assert main([*VERDICT, "--csv", str(f)], source=FakeSource(), recent=FakeSource()) == 0
+    out = capsys.readouterr().out
+    for text in ("Verdict: ", "1,000 simulated futures", "not financial advice", "Payback",
+                 "Internal rate of return", "The battery on its own", "are an estimate",
+                 "yearly                        14000 kWh (user)", "solar deduction pct",
+                 "Mervärdesskattelag", "Sunlight lost to shade", "Ember"):
+        assert text in out, text
+    lines = f.read_text().splitlines()
+    assert lines[0].startswith("time_utc,time_local,production_kwh,use_kwh,import_kwh")
+    assert len(lines) == 8761
+
+
+def test_verdict_with_a_price_file(capsys, tmp_path):
+    f = tmp_path / "prices.csv"
+    index = pd.date_range("2025-01-01", "2026-01-01", freq="h", tz="Europe/Stockholm")
+    f.write_text("time,price\n" + "\n".join(f"{t.isoformat()},50" for t in index))
+    assert main([*VERDICT, "--price-file", str(f), "--price-unit", "öre/kWh"],
+                source=FakeSource(), recent=FakeSource()) == 0
+    out = capsys.readouterr().out
+    assert "your own file" in out and "are an estimate" not in out
+
+
+def test_verdict_errors(capsys, monkeypatch):
+    monkeypatch.delenv("ENTSOE_TOKEN", raising=False)
+    assert main(["verdict", EXAMPLE, "--no-horizon"], source=FakeSource()) == 1
+    assert "household is missing" in capsys.readouterr().err
+    assert main([*VERDICT, "--market-prices"], source=FakeSource(), recent=FakeSource()) == 1
+    assert "ENTSOE_TOKEN" in capsys.readouterr().err
+
+
+def test_meter_file_goes_into_the_project(capsys, tmp_path):
+    csv, out = tmp_path / "m.csv", tmp_path / "p.json"
+    index = pd.date_range("2025-01-01", "2026-01-01", freq="h", tz="Europe/Stockholm",
+                          inclusive="left")
+    csv.write_text("Tid;kWh\n" + "\n".join(f"{t:%Y-%m-%d %H:%M};0,5" for t in index))
+    assert main(["meter", VERDICT[1], str(csv), "--out", str(out)]) == 0
+    assert "Read 4,380 kWh over 365 days" in capsys.readouterr().out
+    assert main(["verdict", str(out), *VERDICT[2:]], source=FakeSource(),
+                recent=FakeSource()) == 0
+    assert "4,380 kWh over 365 days" in capsys.readouterr().out

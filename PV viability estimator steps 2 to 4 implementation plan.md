@@ -21,9 +21,10 @@ Tasks 1 to 6 are in the step 1 plan. Numbering continues here. Step 2 is planned
 
 - [ ] Task 6: waiting for PVGIS
 - [x] Tasks 7 to 11: finished on 29 December 2026. The VA-3 result waits for PVGIS
-- [x] Task 12: finished on 29 December 2026. Plotly is chosen provisionally, see D39 and Q4 in the logbook
-- [ ] Task 13: next
-- [ ] Tasks 14 to 25
+- [x] Task 12: finished on 29 December 2026. Plotly is chosen, see D39 and D45 in the logbook
+- [x] Tasks 13 to 19: finished on 29 December 2026. VA-7 waits for PVGIS
+- [ ] Task 20: next
+- [ ] Tasks 21 to 25
 
 ## Order and milestones
 
