@@ -15,7 +15,8 @@ from .prices import PriceSource, typical_prices
 from .production import simulate
 from .project import Project, ProjectError
 from .rules import Rules
-from .weather import WeatherSource, fill_gaps, fill_period
+from .weather import WeatherSource, fill_period
+from .words import Message
 
 VALUE_YEARS = 3  # weather years to use when there is no matched period
 MAX_PRICE_GAP_HOURS = 3
@@ -42,8 +43,7 @@ def average_spot(project: Project, rules: Rules | None) -> float:
     """Return the yearly spot price, without VAT, behind the price on the bill."""
     t = project.tariff
     if t.energy_price_per_kwh is None:
-        raise ProjectError("Enter energy_price_per_kwh from your electricity bill, or use market "
-                           "prices.")
+        raise ProjectError(Message("error_energy_price"))
     vat = vat_share(project, rules)
     return max(0.0, (t.energy_price_per_kwh - t.supplier_fee_per_kwh) / (1 + vat))
 
@@ -52,7 +52,7 @@ def vat_share(project: Project, rules: Rules | None) -> float:
     if project.tariff.vat_pct is not None:
         return project.tariff.vat_pct / 100
     if rules is None:
-        raise ProjectError("Enter vat_pct, because there are no built-in rules for this country.")
+        raise ProjectError(Message("error_vat"))
     return rules.value("vat_pct", project.finance.start_date) / 100
 
 
@@ -68,8 +68,7 @@ def build_period(project: Project, long_term: pd.DataFrame, rules: Rules | None,
     zone = timezone_of(project.location)
     if recent is None:
         if market is not None or price_file is not None:
-            raise ProjectError("Market prices need the sunlight of the same period. Allow "
-                               "Open-Meteo, or leave the prices out.")
+            raise ProjectError(Message("error_same_period"))
         weather = _last_years(long_term, VALUE_YEARS)
         sources = ()
     else:
@@ -96,9 +95,7 @@ def build_period(project: Project, long_term: pd.DataFrame, rules: Rules | None,
         measured = None
         extra = (typical_use(project.household, hours, zone, temperature)
                  + added_loads(project.household, hours, zone, temperature))
-        notes.append("The electricity use is a typical household scaled to your yearly figure."
-                     if meter is None else
-                     "Your meter data is from another period than the sunlight.")
+        notes.append(Message("note_typical_use" if meter is None else "note_other_meter"))
 
     prices, price_source = _market_prices(project, market, price_file, hours)
     step = _finest_step(measured, prices)
@@ -108,15 +105,15 @@ def build_period(project: Project, long_term: pd.DataFrame, rules: Rules | None,
         frame["use_kwh"] += _refine(measured.to_frame(), step).iloc[:, 0].reindex(frame.index)
     if prices is None:
         frame["spot"] = typical_prices(frame.index, zone, average_spot(project, rules))
-        notes.append("The hourly prices are an estimate: the price on your bill, with the typical "
-                     "Swedish pattern of 2023 to 2025.")
+        notes.append(Message("note_typical_prices"))
         sources += ("Price pattern: derived from Ember (CC BY 4.0), based on ENTSO-E",)
     else:
         frame["spot"] = _align_prices(prices, frame.index)
         sources += (price_source,)
     if project.battery is not None:
-        notes.append("The battery only stores solar power. Charging from the grid when prices are "
-                     "low, and income from grid services, are not counted.")
+        notes.append(Message("note_battery"))
+    if project.tariff.contract == "unknown":
+        notes.append(Message("note_contract"))
     matched = prices is not None and (meter is None or measured is not None)
     return Period(frame, step / 60, zone, matched, tuple(notes), sources)
 
@@ -131,8 +128,7 @@ def _span(project: Project, zone: str, price_file: pd.Series | None):
     meter = project.household.meter
     if meter is not None:
         if not covers_a_year(meter):
-            raise ProjectError("The meter file must cover a whole year. Otherwise, enter the "
-                               "yearly electricity use.")
+            raise ProjectError(Message("error_meter_year"))
         index = meter_series(meter).index
         end = (index[-1] + pd.Timedelta(minutes=meter.step_minutes)).floor("h")
         start = max(index[0].ceil("h"), end - pd.Timedelta(days=365))
@@ -151,7 +147,7 @@ def _market_prices(project, market, price_file, hours):
     if market is None:
         return None, None
     if project.tariff.zone is None:
-        raise ProjectError('Choose the price zone, such as "SE3", to use market prices.')
+        raise ProjectError(Message("error_zone"))
     prices = market.fetch(project.tariff.zone, hours[0], hours[-1] + pd.Timedelta(hours=1))
     return prices, f"Spot prices for {project.tariff.zone}: {market.name}"
 
@@ -186,9 +182,9 @@ def _align_prices(prices: pd.Series, index: pd.DatetimeIndex) -> pd.Series:
     run = missing.groupby((~missing).cumsum()).sum().max()
     if run > limit:
         first = aligned.index[missing][0]
-        raise ProjectError(f"The prices do not cover the whole period. The first one missing is "
-                           f"{first:%Y-%m-%d %H:%M} UTC. They must cover {index[0]:%Y-%m-%d} to "
-                           f"{index[-1]:%Y-%m-%d}.")
+        raise ProjectError(Message(
+            "error_prices_short", missing=f"{first:%Y-%m-%d %H:%M}",
+            start=f"{index[0]:%Y-%m-%d}", end=f"{index[-1]:%Y-%m-%d}"))
     return aligned.interpolate(limit_direction="both")
 
 

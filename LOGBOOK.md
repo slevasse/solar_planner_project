@@ -107,6 +107,18 @@ The requirements specification and the step 1 plan were written on this date. Th
 | D66 | VA-8 uses a spreadsheet with its own formulas, calculated by LibreOffice | It shares no code with the tool | Developer |
 | D67 | Rules take effect by the project's `start_date`, 1 January 2027 by default | A fixed date keeps reruns identical | Developer |
 
+### 29 December 2026: step 4, interface
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D68 | Projects are stored through `ProjectStore`. The local version keeps one JSON file per project in a folder | Meets ON-1 and ON-2. A database can replace it without touching the rest | Developer |
+| D69 | A calculation runs as a job in a thread of the same program, reports each step, and stops between steps when cancelled | Meets ON-4. A calculation takes seconds, so a separate queue would add parts without use | Developer |
+| D70 | Address search uses Nominatim from OpenStreetMap, only when the user presses the button | Free and without an account (UX-4). Its rules forbid searching while the user types. The address is sent nowhere else | Developer |
+| D71 | The panel library is the list from the California Energy Commission that comes with pvlib, plus typical panels | Open and works offline. The list is from 2019, and the interface says so. Newer panels are typed in or loaded from a file | Developer |
+| D72 | All texts are in one file per language, `texts_en.json` and `texts_sv.json`. Warnings and errors carry the name of their text, so they can be shown in either language | A translator needs to edit one file only. A test checks that both files have the same texts and the same gaps to fill in | Developer |
+| D73 | Every chart comes with a table of the same numbers. Colours keep one meaning in all charts, and were checked for colour blindness | Part of UX-7. Two colours have too little contrast against white to stand alone, and the table makes up for it | Developer |
+| D74 | The 3D view shows the house as a simple block under each roof surface, as large as the roof, or as the panels if the roof size is unknown | Panels floating in the air are hard to understand. The block gives no shade on the panels, because it lies behind them | Developer |
+
 ## Waiting for the owner
 
 | No. | Question | Proposed answer |

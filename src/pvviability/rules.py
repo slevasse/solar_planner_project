@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
 
+from .words import Message
+
 MAX_AGE_DAYS = 365
 
 
@@ -41,8 +43,7 @@ class Rules:
     def age_warning(self, today: dt.date) -> str | None:
         if (today - dt.date.fromisoformat(self.last_checked)).days <= MAX_AGE_DAYS:
             return None
-        return (f"The tax rules for {self.country} were last checked on {self.last_checked}, over "
-                "12 months ago. They may be out of date.")
+        return Message("warn_rules", country=self.country, date=self.last_checked)
 
 
 def load_rules(country: str, path: Path | None = None) -> Rules:

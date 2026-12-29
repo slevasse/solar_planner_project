@@ -16,7 +16,9 @@ from .project import Project, ProjectError, check_project
 from .rules import Rules, load_rules
 from .value import YearlyValue, yearly_value
 from .verdict import Scenario, Verdict, judge
-from .weather import Gap, HorizonSource, WeatherData, WeatherError, WeatherSource, fill_gaps
+from .weather import (
+    Gap, HorizonError, HorizonSource, WeatherData, WeatherError, WeatherSource, fill_gaps)
+from .words import Message
 
 Progress = Callable[[float, str], None]  # may raise an exception to stop the calculation
 
@@ -124,7 +126,6 @@ def with_terrain(project: Project, source: HorizonSource) -> Project:
     try:
         horizon = source.fetch_horizon(project.location)
     except WeatherError as e:
-        raise WeatherError(f"The terrain horizon is missing. {e}\n"
-                           "Add --no-horizon to leave hills and mountains out.") from e
+        raise HorizonError(f"{Message('error_horizon')} {e}") from e
     return replace(project, horizon_deg=horizon.heights_deg,
                    sources=project.sources | {"horizon_deg": "data service"})

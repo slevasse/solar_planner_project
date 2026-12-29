@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pvlib
 
-from .layout import axes, panel_corners
+from .layout import axes, check_fit, panel_corners
 from .localtime import timezone_of
 from .project import Location, Obstacle, Project, Surface, Tree
 from .shading import direct_share, outline_corners, sun_directions
@@ -15,6 +15,7 @@ from .shading import direct_share, outline_corners, sun_directions
 ROUND = 12           # sides of trunks and crowns
 CELLS_ACROSS = 4     # cells per panel for drawing shadows on it
 CELLS_UP = 6
+HOUSE_GAP_M = 0.05   # keeps the roof visibly behind the panels
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,27 @@ def obstacle_mesh(obstacle: Obstacle) -> Mesh:
     rings = [_ring(level * ROUND, (level + 1) * ROUND, ROUND) for level in range(len(levels) - 1)]
     return Mesh(np.concatenate([trunk.vertices, crown]),
                 np.concatenate([trunk.triangles, *(r + len(trunk.vertices) for r in rings)]))
+
+
+def house_mesh(project: Project, surface: Surface) -> Mesh | None:
+    """Return the building under a roof surface, down to the ground.
+
+    Its size is that of the roof if it is known, and otherwise of the panels with margins. It is
+    for show only: it lies behind the panels, so it gives them no shade.
+    """
+    if surface.row_spacing_m is not None or surface.z_m <= 0 or surface.tilt_deg > 80:
+        return None  # panels on the ground or on a wall
+    right, up, normal = axes(surface.tilt_deg, surface.azimuth_deg)
+    fit = check_fit(project, surface)
+    width = surface.roof_width_m or fit.needed_width_m
+    length = surface.roof_length_m or fit.needed_length_m
+    base = np.array([surface.x_m, surface.y_m, surface.z_m]) - surface.edge_margin_m * up
+    base = base - HOUSE_GAP_M * normal
+    roof = np.array([base - right * width / 2, base + right * width / 2,
+                     base + right * width / 2 + up * length, base - right * width / 2 + up * length])
+    ground = roof * [1, 1, 0]
+    top = np.array([(0, 1, 2), (0, 2, 3)])
+    return Mesh(np.concatenate([ground, roof]), np.concatenate([top, top + 4, _ring(0, 4, 4)]))
 
 
 def shadow(mesh: Mesh, azimuth_deg: float, elevation_deg: float, ground_m: float = 0.0):

@@ -9,8 +9,10 @@ import datetime as dt
 import json
 import math
 import re
-from dataclasses import MISSING, asdict, dataclass, field, fields
+from dataclasses import MISSING, asdict, dataclass, field, fields, replace
 from pathlib import Path
+
+from .words import Message
 
 SOURCES = ("user", "default", "data service")
 LEAF_MONTHS = range(5, 11)  # May to October
@@ -312,6 +314,20 @@ _SECTIONS = {
     "battery": Battery, "tariff": Tariff, "finance": Finance, "uncertainty": Uncertainty}
 
 
+def with_value(project: Project, key: str, value, source: str = "user") -> Project:
+    """Return the project with one value changed, for a key such as "surfaces[0].gap_m"."""
+    def change(owner, path):
+        if not path:
+            return value
+        step, rest = path[0], path[1:]
+        if isinstance(step, int):
+            return (*owner[:step], change(owner[step], rest), *owner[step + 1:])
+        return replace(owner, **{step: change(getattr(owner, step), rest)})
+
+    changed = change(project, _split(key))
+    return replace(changed, sources=project.sources | {key: source})
+
+
 def monthly_transparency(obstacle: Obstacle) -> tuple[float, ...]:
     """Return the share of light let through in each month, from 0 to 1."""
     pct = obstacle.transparency_pct
@@ -392,20 +408,20 @@ def check_project(project: Project) -> list[str]:
     for f in fields(Losses):
         _check_number(f.name, getattr(project.losses, f.name), 0, 100)
     if project.losses.total_pct > 100:
-        raise ProjectError(f"losses add up to {project.losses.total_pct:g}%, more than 100%.")
+        raise ProjectError(Message("error_losses", total=float(project.losses.total_pct)))
 
     if not project.surfaces:
-        raise ProjectError("surfaces is empty. Add at least one surface.")
+        raise ProjectError(Message("error_no_surface"))
     warnings = []
     for s in project.surfaces:
         warnings += _check_surface(s, p)
         fit = check_fit(project, s)
         if fit.fits is False:
-            warnings.append(
-                f'The {fit.panels} panels on surface "{s.name}" do not fit. They need '
-                f"{fit.needed_width_m:.1f} m across and {fit.needed_length_m:.1f} m up, with "
-                f"margins, but the roof is {s.roof_width_m:g} by {s.roof_length_m:g} m. "
-                f"It has room for at most {fit.most_panels} panels placed this way.")
+            warnings.append(Message(
+                "warn_fit", count=fit.panels, name=s.name,
+                needed_width=round(fit.needed_width_m, 1),
+                needed_length=round(fit.needed_length_m, 1), width=float(s.roof_width_m),
+                length=float(s.roof_length_m), most=fit.most_panels))
     for obstacle in project.obstacles:
         _check_obstacle(obstacle)
     if project.horizon_deg is not None:
@@ -439,8 +455,7 @@ def _check_money(project: Project) -> list[str]:
             from .localtime import timezone_of
 
             if timezone_of(project.location) != "Europe/Stockholm":
-                warnings.append('The place is not in Sweden, but Swedish tax rules are used. Set '
-                                'country to "other", and enter the energy tax, VAT and subsidy.')
+                warnings.append(Message("warn_sweden"))
     u = project.uncertainty
     for name in ("cost_pct", "consumption_pct", "production_pct"):
         _check_number(name, getattr(u, name), 0, below=100)
@@ -454,7 +469,7 @@ def _check_money(project: Project) -> list[str]:
 def _check_household(project: Project) -> list[str]:
     h = project.household
     if (h.yearly_kwh is None) == (h.meter is None):
-        raise ProjectError("Give either yearly_kwh or a meter file, not both or neither.")
+        raise ProjectError(Message("error_use"))
     for name in ("heating_kwh", "ev_kwh", "heat_pump_kwh"):
         _check_number(name, getattr(h, name), 0)
     _check_whole("ev_start_hour", h.ev_start_hour, 0, 23)
@@ -464,17 +479,13 @@ def _check_household(project: Project) -> list[str]:
         _check_number("yearly_kwh", h.yearly_kwh, above=0)
         _check_number("heating_kwh", h.heating_kwh, 0, h.yearly_kwh)
         if h.yearly_kwh > 10_000 and h.heating_kwh == 0:
-            warnings.append(
-                f"The home uses {h.yearly_kwh:,.0f} kWh a year, but none of it is for heating. If "
-                "you heat with electricity, set heating_kwh. Otherwise the summer use, and with "
-                "it the value of the solar power, is overstated.")
+            warnings.append(Message("warn_heating", use=float(round(h.yearly_kwh))))
     if h.main_fuse_a is not None:
         _check_number("main_fuse_a", h.main_fuse_a, above=0)
         if project.ac_rating_kw > project.main_fuse_kw:
-            warnings.append(
-                f"The inverter can deliver {project.ac_rating_kw:.1f} kW, or "
-                f"{project.ac_rating_kw / _KW_PER_A:.1f} A per phase, which is more than the main "
-                f"fuse of {h.main_fuse_a:g} A allows. Ask an electrician or the grid company.")
+            warnings.append(Message(
+                "warn_fuse", power=round(project.ac_rating_kw, 1),
+                current=round(project.ac_rating_kw / _KW_PER_A, 1), fuse=float(h.main_fuse_a)))
     return warnings
 
 
@@ -517,22 +528,21 @@ def _check_finance(f: Finance) -> None:
     try:
         dt.date.fromisoformat(f.start_date)
     except (TypeError, ValueError) as e:
-        raise ProjectError(f"start_date must be a date such as 2027-01-01, not "
-                           f"{f.start_date!r}.") from e
+        raise ProjectError(Message("error_date", value=repr(f.start_date))) from e
 
 
 def _check_surface(s: Surface, panel: Panel) -> list[str]:
-    where = f' for surface "{s.name}"'
+    where = Message("for_surface", name=s.name)
     _check_number("tilt_deg", s.tilt_deg, 0, 90, where=where)
     _check_number("azimuth_deg", s.azimuth_deg, 0, below=360, where=where)
     if (s.panel_count is None) == (s.kwp is None):
-        raise ProjectError(f"Give either panel_count or kwp{where}, not both or neither.")
+        raise ProjectError(Message("error_panel_count", where=where))
     if s.kwp is not None:
         _check_number("kwp", s.kwp, above=0, where=where)
     else:
         _check_number("panel_count", s.panel_count, 1, where=where)
         if s.panel_count != int(s.panel_count):
-            raise ProjectError(f"panel_count{where} must be a whole number.")
+            raise ProjectError(Message("error_whole", name="panel_count", where=where))
 
     for name in ("x_m", "y_m", "z_m"):
         _check_number(name, getattr(s, name), where=where)
@@ -543,7 +553,7 @@ def _check_surface(s: Surface, panel: Panel) -> list[str]:
             _check_number(name, getattr(s, name), above=0, where=where)
     _check_number("rows", s.rows, 1, s.panel_count, where=where)
     if s.rows != int(s.rows):
-        raise ProjectError(f"rows{where} must be a whole number.")
+        raise ProjectError(Message("error_whole", name="rows", where=where))
     if not isinstance(s.landscape, bool):
         raise ProjectError(f"landscape{where} must be true or false.")
     if s.row_spacing_m is not None:
@@ -553,14 +563,12 @@ def _check_surface(s: Surface, panel: Panel) -> list[str]:
                       round(depth * math.cos(math.radians(s.tilt_deg)), 2), above=0, where=where)
 
     if s.tilt_deg >= 10 and (s.azimuth_deg < 45 or s.azimuth_deg > 315):
-        return [f'Surface "{s.name}" faces north (azimuth {s.azimuth_deg:g}°), which gives '
-                "little sun in Europe. Azimuth is counted clockwise from north, "
-                "so south is 180°."]
+        return [Message("warn_north", name=s.name, azimuth=float(s.azimuth_deg))]
     return []
 
 
 def _check_obstacle(o: Obstacle) -> None:
-    where = f' for obstacle "{o.name}"'
+    where = Message("for_obstacle", name=o.name)
     for f in fields(o):
         value = getattr(o, f.name)
         if f.name in ("x_m", "y_m", "z_m", "rotation_deg"):
@@ -594,27 +602,28 @@ def _check_outline(outline, where: str) -> None:
     twice_area = sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2)
                      in zip(outline, outline[1:] + outline[:1]))
     if len(outline) < 3 or abs(twice_area) < 1e-6:
-        raise ProjectError(f"outline{where} needs at least three corners around an area.")
+        raise ProjectError(Message("error_outline", where=where))
 
 
 def _check_number(name, value, low=None, high=None, *, above=None, below=None, where=""):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise ProjectError(f"{name}{where} must be a number, not {value!r}.")
+        raise ProjectError(Message("error_number", name=name, where=where, value=repr(value)))
     limits = [
-        (low, "at least", lambda v: value >= v),
+        (low, "at_least", lambda v: value >= v),
         (above, "above", lambda v: value > v),
-        (high, "at most", lambda v: value <= v),
+        (high, "at_most", lambda v: value <= v),
         (below, "below", lambda v: value < v)]
-    given = [(limit, text, ok) for limit, text, ok in limits if limit is not None]
+    given = [(limit, key, ok) for limit, key, ok in limits if limit is not None]
     if not all(ok(limit) for limit, _, ok in given):
-        allowed = " and ".join(f"{text} {limit:g}" for limit, text, _ in given)
-        raise ProjectError(f"{name}{where} is {value:g}, but must be {allowed}.")
+        allowed = tuple(Message(key, limit=float(limit)) for limit, key, _ in given)
+        raise ProjectError(Message("error_range", name=name, where=where, value=float(value),
+                                   allowed=allowed))
 
 
 def _check_whole(name, value, low=None, high=None, **limits) -> None:
     _check_number(name, value, low, high, **limits)
     if value != int(value):
-        raise ProjectError(f"{name} must be a whole number.")
+        raise ProjectError(Message("error_whole", name=name, where=""))
 
 
 def _check_flag(name, value) -> None:

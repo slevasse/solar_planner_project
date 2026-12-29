@@ -1,0 +1,308 @@
+"""Plots of the results. Every function returns a figure and a table with the same numbers."""
+
+import datetime as dt
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+from .analysis import Analysis, Simulated
+from .layout import check_fit, panel_corners
+from .localtime import to_local
+from .project import Project
+from .scene import sun_path
+from .shading import blocked_sky
+from .value import follow_energy
+from .words import money, month_names, number, percent, short_months, text
+
+# Colours keep their meaning in every plot. Checked for colour blindness in this order.
+USED, SOLD, BOUGHT = "#257de0", "#f47230", "#00b894"
+PRODUCED, CONSUMED = "#f2a600", "#6a4ce2"
+INK, MUTED, GRID, AXIS, SURFACE = "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#ffffff"
+LOW_END, HIGH_END = "#84b9f3", "#1757ac"
+SCALE = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
+FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
+
+Chart = tuple[go.Figure, pd.DataFrame]
+
+
+def monthly_chart(a: Analysis, language: str = "en") -> Chart:
+    """Solar power used and sold, and power bought, for each month (VI-7)."""
+    flows = follow_energy(a.project, a.period, _long_term_scale(a))
+    local = a.period.frame.index.tz_convert(a.period.timezone)
+    table = pd.DataFrame({
+        text("used_at_home", language): (flows.self_used + flows.discharged)[:, 0],
+        text("sold", language): flows.exported[:, 0],
+        text("bought", language): flows.imported[:, 0]}, local)
+    table = table.groupby(table.index.month).sum() / a.period.years
+    table.index = short_months(language)
+    figure = go.Figure()
+    for (name, values), colour, sign in zip(table.items(), (USED, SOLD, BOUGHT), (1, 1, -1)):
+        figure.add_bar(x=table.index, y=sign * values, name=name, marker=_bar(colour),
+                       customdata=[number(v, language) for v in values],
+                       hovertemplate="%{customdata} kWh")
+    figure.update_layout(barmode="relative", hovermode="x unified", bargap=0.45)
+    figure.update_yaxes(title="kWh")
+    return _finish(figure, language), table.round(0)
+
+
+def period_chart(a: Analysis, first: dt.date, days: int, language: str = "en") -> Chart:
+    """Production, use, battery and price for a day or a week (VI-8)."""
+    flows = follow_energy(a.project, a.period)
+    frame = a.period.frame
+    local = frame.index.tz_convert(a.period.timezone)
+    start = pd.Timestamp(first, tz=a.period.timezone)
+    shown = (local >= start) & (local < start + pd.DateOffset(days=days))
+    hours = a.period.step_hours
+    table = pd.DataFrame({
+        text("production_kw", language): frame.production_kwh / hours,
+        text("use_kw", language): frame.use_kwh / hours,
+        text("battery_kwh", language): flows.level[:, 0],
+        text("spot_price", language): frame.spot}).set_axis(local)[shown]
+    if "cloud_pct" in frame:
+        table[text("cloud_cover", language)] = frame.cloud_pct.to_numpy()[shown]
+    battery = a.project.battery is not None
+    titles = [text("power_kw", language), *([text("battery_kwh", language)] if battery else []),
+              text("spot_price", language)]
+    figure = make_subplots(len(titles), 1, shared_xaxes=True, vertical_spacing=0.12,
+                           subplot_titles=titles, row_heights=[2, *[1] * (len(titles) - 1)])
+    for name, colour in zip(table.columns[:2], (PRODUCED, CONSUMED)):
+        figure.add_scatter(x=table.index, y=table[name], name=name, line=_line(colour), row=1,
+                           col=1, hovertemplate="%{y:.2f} kW")
+    if battery:
+        figure.add_scatter(x=table.index, y=table.iloc[:, 2], name=table.columns[2],
+                           line=_line(MUTED), showlegend=False, row=2, col=1,
+                           hovertemplate="%{y:.1f} kWh")
+    figure.add_scatter(x=table.index, y=table.iloc[:, 3], name=table.columns[3],
+                       line=_line(MUTED, shape="hv"), showlegend=False, row=len(titles), col=1,
+                       hovertemplate="%{y:.2f}")
+    ticks = pd.date_range(start, periods=days, freq="D") if days > 1 else pd.date_range(
+        start, start + pd.DateOffset(days=1), freq="3h", inclusive="left")
+    months = short_months(language)
+    figure.update_xaxes(tickvals=ticks, ticktext=[
+        f"{t.day} {months[t.month - 1]}" if days > 1 else f"{t:%H:%M}" for t in ticks])
+    figure.update_layout(hovermode="x unified")
+    _finish(figure, language, height=200 + 130 * len(titles))
+    figure.update_layout(margin_t=70, legend_y=1.08)  # room for the title of the first plot
+    return figure, table.round(3)
+
+
+def loss_chart(done: Simulated, language: str = "en") -> Chart:
+    """Where the sunlight goes on its way to electricity (VI-9)."""
+    stages = done.production.stages_kwh
+    names, values = list(stages), list(stages.values())
+    lost = [values[0], *np.diff(values), values[-1]]
+    labels = [text(f"stage_{n}", language) for n in names] + [text("stage_delivered", language)]
+    keep = [i for i, v in enumerate(lost) if i in (0, len(lost) - 1) or abs(v) > 0.5]
+    figure = go.Figure(go.Waterfall(
+        orientation="h", y=[labels[i] for i in keep], x=[lost[i] for i in keep],
+        measure=["absolute" if i == 0 else "total" if i == len(lost) - 1 else "relative"
+                 for i in keep],
+        totals={"marker": {"color": USED}}, decreasing={"marker": {"color": "#c2c2c2"}},
+        increasing={"marker": {"color": USED}}, connector={"visible": False}, width=0.5,
+        text=[number(lost[i], language) for i in keep], textposition="outside",
+        hovertemplate="%{y}: %{text} kWh<extra></extra>", cliponaxis=False))
+    figure.update_yaxes(autorange="reversed", showgrid=False)
+    figure.update_xaxes(title="kWh", range=[0, values[0] * 1.12])
+    table = pd.DataFrame({"kWh": lost, "%": [100 * v / values[0] for v in lost]}, labels).round(1)
+    return _finish(figure, language, height=420), table
+
+
+def cash_chart(a: Analysis, language: str = "en") -> Chart:
+    """The sum of all payments, year by year, and when it turns positive (VI-10)."""
+    total = np.cumsum(a.flow.net[0])
+    years = np.arange(len(total))
+    table = pd.DataFrame({text("cash_sum", language): total,
+                          text("cash_year", language): a.flow.net[0]},
+                         pd.Index(years, name=text("year", language)))
+    figure = go.Figure(go.Scatter(
+        x=years, y=total, line=_line(USED), mode="lines", name=text("cash_sum", language),
+        customdata=[_money(a, v, language) for v in total], hovertemplate="%{customdata}"))
+    figure.add_hline(y=0, line={"color": MUTED, "width": 1.5, "dash": "6px,4px"})
+    payback = a.flow.payback_years()
+    if payback is not None:
+        figure.add_scatter(
+            x=[payback], y=[0], mode="markers+text", showlegend=False,
+            marker={"size": 11, "color": USED, "line": {"width": 2, "color": SURFACE}},
+            text=[text("payback_after", language, years=number(payback, language, 1))],
+            textposition="bottom right", textfont={"color": INK, "size": 13}, hoverinfo="skip")
+    figure.update_layout(hovermode="x unified", showlegend=False)
+    figure.update_xaxes(title=text("year", language), dtick=5)
+    figure.update_yaxes(title=a.project.finance.currency)
+    return _finish(figure, language), table.round(0)
+
+
+def effect_chart(a: Analysis, language: str = "en") -> Chart:
+    """Which inputs change the result most (VI-11)."""
+    effects = a.verdict.effects
+    base = a.verdict.cases["base"]
+    names = [_capital(text(e.name, language)) for e in effects]
+    table = pd.DataFrame({text("at_low_end", language): [e.low for e in effects],
+                          text("at_high_end", language): [e.high for e in effects]}, names)
+    figure = go.Figure()
+    for name, colour in zip(table.columns, (LOW_END, HIGH_END)):
+        figure.add_bar(
+            y=names, x=table[name] - base, base=base, orientation="h", name=name, width=0.45,
+            marker={"color": colour, "cornerradius": 4}, hovertemplate="%{customdata}",
+            customdata=[_money(a, v, language) for v in table[name]])
+    figure.add_vline(x=base, line={"color": MUTED, "width": 1.5})
+    figure.update_layout(barmode="overlay", hovermode="y unified")
+    figure.update_yaxes(autorange="reversed", showgrid=False)
+    figure.update_xaxes(title=f"{text('npv', language)}, {a.project.finance.currency}")
+    return _finish(figure, language, height=320), table.round(0)
+
+
+def heat_chart(done: Simulated, language: str = "en") -> Chart:
+    """Average production by hour and month (VI-12)."""
+    kwh = done.production.ac_kwh
+    local = to_local(kwh.index, done.project.location)
+    table = kwh.groupby([local.hour, local.month]).mean().unstack().reindex(range(24)).fillna(0)
+    table.columns = short_months(language)
+    table.index = [f"{h:02d}" for h in table.index]
+    figure = go.Figure(go.Heatmap(
+        z=table, x=table.columns, y=table.index, colorscale=SCALE, zmin=0, xgap=2, ygap=2,
+        colorbar={"title": "kW", "thickness": 12, "outlinewidth": 0},
+        hovertemplate="%{x} %{y}:00: %{z:.2f} kW<extra></extra>"))
+    figure.update_yaxes(autorange="reversed", title=text("hour", language), dtick=3,
+                        showgrid=False)
+    figure.update_xaxes(showgrid=False)
+    return _finish(figure, language, height=480), table.round(2)
+
+
+def sun_chart(project: Project, month: int = 6, language: str = "en") -> Chart:
+    """The sun's path over the year, with terrain and obstacles as seen from the panels (VI-6)."""
+    names = month_names(language)
+    azimuths, heights = np.arange(0, 360, 2.0), np.arange(0, 90, 1.0)
+    blocked = blocked_sky(project, azimuths, heights, month)
+    figure = go.Figure()
+    if blocked.any():
+        figure.add_heatmap(
+            x=azimuths, y=heights, z=np.where(blocked > 0, 100 * blocked, np.nan), zmin=0,
+            zmax=100, colorscale=["#efefef", "#7d7d7d"], showscale=False,
+            hovertemplate=text("blocks", language, share="%{z:.0f}%") + "<extra></extra>")
+    rows = []
+    days = [(12, "#84b9f3"), (3, "#338ced"), (6, "#0e3d7e")]
+    for number_, colour in days:
+        path = sun_path(project.location, dt.date(2025, number_, 21))
+        if path.empty:
+            continue
+        path = path[path.azimuth.diff().fillna(0) > -180]
+        label = f"21 {names[number_ - 1]}"
+        figure.add_scatter(
+            x=path.azimuth, y=path.elevation, name=label, line=_line(colour), mode="lines",
+            customdata=[f"{t:%H:%M}" for t in path.index],
+            hovertemplate="%{customdata}: %{y:.0f}°<extra>" + label + "</extra>")
+        rows += [(label, f"{t:%H:%M}", round(z), round(e)) for t, z, e in zip(
+            path.index[::4], path.azimuth[::4], path.elevation[::4])]
+    if project.horizon_deg is not None:
+        steps = np.linspace(0, 360, len(project.horizon_deg) + 1)
+        line = [*project.horizon_deg, project.horizon_deg[0]]
+        figure.add_scatter(x=steps, y=line, name=text("terrain", language), fill="tozeroy",
+                           mode="lines", line={"color": "#7a6a58", "width": 2},
+                           fillcolor="rgba(122,106,88,0.35)",
+                           hovertemplate="%{y:.0f}°<extra>" + text("terrain", language)
+                           + "</extra>")
+    directions = [text(d, language) for d in ("north", "east", "south", "west", "north")]
+    figure.update_xaxes(tickvals=[0, 90, 180, 270, 360], ticktext=directions, range=[0, 360])
+    figure.update_yaxes(title=text("height_deg", language), dtick=15,
+                         range=[0, min(90, 10 + max(e for *_, e in rows))] if rows else [0, 90])
+    table = pd.DataFrame(rows, columns=[text(k, language) for k in (
+        "day", "time", "direction_deg", "height_deg")])
+    return _finish(figure, language, height=420), table
+
+
+def layout_chart(done: Simulated, number_: int, language: str = "en") -> Chart:
+    """The panels on one surface, seen straight from above it, coloured by shade (VI-4, PR-7)."""
+    project, surface = done.project, done.project.surfaces[number_]
+    corners = panel_corners(project, surface)
+    loss = 100 * done.production.panel_shading[number_]
+    origin = np.array([surface.x_m, surface.y_m, surface.z_m])
+    right = corners[0, 1] - corners[0, 0]
+    up = corners[0, 3] - corners[0, 0]
+    flat = np.stack([(corners - origin) @ (v / np.linalg.norm(v)) for v in (right, up)], axis=2)
+    most = max(5.0, float(loss.max()))
+    figure = go.Figure()
+    for i, (outline, value) in enumerate(zip(flat, loss), start=1):
+        x, y = np.r_[outline, outline[:1]].T
+        figure.add_scatter(
+            x=x, y=y, fill="toself", mode="lines", line={"color": SURFACE, "width": 2},
+            fillcolor=_shade(value / most), showlegend=False, hoveron="fills",
+            name=text("panel_loses", language, number=i, share=percent(value / 100, language, 1)),
+            hoverinfo="name")
+    fit = check_fit(project, surface)
+    if surface.roof_width_m and surface.roof_length_m and surface.row_spacing_m is None:
+        half, low = surface.roof_width_m / 2, -surface.edge_margin_m
+        figure.add_shape(type="rect", x0=-half, x1=half, y0=low, y1=low + surface.roof_length_m,
+                         line={"color": MUTED, "width": 1.5}, layer="below")
+    figure.add_scatter(x=[None], y=[None], mode="markers", showlegend=False, marker={
+        "colorscale": SCALE, "cmin": 0, "cmax": most, "color": [0], "showscale": True,
+        "colorbar": {"title": text("shade_loss", language), "ticksuffix": "%", "thickness": 12,
+                     "outlinewidth": 0}})
+    figure.update_xaxes(title="m", showgrid=False, zeroline=False)
+    figure.update_yaxes(title="m", scaleanchor="x", showgrid=False, zeroline=False)
+    figure.update_layout(hoverlabel={"namelength": -1})
+    table = pd.DataFrame({text("shade_loss", language) + " (%)": loss.round(1)},
+                         pd.RangeIndex(1, fit.panels + 1, name=text("panel", language)))
+    return _finish(figure, language, height=360), table
+
+
+def compare_chart(analyses: list[Analysis], language: str = "en") -> Chart:
+    """Net present value of several designs, with the range of 80% of the outcomes (VI-13)."""
+    names = [a.project.name for a in analyses]
+    base = np.array([a.verdict.cases["base"] for a in analyses])
+    low, high = np.array([np.percentile(a.verdict.outcomes, (10, 90)) for a in analyses]).T
+    figure = go.Figure(go.Scatter(
+        y=names, x=base, mode="markers", showlegend=False,
+        marker={"size": 11, "color": USED, "line": {"width": 2, "color": SURFACE}},
+        error_x={"type": "data", "symmetric": False, "array": high - base,
+                 "arrayminus": base - low, "color": USED, "thickness": 2, "width": 0},
+        customdata=[[_money(a, v, language) for v in (b, l, h)] for a, b, l, h in zip(
+            analyses, base, low, high)],
+        hovertemplate="%{customdata[0]} (%{customdata[1]} – %{customdata[2]})<extra></extra>"))
+    figure.add_vline(x=0, line={"color": MUTED, "width": 1.5})
+    figure.update_yaxes(autorange="reversed", showgrid=False)
+    figure.update_xaxes(title=f"{text('npv', language)}, {analyses[0].project.finance.currency}")
+    table = pd.DataFrame({text("npv", language): base, "10%": low, "90%": high}, names).round(0)
+    return _finish(figure, language, height=140 + 60 * len(names)), table
+
+
+def _long_term_scale(a: Analysis) -> float:
+    """Return the average year in the long record, compared with the matched period."""
+    matched = a.period.frame["production_kwh"].sum() / a.period.years
+    return float(a.simulated.production.yearly().mean() / matched)
+
+
+def _finish(figure: go.Figure, language: str, height: int = 380) -> go.Figure:
+    axis = {"gridcolor": GRID, "linecolor": AXIS, "zerolinecolor": AXIS, "tickfont":
+            {"color": MUTED}, "title": {"font": {"color": MUTED, "size": 13}}, "automargin": True}
+    figure.update_xaxes(**axis)
+    figure.update_yaxes(**axis)
+    figure.update_annotations(font={"size": 13, "color": MUTED})
+    figure.update_layout(
+        height=height, paper_bgcolor=SURFACE, plot_bgcolor=SURFACE,
+        font={"family": FONT, "color": INK, "size": 13},
+        separators=", " if language == "sv" else ".,",
+        margin={"l": 10, "r": 20, "t": 40, "b": 10}, hoverlabel={"bgcolor": SURFACE},
+        legend={"orientation": "h", "x": 0, "y": 1.02, "yanchor": "bottom", "title": None})
+    return figure
+
+
+def _bar(colour: str) -> dict:
+    return {"color": colour, "cornerradius": 4, "line": {"color": SURFACE, "width": 2}}
+
+
+def _line(colour: str, shape: str = "linear") -> dict:
+    return {"color": colour, "width": 2, "shape": shape}
+
+
+def _shade(share: float) -> str:
+    return SCALE[min(len(SCALE) - 1, int(share * len(SCALE)))]
+
+
+def _money(a: Analysis, value: float, language: str) -> str:
+    return money(value, a.project.finance.currency, language)
+
+
+def _capital(name: str) -> str:
+    return name[0].upper() + name[1:]

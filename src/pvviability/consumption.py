@@ -10,6 +10,7 @@ import pandas as pd
 
 from .project import Household, MeterData
 from .tables import TableError, numbers, pick_columns, read_table, utc_times
+from .words import Message
 
 HEATING_LIMIT_C = 17.0  # no heating on days warmer than this, as in Swedish degree days
 HOT_WATER_SHARE = 0.2   # of the electricity for heating, spread evenly over the year
@@ -112,16 +113,16 @@ def read_meter(path: Path, timezone: str, time_column: str | None = None,
     times, notes = utc_times(table[time_column], timezone)
     series = pd.Series(use.to_numpy(), times).sort_index()
     if series.index.has_duplicates:
-        raise TableError("The meter file has more than one value for the same time.")
+        raise TableError(Message("error_meter_twice"))
 
     step = series.index.to_series().diff().mode()
     minutes = step.iloc[0].total_seconds() / 60 if len(step) else 0
     if minutes not in STEPS_MINUTES:
-        raise TableError("The meter file must have one value per hour, half hour or 15 minutes.")
+        raise TableError(Message("error_meter_step"))
     full = series.reindex(pd.date_range(series.index[0], series.index[-1],
                                         freq=f"{int(minutes)}min"))
     if len(full.dropna()) != len(series):
-        raise TableError("The times in the meter file are not evenly spaced.")
+        raise TableError(Message("error_meter_uneven"))
     full, gap_note = _fill(full, minutes / 60, timezone, accept_gaps)
     meter = MeterData(full.index[0].isoformat(), int(minutes),
                       tuple(float(v) for v in full.round(4)))
@@ -139,9 +140,8 @@ def _fill(series: pd.Series, step_hours: float, timezone: str,
     is_long = missing & (hours > MAX_INTERPOLATED_HOURS)
     if is_long.any() and not accept_gaps:
         start = hours[missing].idxmax().tz_convert(timezone)
-        raise TableError(f"The meter file has a gap of {longest:g} hours near "
-                         f"{start:%Y-%m-%d %H:%M}. Accept gaps to fill it with the average for "
-                         "the same weekday and time.")
+        raise TableError(Message("error_meter_gap", hours=float(longest),
+                                 start=f"{start:%Y-%m-%d %H:%M}"))
     if is_long.any():
         local = series.index.tz_convert(timezone)
         average = series.groupby([local.day_of_week, local.hour, local.minute]).transform("mean")

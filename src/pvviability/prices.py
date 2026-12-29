@@ -17,6 +17,7 @@ import pandas as pd
 import requests
 
 from .tables import TableError, numbers, pick_columns, read_table, utc_times
+from .words import Message
 
 ENTSOE_URL = "https://web-api.tp.entsoe.eu/api"
 ECB_URL = "https://data-api.ecb.europa.eu/service/data/EXR/D.{currency}.EUR.SP00.A"
@@ -65,10 +66,10 @@ def read_prices(path: Path, timezone: str, unit: str = "SEK/kWh",
         times, _ = utc_times(table[time_column], timezone)
         values = numbers(table[price_column], price_column, allow_negative=True)
     except TableError as e:
-        raise PriceError(f"The price file cannot be used. {e}") from e
+        raise PriceError(Message("error_price_file", reason=e)) from e
     prices = pd.Series(values.to_numpy() * UNITS[unit], times).sort_index().dropna()
     if prices.index.has_duplicates:
-        raise PriceError("The price file has more than one value for the same time.")
+        raise PriceError(Message("error_price_twice"))
     return prices
 
 
@@ -85,14 +86,12 @@ class EntsoePrices:
     def fetch(self, zone: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.Series:
         code = ZONES.get(zone, zone)
         if not re.fullmatch(r"10Y[A-Z0-9-]{13}", code):
-            raise PriceError(f"{zone} is not a known price zone. Use one of {', '.join(ZONES)}, "
-                             "or an ENTSO-E area code.")
+            raise PriceError(Message("error_unknown_zone", zone=zone, zones=", ".join(ZONES)))
         name = f"entsoe_{code}_{self._currency}_{start:%Y%m%d%H}-{end:%Y%m%d%H}.csv"
         file = self._cache / name
         if not file.exists():
             if not self._token:
-                raise PriceError(f"Market prices need an ENTSO-E token in {TOKEN_VARIABLE}. You "
-                                 "can also use a price file, or the price on your bill.")
+                raise PriceError(Message("error_token_missing", name=TOKEN_VARIABLE))
             prices = self._download(code, start, end)
             self._cache.mkdir(parents=True, exist_ok=True)
             handle, temporary = tempfile.mkstemp(dir=self._cache, suffix=".tmp")
@@ -116,7 +115,7 @@ class EntsoePrices:
         euros = euros[~euros.index.duplicated()].sort_index()
         euros = euros[(euros.index >= start) & (euros.index < end)]
         if euros.empty:
-            raise PriceError("ENTSO-E has no prices for this zone and period.")
+            raise PriceError(Message("error_no_prices"))
         return euros * self._rates(euros.index) / 1000
 
     def _rates(self, index: pd.DatetimeIndex) -> np.ndarray:
@@ -136,13 +135,11 @@ class EntsoePrices:
         try:
             reply = self._get(url, params=params, timeout=TIMEOUT_S)
         except requests.RequestException:
-            raise PriceError(f"{name} could not be reached. Try again later, or use a price "
-                             "file.") from None
+            raise PriceError(Message("error_price_source", name=name)) from None
         if reply.status_code in (401, 403) and url == ENTSOE_URL:
-            raise PriceError(f"ENTSO-E did not accept the token in {TOKEN_VARIABLE}.")
+            raise PriceError(Message("error_token"))
         if reply.status_code >= 400:
-            raise PriceError(f"{name} refused the request (code {reply.status_code}). Try again "
-                             "later, or use a price file.")
+            raise PriceError(Message("error_price_refused", name=name, code=reply.status_code))
         return reply.text
 
 
@@ -151,7 +148,7 @@ def _parse(text: str) -> pd.Series:
     try:
         root = ET.fromstring(text)
     except ET.ParseError:
-        raise PriceError("ENTSO-E sent an answer that cannot be read.") from None
+        raise PriceError(Message("error_price_answer")) from None
     for element in root.iter():
         element.tag = element.tag.split("}")[-1]
     parts = []

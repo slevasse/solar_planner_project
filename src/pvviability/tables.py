@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from .words import Message
+
 
 class TableError(ValueError):
     """A file that cannot be used. The message is written for the user."""
@@ -19,7 +21,7 @@ def read_table(path: Path) -> pd.DataFrame:
         raise TableError(f"Could not read {path}: {e.strerror}.") from e
     lines = [line for line in text.splitlines() if line.strip()]
     if len(lines) < 3:
-        raise TableError(f"{path} is empty or has too few rows.")
+        raise TableError(Message("error_table_short", file=Path(path).name))
     middle = lines[len(lines) // 2]
     separator = max(";\t,", key=lambda s: (middle.count(s), -";\t,".index(s)))
     if middle.count(";"):
@@ -27,7 +29,7 @@ def read_table(path: Path) -> pd.DataFrame:
     rows = list(csv.reader(lines, delimiter=separator))
     width = len(rows[len(rows) // 2])
     if width < 2:
-        raise TableError(f"{path} needs at least two columns: a time and a value.")
+        raise TableError(Message("error_table_columns", file=Path(path).name))
     start = next(i for i, row in enumerate(rows) if len(row) == width)  # skips a title above
     names = [name.strip() for name in rows[start]]
     return pd.DataFrame([row for row in rows[start + 1:] if len(row) == width], columns=names)
@@ -37,11 +39,10 @@ def pick_columns(table: pd.DataFrame, time_column, use_column) -> tuple[str, str
     names = ", ".join(table.columns)
     for name in (time_column, use_column):
         if name is not None and name not in table.columns:
-            raise TableError(f'There is no column "{name}". The columns are: {names}.')
+            raise TableError(Message("error_no_column", name=name, names=names))
     if time_column is None or use_column is None:
         if len(table.columns) != 2:
-            raise TableError("Say which column holds the time and which the values. "
-                             f"The columns are: {names}.")
+            raise TableError(Message("error_which_column", names=names))
         time_column = time_column or table.columns[0]
         use_column = use_column or table.columns[1]
     return time_column, use_column
@@ -53,10 +54,9 @@ def numbers(column: pd.Series, name: str, allow_negative: bool = False) -> pd.Se
         text = text.str.replace(",", ".")
     values = pd.to_numeric(text.where(text != ""), errors="coerce")
     if values.isna().any() and (bad := text[values.isna() & (text != "") & text.notna()]).size:
-        raise TableError(f'"{bad.iloc[0]}" in column "{name}" is not a number.')
+        raise TableError(Message("error_cell", value=bad.iloc[0], name=name))
     if not allow_negative and (values < 0).any():
-        raise TableError(f'Column "{name}" has negative values. Pick the column with the '
-                         "electricity taken from the grid.")
+        raise TableError(Message("error_negative", name=name))
     return values
 
 
@@ -68,8 +68,7 @@ def utc_times(column: pd.Series, timezone: str) -> tuple[pd.DatetimeIndex, list[
         day_first = bool(text.str.match(r"\d{1,2}[./]\d{1,2}[./]\d{4}").iloc[0])
         times = pd.DatetimeIndex(pd.to_datetime(text, dayfirst=day_first, format="mixed"))
     except (ValueError, TypeError) as e:
-        raise TableError(f'"{text.iloc[0]}" in the time column is not a date and time that can '
-                         "be read. Use a format such as 2025-01-31 13:00.") from e
+        raise TableError(Message("error_time", value=text.iloc[0])) from e
 
     skipped = times.tz_localize(timezone, nonexistent="NaT", ambiguous=True).isna()
     if skipped.any():

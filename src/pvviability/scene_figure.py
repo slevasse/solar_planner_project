@@ -7,7 +7,8 @@ import plotly.graph_objects as go
 
 from .layout import panel_corners
 from .project import Project, Tree, monthly_transparency
-from .scene import Mesh, obstacle_mesh, panel_cells, shadow, sun_path
+from .scene import Mesh, house_mesh, obstacle_mesh, panel_cells, shadow, sun_path
+from .words import month_names, text
 
 STEP_MS = 100               # playback time per step
 LOWEST_SHADOW_DEG = 3       # below this, shadows are too long to draw
@@ -17,39 +18,45 @@ LIT = np.array([46, 110, 190])
 DARK = np.array([18, 26, 46])
 
 
-def scene_figure(project: Project, day: dt.date, minutes: int = 15) -> go.Figure:
+def scene_figure(project: Project, day: dt.date, minutes: int = 15,
+                 language: str = "en") -> go.Figure:
     """Return the scene for one day, with a time slider and playback."""
     sun = sun_path(project.location, day, minutes)
     meshes = [obstacle_mesh(o) for o in project.obstacles]
     clear = [monthly_transparency(o)[day.month - 1] for o in project.obstacles]
     cells = [panel_cells(project, s, sun) for s in project.surfaces]
     panels = [_cell_mesh(c.corners) for c in cells]
+    houses = [house_mesh(project, s) for s in project.surfaces]
 
-    everything = np.concatenate([m.vertices for m in meshes + panels])
+    everything = np.concatenate([m.vertices for m in [*meshes, *panels, *filter(None, houses)]])
     centre = (everything.min(axis=0) + everything.max(axis=0))[:2] / 2
     reach = max(15.0, 1.3 * np.abs(everything[:, :2] - centre).max())
 
-    fixed = [_ground(centre, reach), _north(centre, reach)]
+    fixed = [_ground(centre, reach, text("ground", language)),
+             _north(centre, reach, text("north", language))]
     fixed += [_draw(m, o.name, "#5d8a4a" if isinstance(o, Tree) else "#b9a48c",
                     opacity=max(0.1, 1 - c))
               for m, o, c in zip(meshes, project.obstacles, clear)]
+    fixed += [_draw(m, text("house", language), "#d9cbb8") for m in houses if m]
     if project.horizon_deg is not None:
-        fixed.append(_terrain(project.horizon_deg, centre, reach))
+        fixed.append(_terrain(project.horizon_deg, centre, reach, text("terrain", language)))
 
     casts = [(m, c) for m, c in zip(meshes, clear) if c < 1]
-    casts += [(_cell_mesh(panel_corners(project, s)), 0.0) for s in project.surfaces]
+    casts += [(house or _cell_mesh(panel_corners(project, s)), 0.0)
+              for s, house in zip(project.surfaces, houses)]
 
     def moving(i, complete=True):
         """Return what changes with time. Playback steps leave out what stays the same."""
         azimuth, elevation = sun.azimuth.iloc[i], sun.elevation.iloc[i]
-        traces = [_sun(azimuth, elevation, centre, reach)]
+        traces = [_sun(azimuth, elevation, centre, reach, text("sun", language))]
         for k, (mesh, share) in enumerate(casts):
             # Later shadows lie slightly higher, so that they do not flicker.
             points = shadow(mesh, azimuth, max(elevation, LOWEST_SHADOW_DEG), 0.02 + 0.002 * k)
             points[:, :2] = np.clip(points[:, :2], centre - reach, centre + reach)
             colour = _rgb(GROUND * share + SHADE * (1 - share))
             if complete:
-                traces.append(_draw(Mesh(points, mesh.triangles), "Shadow", colour, flat=True))
+                traces.append(_draw(Mesh(points, mesh.triangles), text("shadow", language),
+                                    colour, flat=True))
             else:
                 x, y, _ = points.T.astype("float32")
                 traces.append(go.Mesh3d(x=x, y=y))
@@ -68,10 +75,10 @@ def scene_figure(project: Project, day: dt.date, minutes: int = 15) -> go.Figure
     labels = [f"{t:%H:%M}" for t in sun.index]
     figure.frames = [go.Frame(data=moving(i, complete=False), traces=numbers, name=label)
                      for i, label in enumerate(labels)]
-    _add_controls(figure, labels, start)
+    _add_controls(figure, labels, start, language)
     axis = {"visible": False}
     figure.update_layout(
-        title=f"{project.name}, {day:%d %B %Y}, local time", showlegend=False,
+        title=f"{project.name}, {day.day} {month_names(language)[day.month - 1]} {day.year}", showlegend=False,
         margin={"l": 10, "r": 10, "t": 50, "b": 90},
         scene={"xaxis": axis | {"range": [centre[0] - reach, centre[0] + reach]},
                "yaxis": axis | {"range": [centre[1] - reach, centre[1] + reach]},
@@ -82,21 +89,22 @@ def scene_figure(project: Project, day: dt.date, minutes: int = 15) -> go.Figure
     return figure
 
 
-def _add_controls(figure: go.Figure, labels: list[str], start: int | None) -> None:
+def _add_controls(figure: go.Figure, labels: list[str], start: int | None,
+                  language: str) -> None:
     if not labels:
-        figure.add_annotation(text="The sun does not rise on this day", showarrow=False)
+        figure.add_annotation(text=text("scene_none", language), showarrow=False)
         return
     jump = {"mode": "immediate", "frame": {"duration": 0, "redraw": True},
             "transition": {"duration": 0}}
     play = jump | {"frame": {"duration": STEP_MS, "redraw": True}, "fromcurrent": True}
     figure.update_layout(
-        sliders=[{"active": start, "currentvalue": {"prefix": "Time: "}, "x": 0.16, "len": 0.84,
+        sliders=[{"active": start, "currentvalue": {"prefix": f"{text('time', language)}: "}, "x": 0.16, "len": 0.84,
                   "ticklen": 0, "minorticklen": 0, "font": {"size": 14}, "steps": [
             {"label": label, "method": "animate", "args": [[label], jump]} for label in labels]}],
         updatemenus=[{"type": "buttons", "direction": "left", "x": 0, "y": 0,
                       "xanchor": "left", "yanchor": "top", "pad": {"t": 20}, "buttons": [
-                          {"label": "Play", "method": "animate", "args": [None, play]},
-                          {"label": "Pause", "method": "animate", "args": [[None], jump]}]}])
+                          {"label": text("play", language), "method": "animate", "args": [None, play]},
+                          {"label": text("pause", language), "method": "animate", "args": [[None], jump]}]}])
 
 
 def _draw(mesh: Mesh, name: str, colour, opacity: float = 1.0, flat: bool = False, **more):
@@ -113,35 +121,35 @@ def _cell_mesh(corners: np.ndarray) -> Mesh:
     return Mesh(corners.reshape(-1, 3), triangles)
 
 
-def _ground(centre, reach):
+def _ground(centre, reach, name):
     square = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)]) * reach + centre
     return _draw(Mesh(np.c_[square, np.zeros(4)], np.array([(0, 1, 2), (0, 2, 3)])),
-                 "Ground", _rgb(GROUND), flat=True)
+                 name, _rgb(GROUND), flat=True)
 
 
-def _north(centre, reach):
+def _north(centre, reach, name):
     x, y = centre + [0.85 * reach, 0.6 * reach]
-    return go.Scatter3d(x=[x, x], y=[y, y + 0.3 * reach], z=[0.1, 0.1], name="North",
+    return go.Scatter3d(x=[x, x], y=[y, y + 0.3 * reach], z=[0.1, 0.1], name=name,
                         mode="lines+text", text=["", "N"], textfont={"size": 20},
                         line={"width": 8, "color": "#b03030"}, hoverinfo="name")
 
 
-def _terrain(heights, centre, reach):
+def _terrain(heights, centre, reach, name):
     """Draw the terrain as a line around the scene, at its true angle from the centre."""
     count = 72
     azimuth = np.arange(count + 1) * 360 / count
     angle = np.interp(azimuth, np.arange(len(heights)) * 360 / len(heights), heights, period=360)
     turn = np.radians(azimuth)
     return go.Scatter3d(x=centre[0] + reach * np.sin(turn), y=centre[1] + reach * np.cos(turn),
-                        z=reach * np.tan(np.radians(angle)), name="Terrain", mode="lines",
+                        z=reach * np.tan(np.radians(angle)), name=name, mode="lines",
                         line={"width": 5, "color": "#7a6a58"}, hoverinfo="name")
 
 
-def _sun(azimuth, elevation, centre, reach):
+def _sun(azimuth, elevation, centre, reach, name):
     turn, height = np.radians(azimuth), np.radians(elevation)
     return go.Scatter3d(x=[centre[0] + 0.95 * reach * np.sin(turn) * np.cos(height)],
                         y=[centre[1] + 0.95 * reach * np.cos(turn) * np.cos(height)],
-                        z=[0.95 * reach * np.sin(height)], name="Sun", mode="markers",
+                        z=[0.95 * reach * np.sin(height)], name=name, mode="markers",
                         marker={"size": 14, "color": "#f5b301"}, hoverinfo="name")
 
 

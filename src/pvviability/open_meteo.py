@@ -8,6 +8,7 @@ import requests
 
 from .project import Location
 from .weather import WeatherCache, WeatherData, WeatherError, _now
+from .words import Message
 
 SUN_URL = "https://satellite-api.open-meteo.com/v1/archive"
 WEATHER_URL = "https://archive-api.open-meteo.com/v1/archive"
@@ -71,4 +72,4 @@ class OpenMeteoSource:
             return pd.DataFrame({new: pd.Series(hourly[old], index, dtype=float)
                                  for old, new in names.items()})
         except (requests.RequestException, ValueError, KeyError, TypeError) as e:
-            raise WeatherError("Open-Meteo could not be reached. Try again later.") from e
+            raise WeatherError(Message("error_open_meteo")) from e

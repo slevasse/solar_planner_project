@@ -16,6 +16,7 @@ import pvlib
 import requests
 
 from .project import Location
+from .words import Message
 
 COLUMNS = ["ghi", "dhi", "temp_air", "wind_speed"]
 MAX_INTERPOLATED_HOURS = 3
@@ -45,11 +46,18 @@ class HorizonData:
 class WeatherError(RuntimeError):
     """Weather data that cannot be had or used. The message is written for the user."""
 
+    def __str__(self) -> str:
+        return "".join(map(str, self.args))  # the message, and sometimes a hint
+
 
 @dataclass(frozen=True)
 class Gap:
     start: pd.Timestamp  # first missing hour, UTC
     hours: int
+
+
+class HorizonError(WeatherError):
+    """The terrain could not be downloaded. The rest can go on without it."""
 
 
 class WeatherGapError(WeatherError):
@@ -116,8 +124,8 @@ class PvgisSource:
     def fetch(self, location: Location, start_year: int, end_year: int) -> WeatherData:
         first, last = PVGIS_YEARS
         if not first <= start_year <= end_year <= last:
-            raise WeatherError(f"PVGIS has data for {first} to {last}, "
-                               f"so it cannot supply {start_year} to {end_year}.")
+            raise WeatherError(Message("error_pvgis_years", first=first, last=last,
+                                       start=start_year, end=end_year))
 
         place = self._place(location)
         name = f"{place}_{start_year}-{end_year}"
@@ -160,7 +168,7 @@ class PvgisSource:
         # A service notice instead of data shows up as a ValueError or KeyError.
         if isinstance(e, requests.HTTPError) and e.response is None:
             return WeatherError(f"PVGIS refused the request: {e}")
-        return WeatherError(f"PVGIS could not be reached. Try again later.{hint}")
+        return WeatherError(Message("error_pvgis"), hint)
 
     def _download(self, location, start_year, end_year, place) -> tuple[pd.DataFrame, dict]:
         try:
@@ -267,6 +275,5 @@ def fill_period(frame: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp,
         average = full.groupby([index.month, index.day, index.hour]).transform("mean")
         filled = full.where(~is_long, full.fillna(average))
         if filled[is_long].isna().any(axis=None):
-            raise WeatherError("The weather data has a long gap that no other year can fill. "
-                               "Choose other years or a longer period.")
+            raise WeatherError(Message("error_gap_unfilled"))
     return filled.interpolate(limit_direction="both"), gaps

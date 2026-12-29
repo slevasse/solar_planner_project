@@ -7,7 +7,7 @@ that the ray crosses lets through its own share of the light.
 import numpy as np
 import pandas as pd
 
-from .layout import panel_corners
+from .layout import panel_corners, panel_points
 from .project import Building, Obstacle, Project, Shape, Tree, monthly_transparency
 
 SKY_STEP_AZIMUTH_DEG = 3
@@ -73,6 +73,22 @@ def sky_share(project: Project, points: np.ndarray, normal: np.ndarray) -> np.nd
             known[key] = seen @ (weight * open_sky) / weight.sum()
         result[:, month] = known[key]
     return result
+
+
+def blocked_sky(project: Project, azimuth_deg: np.ndarray, elevation_deg: np.ndarray,
+                month: int) -> np.ndarray:
+    """Return how much light the obstacles stop in each direction, seen from the panels.
+
+    The result has shape (elevations, azimuths). Terrain is left out.
+    """
+    points = np.concatenate([panel_points(panel_corners(project, s)).reshape(-1, 3)
+                             for s in project.surfaces]).mean(axis=0, keepdims=True)
+    above_level = np.maximum(elevation_deg, 0.01)  # crosses() needs rays that climb
+    azimuth, elevation = (grid.ravel() for grid in np.meshgrid(azimuth_deg, above_level))
+    seen = np.ones(len(azimuth))
+    for hit, transparency in _hits(project, points, sun_directions(azimuth, elevation)):
+        seen *= np.where(hit[0], transparency[month - 1], 1)
+    return 1 - seen.reshape(len(elevation_deg), len(azimuth_deg))
 
 
 def apply_shading(light: pd.DataFrame, direct_share, sky_share) -> pd.DataFrame:

@@ -13,6 +13,7 @@ from pathlib import Path
 import pandas as pd
 
 from .analysis import Analysis, Simulated, Sources, analyse, simulate_production, with_terrain
+from .conclusion import verdict_lines
 from .consumption import read_meter
 from .layout import check_fit
 from .localtime import timezone_of, to_local
@@ -24,11 +25,11 @@ from .project import (
     save_project)
 from .rules import RuleError, load_rules
 from .tables import TableError
-from .texts import money, number, percent, text, verdict_lines
 from .value import follow_energy
 from .weather import (
-    PVGIS_YEARS, Gap, HorizonSource, PvgisFile, PvgisSource, WeatherError, WeatherGapError,
-    WeatherSource)
+    PVGIS_YEARS, Gap, HorizonError, HorizonSource, PvgisFile, PvgisSource, WeatherError,
+    WeatherGapError, WeatherSource)
+from .words import money, number, percent, text
 
 LIFETIME_YEARS = 25
 
@@ -84,6 +85,8 @@ def main(argv: list[str] | None = None, source: WeatherSource | None = None,
               *_longest(e.gaps, project),
               "Add --accept-gaps to fill them with the average of other years.",
               sep="\n", file=sys.stderr)
+    except HorizonError as e:
+        print(f"Error: {e}\nAdd --no-horizon to leave hills and mountains out.", file=sys.stderr)
     except (ProjectError, WeatherError, PriceError, RuleError, TableError) as e:
         print(f"Error: {e}", file=sys.stderr)
     except OSError as e:
@@ -317,8 +320,6 @@ def _verdict_report(a: Analysis) -> str:
     lines += [f"  {text(e.name)[0].upper() + text(e.name)[1:]:<40}{number(e.low):>12} to "
               f"{number(e.high):>10}" for e in v.effects]
     lines += ["", *a.period.notes]
-    if project.tariff.contract == "unknown":
-        lines.append("The contract type is unknown, so the monthly average price is used.")
     lines += ["", "Inputs", *_inputs(a.project), "", *_source_lines(a.simulated),
               *a.period.sources]
     if a.rules is not None:
