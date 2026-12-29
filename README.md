@@ -33,6 +33,16 @@ The first run downloads sunlight and weather data from [PVGIS](https://joint-res
 python -m pytest
 ```
 
+## Validation against PVGIS
+
+The production model is to be compared with PVGIS for five sites and seven orientations. The reference data has not been recorded yet, because PVGIS was offline when this was written, so **the results are not validated yet** and the validation tests are skipped.
+
+```
+python validation/record_pvgis.py    # download the reference data once
+python validation/compare.py         # show the differences
+python -m pytest tests/validation    # check them against the limits
+```
+
 ## Project file
 
 A project is one JSON file. See [examples/stockholm.json](examples/stockholm.json).

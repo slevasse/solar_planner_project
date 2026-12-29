@@ -52,6 +52,7 @@ Five conditions most likely to catch a real user, each pinned by a test in the t
 | `examples/stockholm.json` | Example project |
 | `tests/conftest.py`, `tests/test_*.py` | Unit tests with synthetic weather |
 | `validation/record_pvgis.py` | Downloads the PVGIS reference data once |
+| `validation/compare.py` | Runs the tool with PVGIS’s settings and prints the differences |
 | `validation/data/` | Stored PVGIS responses |
 | `tests/validation/test_pvgis.py` | VA-1 and VA-2 |
 | `.github/workflows/tests.yml` | Runs all tests on three operating systems |
@@ -464,11 +465,13 @@ def test_long_gap_is_explained(capsys):
 
 ## Task 6: Validation against PVGIS
 
-**Files:** create `validation/record_pvgis.py`, `validation/data/`, `tests/validation/test_pvgis.py`. Modify `README.md`.
+**Files:** create `validation/record_pvgis.py`, `validation/compare.py`, `validation/data/`, `tests/validation/test_pvgis.py`. Modify `README.md`.
 
 **Consumes:** `surface_irradiance` and `simulate`.
 
 **Needs PVGIS online.** On 28 December 2026 its API redirected to a [service notice](https://joint-research-centre.ec.europa.eu/temporary-unavailability-services_en) saying “until 3 January (inclusive)”. Tasks 1 to 5 do not depend on it.
+
+**Status, 29 December 2026:** Steps 1 and 3 are written and tried against a simulated PVGIS. Steps 2 and 4 to 6 wait for the service. Until the data is recorded, the validation tests are skipped.
 
 | Site | Latitude | Longitude |
 | --- | --- | --- |
@@ -478,11 +481,11 @@ def test_long_gap_is_explained(capsys):
 | Munich | 48.14 | 11.58 |
 | Seville | 37.39 | −5.98 |
 
-- [ ] **Step 1: Write `record_pvgis.py`.** For each site and 2021–2023, store the horizontal hourly data and PVGIS’s own monthly results for seven orientations: flat, then 35° and 90° facing east, south and west. These come from the hourly tool (`seriescalc`), because the grid-connected tool (`PVcalc`) has no setting for years. Request the results with `pvcalculation=True`, `peakpower=1`, `loss=14`, `pvtechchoice="crystSi2025"` and `usehorizon=False`. Store the PVGIS version, database and settings beside each result.
+- [x] **Step 1: Write `record_pvgis.py`.** For each site and 2021–2023, store the horizontal hourly data and PVGIS’s own monthly results for seven orientations: flat, then 35° and 90° facing east, south and west. These come from the hourly tool (`seriescalc`), because the grid-connected tool (`PVcalc`) has no setting for years. Request the results with `pvcalculation=True`, `peakpower=1`, `loss=14`, `pvtechchoice="crystSi2025"` and `usehorizon=False`. Store the PVGIS version, database and settings beside each result.
 
   Also store four results from the grid-connected tool that the spec names for VA-2: Stockholm and Seville, each at 35° south and 90° east, with the same settings. Store 2005–2023 horizontal hourly data for these two sites, on the assumption that `PVcalc` averages the whole period of the database. Confirm this from the years in its reply.
 - [ ] **Step 2: Run** `python validation/record_pvgis.py`. Expected: 7 hourly files (5 for 2021–2023, 2 for 2005–2023), 35 hourly-tool results and 4 grid-connected results. Check which database Kiruna used and that its timestamps match Task 3. Commit them.
-- [ ] **Step 3: Write the tests,** run for all 35 combinations, with settings matched to PVGIS: temperature coefficient −0.3015%/°C, NOCT 44.17 °C, one 14% loss, no ageing, 100% inverter efficiency and no power limit.
+- [x] **Step 3: Write the tests,** run for all 35 combinations, with settings matched to PVGIS: temperature coefficient −0.3015%/°C, NOCT 44.17 °C, one 14% loss, no ageing, 100% inverter efficiency and no power limit.
 
 ```python
 def test_va1_sunlight(case):
@@ -499,7 +502,7 @@ def test_va2_production(case):
   Run `test_va2_production` for the 4 grid-connected cases as well, using the 2005–2023 weather.
 
 - [ ] **Step 4: Run** `pytest tests/validation -v`. Expected: PASS for all 35 orientations and the 4 grid-connected cases.
-- [ ] **Step 5: If any case fails, stop and report** a table of differences by site and orientation. Do not loosen a limit or add a correction factor without the owner’s decision.
+- [ ] **Step 5: If any case fails, stop and report** a table of differences by site and orientation, from `python validation/compare.py`. Do not loosen a limit or add a correction factor without the owner’s decision.
 - [ ] **Step 6: Add the results table to `README.md` and commit** with `git commit -m "validate production against PVGIS"`.
 
 ### Known risks
