@@ -1,4 +1,4 @@
-"""Download the PVGIS reference data for VA-1 and VA-2, once.
+"""Download the PVGIS reference data for VA-1 to VA-3, once.
 
 Run `python validation/record_pvgis.py`. If it stops halfway, run it again:
 finished downloads are kept in validation/data.
@@ -29,6 +29,8 @@ HOURLY_YEARS = (2021, 2023)
 ORIENTATIONS = [(0, 180), (35, 90), (35, 180), (35, 270), (90, 90), (90, 180), (90, 270)]
 GRID_SITES = ("Stockholm", "Seville")
 GRID_ORIENTATIONS = [(35, 180), (90, 90)]
+# Opaque terrain for VA-3, in degrees at every 30 degrees clockwise from north.
+HORIZON = (0, 0, 5, 10, 15, 20, 25, 20, 15, 10, 5, 0)
 SETTINGS = {"peakpower": 1, "loss": 14, "pvtechchoice": "crystSi2025", "mountingplace": "free"}
 PAUSE_S = 1
 
@@ -42,6 +44,7 @@ def record(folder: Path = DATA) -> None:
             source.fetch(location, *PVGIS_YEARS)
 
     jobs = [(hourly_tool, site, *o) for site in SITES for o in ORIENTATIONS]
+    jobs += [(horizon_tool, site, *o) for site in SITES for o in ORIENTATIONS]
     jobs += [(grid_tool, site, *o) for site in GRID_SITES for o in GRID_ORIENTATIONS]
     path = folder / RESULTS
     results = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -52,7 +55,8 @@ def record(folder: Path = DATA) -> None:
         print(key)
         results[key] = {
             "tool": tool.__name__, "site": site, "tilt_deg": tilt, "azimuth_deg": azimuth,
-            "pvgis_version": "5.3", "settings": SETTINGS | {"usehorizon": False},
+            "pvgis_version": "5.3", "settings": SETTINGS,
+            "horizon_deg": HORIZON if tool is horizon_tool else None,
             "recorded_at": datetime.now(UTC).isoformat(timespec="seconds"),
             **tool(SITES[site], tilt, azimuth)}
         path.write_text(json.dumps(results, indent=1, ensure_ascii=False) + "\n",
@@ -60,17 +64,23 @@ def record(folder: Path = DATA) -> None:
         time.sleep(PAUSE_S)
 
 
-def hourly_tool(location: Location, tilt: float, azimuth: float) -> dict:
+def hourly_tool(location: Location, tilt: float, azimuth: float, horizon=None) -> dict:
     """Average PVGIS's hourly results (seriescalc) into kWh/m2 and kWh per month."""
     data, meta = pvlib.iotools.get_pvgis_hourly(
         location.latitude, location.longitude, start=HOURLY_YEARS[0], end=HOURLY_YEARS[1],
-        surface_tilt=tilt, surface_azimuth=azimuth, components=False, usehorizon=False,
+        surface_tilt=tilt, surface_azimuth=azimuth, components=False,
+        usehorizon=horizon is not None, userhorizon=horizon,
         pvcalculation=True, url=PVGIS_URL, timeout=PVGIS_TIMEOUT_S, **SETTINGS)
     years = HOURLY_YEARS[1] - HOURLY_YEARS[0] + 1
     monthly = data.groupby(data.index.month)[["poa_global", "P"]].sum() / 1000 / years
     return {"database": meta["inputs"]["meteo_data"]["radiation_db"],
             "years": list(HOURLY_YEARS),
             "poa_month": monthly["poa_global"].tolist(), "kwh_month": monthly["P"].tolist()}
+
+
+def horizon_tool(location: Location, tilt: float, azimuth: float) -> dict:
+    """The hourly tool again, with the same terrain uploaded."""
+    return hourly_tool(location, tilt, azimuth, HORIZON)
 
 
 def grid_tool(location: Location, tilt: float, azimuth: float) -> dict:

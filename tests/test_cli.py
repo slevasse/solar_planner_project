@@ -5,7 +5,7 @@ import pytest
 from conftest import clear_sky
 
 from pvviability.cli import default_cache_dir, main
-from pvviability.weather import WeatherData, WeatherError
+from pvviability.weather import HorizonData, WeatherData, WeatherError
 
 EXAMPLE = str(Path(__file__).parents[1] / "examples" / "stockholm.json")
 RUN = ["run", EXAMPLE, "--years", "2023"]
@@ -15,6 +15,9 @@ class FakeSource:
     def fetch(self, location, start_year, end_year):
         frame = pd.concat([clear_sky(location, y) for y in range(start_year, end_year + 1)])
         return WeatherData(frame, "PVGIS 5.3", "PVGIS-SARAH3", "2026-12-29T12:00:00+00:00")
+
+    def fetch_horizon(self, location):
+        return HorizonData((0.0, 0.0, 15.0, 0.0), "PVGIS 5.3", "2026-12-29T12:00:00+00:00")
 
 
 class GappySource(FakeSource):
@@ -33,7 +36,7 @@ class OfflineSource:
 
 
 def test_report(capsys):
-    assert main(RUN, source=FakeSource()) == 0
+    assert main([*RUN, "--no-horizon"], source=FakeSource()) == 0
     out = capsys.readouterr().out
     for text in ("kWh per year", "kWh per kWp", "January", "December",
                  "reflection", "PVGIS", "estimate", "No shading included",
@@ -43,13 +46,37 @@ def test_report(capsys):
 
 def test_report_with_shading(capsys):
     shaded = str(Path(EXAMPLE).with_name("stockholm_shaded.json"))
-    assert main(["run", shaded, "--years", "2023"], source=FakeSource()) == 0
+    assert main(["run", shaded, "--years", "2023", "--no-horizon"], source=FakeSource()) == 0
     out = capsys.readouterr().out
     for text in ("Shading included: 2 obstacles", "Hills are not included", "per panel",
                  'Tree "Oak"', "crown diameter", "after shading",
                  "60/60/60/60/20/20/20/20/20/20/60/60% from January to December (default)"):
         assert text in out
     assert "No shading included" not in out
+
+
+def test_terrain_is_included_automatically(capsys):
+    assert main(RUN, source=FakeSource()) == 0
+    out = capsys.readouterr().out
+    assert "Shading included: the terrain horizon" in out
+    assert "0.0° to 15.0° (data service)" in out
+
+
+def test_own_horizon_replaces_the_download(capsys, tmp_path):
+    f = tmp_path / "own.json"
+    text = Path(EXAMPLE).read_text(encoding="utf-8")
+    f.write_text(text.replace('"surfaces"', '"horizon_deg": [3, 7], "surfaces"'), encoding="utf-8")
+    assert main(["run", str(f), "--years", "2023"], source=FakeSource()) == 0
+    assert "3° to 7° (user)" in capsys.readouterr().out
+
+
+def test_missing_horizon_is_explained(capsys):
+    class NoHorizon(FakeSource):
+        def fetch_horizon(self, location):
+            raise WeatherError("PVGIS could not be reached.")
+
+    assert main(RUN, source=NoHorizon()) == 1
+    assert "--no-horizon" in capsys.readouterr().err
 
 
 def test_year_to_year_spread_needs_two_years(capsys):

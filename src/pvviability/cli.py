@@ -6,15 +6,15 @@ import os
 import re
 import sys
 from collections.abc import Mapping
-from dataclasses import fields
+from dataclasses import fields, replace
 from pathlib import Path
 
 from .production import ProductionResult, simulate
 from .project import (
     Project, ProjectError, check_project, load_project, monthly_transparency)
 from .weather import (
-    PVGIS_YEARS, Gap, PvgisSource, WeatherData, WeatherError, WeatherGapError, WeatherSource,
-    fill_gaps)
+    PVGIS_YEARS, Gap, HorizonSource, PvgisSource, WeatherData, WeatherError, WeatherGapError,
+    WeatherSource, fill_gaps)
 
 LIFETIME_YEARS = 25
 
@@ -51,6 +51,7 @@ INPUTS = {
 
 
 def main(argv: list[str] | None = None, source: WeatherSource | None = None) -> int:
+    """Run the command. source must supply both weather and the terrain horizon."""
     args = _parser().parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")  # some Windows consoles lack some letters
@@ -59,6 +60,8 @@ def main(argv: list[str] | None = None, source: WeatherSource | None = None) -> 
         project = load_project(args.project)
         warnings = check_project(project)
         weather = source.fetch(project.location, *args.years)
+        if project.horizon_deg is None and not args.no_horizon:
+            project = _with_terrain(project, source)
         frame, gaps = fill_gaps(weather.frame, *args.years, accept_long=args.accept_gaps)
         result = simulate(project, frame)
         if args.csv:
@@ -75,6 +78,16 @@ def main(argv: list[str] | None = None, source: WeatherSource | None = None) -> 
         return 1
     print(_report(project, warnings, weather, args.years, gaps, result))
     return 0
+
+
+def _with_terrain(project: Project, source: HorizonSource) -> Project:
+    try:
+        horizon = source.fetch_horizon(project.location)
+    except WeatherError as e:
+        raise WeatherError(f"The terrain horizon is missing. {e}\n"
+                           "Add --no-horizon to leave hills and mountains out.") from e
+    return replace(project, horizon_deg=horizon.heights_deg,
+                   sources=project.sources | {"horizon_deg": "data service"})
 
 
 def default_cache_dir(platform: str, env: Mapping[str, str]) -> Path:
@@ -100,6 +113,8 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--cache", type=Path, metavar="DIR", help="folder for downloaded weather")
     run.add_argument("--accept-gaps", action="store_true",
                      help="fill weather gaps over 3 hours with the average of other years")
+    run.add_argument("--no-horizon", action="store_true",
+                     help="leave out shade from hills and mountains")
     return parser
 
 

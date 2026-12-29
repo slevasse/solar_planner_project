@@ -108,6 +108,29 @@ def test_pvgis_refusal_is_passed_on(tmp_path):
         PvgisSource(tmp_path, refusing_get).fetch(Location(58.0, 20.0), 2021, 2023)
 
 
+def fake_horizon(latitude, longitude, **kw):
+    fake_horizon.calls.append(kw)
+    azimuth = np.arange(0, 360, 7.5)
+    return pd.Series(np.where(azimuth == 180, 12.0, 1.5), index=azimuth), {}
+
+
+def test_horizon_is_downloaded_once(tmp_path):
+    fake_horizon.calls = []
+    first = PvgisSource(tmp_path, get_horizon=fake_horizon).fetch_horizon(STOCKHOLM)
+    assert len(first.heights_deg) == 48
+    assert first.heights_deg[24] == 12.0 and first.heights_deg[0] == 1.5
+    assert first.source == "PVGIS 5.3"
+    assert fake_horizon.calls[0]["url"].endswith("/api/v5_3/")
+    assert PvgisSource(tmp_path, get_horizon=failing_get).fetch_horizon(STOCKHOLM) == first
+
+
+@pytest.mark.parametrize("get, message", [
+    (failing_get, "PVGIS could not be reached"), (refusing_get, "Location over the sea")])
+def test_horizon_failures_are_explained(tmp_path, get, message):
+    with pytest.raises(WeatherError, match=message):
+        PvgisSource(tmp_path, get_horizon=get).fetch_horizon(STOCKHOLM)
+
+
 def test_complete_data_has_no_gaps():
     w = weather(2022, 2023)
     filled, gaps = fill_gaps(w, 2022, 2023)

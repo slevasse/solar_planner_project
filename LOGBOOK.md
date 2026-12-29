@@ -52,6 +52,9 @@ The requirements specification and the step 1 plan were written on this date. Th
 | D26 | Free-standing rows block all light, and other panels on one plane block none | Panels are opaque, and panels on one plane cannot shade each other | Developer |
 | D27 | Every panel is calculated separately, then added up. Until Task 11, this assumes that a shaded panel does not hold back the others | Needed for the shading loss per panel (VI-4). The assumption is optimistic for ordinary string inverters | Developer |
 | D28 | The geometry was checked against an independent brute-force method: 14,400 random rays, no differences | The same person wrote the formulas and their tests, so a second method was needed | Developer |
+| D29 | The terrain horizon is downloaded and included automatically. If that fails, the tool stops and suggests `--no-horizon` | Leaving hills out silently would overstate production | Developer |
+| D30 | Use the horizon as 48 heights, one every 7.5° | From memory, this is how PVGIS supplies it. Other step sizes are converted, so nothing breaks if that is wrong | Developer |
+| D31 | VA-3 uses one invented terrain profile, up to 25° high in the south, uploaded to PVGIS for every site | The real horizon at the test sites is nearly flat, which would test little | Developer |
 
 ## Waiting for the owner
 

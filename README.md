@@ -26,6 +26,7 @@ The first run downloads sunlight and weather data from [PVGIS](https://joint-res
 | `--csv OUT.csv` | Save production for every hour, in UTC and without ageing |
 | `--cache DIR` | Keep downloaded weather in another folder |
 | `--accept-gaps` | Fill weather gaps over 3 hours with the average of other years |
+| `--no-horizon` | Leave out shade from hills and mountains |
 
 ## Run the tests
 
@@ -35,7 +36,7 @@ python -m pytest
 
 ## Validation against PVGIS
 
-The production model is to be compared with PVGIS for five sites and seven orientations. The reference data has not been recorded yet, because PVGIS was offline when this was written, so **the results are not validated yet** and the validation tests are skipped.
+The production model is to be compared with PVGIS for five sites and seven orientations, with and without terrain. The reference data has not been recorded yet, because PVGIS was offline when this was written, so **the results are not validated yet** and the validation tests are skipped.
 
 ```
 python validation/record_pvgis.py    # download the reference data once
@@ -51,7 +52,7 @@ A project is one JSON file. See [examples/stockholm.json](examples/stockholm.jso
 - `surfaces`: one entry per roof or ground surface. `tilt_deg` is 0 for flat and 90 for vertical. `azimuth_deg` is clockwise from north: 90 is east, 180 is south and 270 is west. Give either `panel_count` or `kwp`.
 - `obstacles` is optional. See [examples/stockholm_shaded.json](examples/stockholm_shaded.json). Each has a `kind`: `building`, `tree` or `shape`. Positions are in metres from a point you choose, with `x_m` to the east and `y_m` to the north. The same goes for a surface, whose position is the middle of its lowest edge.
 - `transparency_pct` runs from 0 (blocks all light) to 100 (no effect), as one number or as twelve for January to December.
-- `horizon_deg` is optional: the height of the terrain in degrees, at equal steps clockwise from north.
+- `horizon_deg` is optional: the height of the terrain in degrees, at equal steps clockwise from north. Without it, the terrain comes from PVGIS.
 - `rows` splits the panels into rows. Add `row_spacing_m` for free-standing rows on flat ground, measured from the front of one row to the front of the next.
 - `panel`, `inverter` and `losses` are optional, and so is every value inside them. Missing values get defaults.
 

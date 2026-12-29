@@ -1,15 +1,16 @@
-"""Hourly sunlight and weather: the common interface, the PVGIS download and its cache."""
+"""Hourly weather and the terrain horizon: the common interfaces, the PVGIS download and its cache."""
 
 import json
 import os
 import tempfile
 import zlib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
+import numpy as np
 import pandas as pd
 import pvlib
 import requests
@@ -19,9 +20,11 @@ from .project import Location
 COLUMNS = ["ghi", "dhi", "temp_air", "wind_speed"]
 MAX_INTERPOLATED_HOURS = 3
 
+PVGIS_NAME = "PVGIS 5.3"
 PVGIS_URL = "https://re.jrc.ec.europa.eu/api/v5_3/"
 PVGIS_YEARS = (2005, 2023)
 PVGIS_TIMEOUT_S = 120  # 19 years of hourly data take longer than pvlib's 30 s default allows for
+HORIZON_STEPS = 48  # one height every 7.5 degrees, as PVGIS supplies
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,13 @@ class WeatherData:
     source: str          # "PVGIS 5.3"
     database: str        # such as "PVGIS-SARAH3"
     downloaded_at: str   # ISO date-time, UTC
+
+
+@dataclass(frozen=True)
+class HorizonData:
+    heights_deg: tuple[float, ...]  # at equal steps clockwise from north
+    source: str
+    downloaded_at: str
 
 
 class WeatherError(RuntimeError):
@@ -55,12 +65,18 @@ class WeatherSource(Protocol):
     def fetch(self, location: Location, start_year: int, end_year: int) -> WeatherData: ...
 
 
-class PvgisSource:
-    """Horizontal sunlight and weather from PVGIS, downloaded once per place and period."""
+class HorizonSource(Protocol):
+    def fetch_horizon(self, location: Location) -> HorizonData: ...
 
-    def __init__(self, cache_dir: Path, get: Callable = pvlib.iotools.get_pvgis_hourly):
+
+class PvgisSource:
+    """Horizontal sunlight, weather and terrain from PVGIS, downloaded once and then cached."""
+
+    def __init__(self, cache_dir: Path, get: Callable = pvlib.iotools.get_pvgis_hourly,
+                 get_horizon: Callable = pvlib.iotools.get_pvgis_horizon):
         self._cache_dir = Path(cache_dir)
         self._get = get
+        self._get_horizon = get_horizon
 
     def fetch(self, location: Location, start_year: int, end_year: int) -> WeatherData:
         first, last = PVGIS_YEARS
@@ -68,7 +84,7 @@ class PvgisSource:
             raise WeatherError(f"PVGIS has data for {first} to {last}, "
                                f"so it cannot supply {start_year} to {end_year}.")
 
-        place = f"pvgis-5.3_{location.latitude:.4f}_{location.longitude:.4f}"
+        place = self._place(location)
         name = f"{place}_{start_year}-{end_year}"
         cached = self._read(name)
         if cached is None:
@@ -77,6 +93,38 @@ class PvgisSource:
         if cached is None:
             raise WeatherError(f"The weather cache in {self._cache_dir} could not be read back.")
         return cached
+
+    def fetch_horizon(self, location: Location) -> HorizonData:
+        name = f"{self._place(location)}_horizon.json"
+        try:
+            info = json.loads((self._cache_dir / name).read_text(encoding="utf-8"))
+            return HorizonData(**info | {"heights_deg": tuple(info["heights_deg"])})
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # missing or damaged, so download it
+        try:
+            heights, _ = self._get_horizon(
+                latitude=round(location.latitude, 4), longitude=round(location.longitude, 4),
+                url=PVGIS_URL, timeout=PVGIS_TIMEOUT_S)
+            even = np.interp(np.arange(HORIZON_STEPS) * 360 / HORIZON_STEPS,
+                             heights.index, heights, period=360)
+        except (requests.RequestException, ValueError, KeyError) as e:
+            raise self._explain(e) from e
+        data = HorizonData(tuple(float(h) for h in even), PVGIS_NAME, _now())
+        self._cache_dir.mkdir(parents=True, exist_ok=True)
+        self._replace(name, lambda f: f.write_text(json.dumps(asdict(data)), encoding="utf-8"))
+        return data
+
+    @staticmethod
+    def _place(location: Location) -> str:
+        return f"pvgis-5.3_{location.latitude:.4f}_{location.longitude:.4f}"
+
+    @staticmethod
+    def _explain(e: Exception, hint: str = "") -> WeatherError:
+        # pvlib passes on PVGIS's own explanation as an HTTPError without a response.
+        # A service notice instead of data shows up as a ValueError or KeyError.
+        if isinstance(e, requests.HTTPError) and e.response is None:
+            return WeatherError(f"PVGIS refused the request: {e}")
+        return WeatherError(f"PVGIS could not be reached. Try again later.{hint}")
 
     def _download(self, location, start_year, end_year, place) -> tuple[pd.DataFrame, dict]:
         try:
@@ -91,18 +139,13 @@ class PvgisSource:
                 "wind_speed": data["wind_speed"]})
             database = metadata["inputs"]["meteo_data"]["radiation_db"]
         except (requests.RequestException, ValueError, KeyError) as e:
-            # pvlib passes on PVGIS's own explanation as an HTTPError without a response.
-            # A service notice instead of data shows up as a ValueError or KeyError.
-            if isinstance(e, requests.HTTPError) and e.response is None:
-                raise WeatherError(f"PVGIS refused the request: {e}") from e
-            raise WeatherError("PVGIS could not be reached. Try again later."
-                               + self._cached_years_hint(place)) from e
-        return frame, {"source": "PVGIS 5.3", "database": database,
-                       "downloaded_at": datetime.now(UTC).isoformat(timespec="seconds")}
+            raise self._explain(e, self._cached_years_hint(place)) from e
+        return frame, {"source": PVGIS_NAME, "database": database, "downloaded_at": _now()}
 
     def _cached_years_hint(self, place: str) -> str:
         years = sorted(f.stem.removeprefix(f"{place}_")
-                       for f in self._cache_dir.glob(f"{place}_*.json"))
+                       for f in self._cache_dir.glob(f"{place}_*.json")
+                       if not f.stem.endswith("_horizon"))
         if not years:
             return ""
         return f" Data for this place is already downloaded for: {', '.join(years)}."
@@ -134,6 +177,10 @@ class PvgisSource:
             os.replace(temporary, self._cache_dir / filename)
         finally:
             Path(temporary).unlink(missing_ok=True)
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def fill_gaps(frame: pd.DataFrame, start_year: int, end_year: int,

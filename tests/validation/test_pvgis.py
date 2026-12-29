@@ -1,10 +1,12 @@
-"""VA-1 and VA-2: the tool against recorded PVGIS results, with matching settings."""
+"""VA-1 to VA-3: the tool against recorded PVGIS results, with matching settings."""
 
 import pytest
-from compare import compare, recorded
+from compare import compare, recorded, shading_losses
 
-NAMES = list(recorded())
-if not NAMES:
+ALL = list(recorded())
+NAMES = [n for n in ALL if not n.startswith("horizon_tool")]
+WITH_HORIZON = [n for n in ALL if n.startswith("horizon_tool")]
+if not ALL:
     pytest.skip("no PVGIS reference data yet: run validation/record_pvgis.py",
                 allow_module_level=True)
 
@@ -17,6 +19,7 @@ def case(request):
 def test_all_cases_are_recorded():
     assert sum(n.startswith("hourly_tool") for n in NAMES) == 35
     assert sum(n.startswith("grid_tool") for n in NAMES) == 4
+    assert len(WITH_HORIZON) == 35
 
 
 def test_va1_sunlight(case):
@@ -28,3 +31,9 @@ def test_va1_sunlight(case):
 def test_va2_production(case):
     assert case.tool_kwh_year == pytest.approx(case.pvgis_kwh_year, rel=0.03)
     assert max(case.month_errors()) <= 1
+
+
+@pytest.mark.parametrize("name", WITH_HORIZON)
+def test_va3_opaque_horizon(name):
+    tool, pvgis = shading_losses(name)
+    assert tool == pytest.approx(pvgis, abs=0.01)
