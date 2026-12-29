@@ -1,0 +1,14 @@
+{
+  "name": "Stockholm with a neighbour and a tree",
+  "location": {"latitude": 59.33, "longitude": 18.07},
+  "surfaces": [
+    {"name": "South roof", "tilt_deg": 35, "azimuth_deg": 180, "panel_count": 20,
+     "rows": 2, "x_m": 0, "y_m": 0, "z_m": 3}
+  ],
+  "obstacles": [
+    {"kind": "building", "name": "Neighbour", "x_m": 4, "y_m": -16,
+     "length_m": 8, "width_m": 12, "height_m": 8},
+    {"kind": "tree", "name": "Oak", "x_m": -7, "y_m": -8,
+     "height_m": 9, "crown_diameter_m": 5, "trunk_height_m": 3}
+  ]
+}

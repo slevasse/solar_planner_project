@@ -13,7 +13,8 @@ STOCKHOLM = Location(59.33, 18.07)
 SOUTH_20_PANELS = Surface("South", 35, 180, panel_count=20)
 EAST_10_PANELS = Surface("East", 35, 90, panel_count=10)
 WEST_10_PANELS = Surface("West", 35, 270, panel_count=10)
-STAGES = ["sunlight", "reflection", "low_light", "temperature", "system", "inverter", "output"]
+STAGES = ["sunlight", "shading", "reflection", "low_light", "temperature", "system", "inverter",
+          "output"]
 
 
 def run(location=STOCKHOLM, surfaces=(SOUTH_20_PANELS,), ac_rating_kw=None, weather=None,

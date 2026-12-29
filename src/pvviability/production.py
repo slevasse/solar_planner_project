@@ -1,4 +1,4 @@
-"""Electricity production: reflection, low light, temperature, losses, inverter and ageing."""
+"""Electricity production: shade, reflection, low light, temperature, losses, inverter and ageing."""
 
 from dataclasses import dataclass
 
@@ -7,7 +7,9 @@ import pandas as pd
 import pvlib
 
 from .irradiance import surface_irradiance
-from .project import Panel, Project
+from .layout import axes, panel_corners, panel_count, panel_points
+from .project import Panel, Project, Surface
+from .shading import apply_shading, direct_share, sky_share
 
 WIND_COOLING = 6.2  # u1 of the Faiman model, W s/(m3 K)
 
@@ -20,6 +22,7 @@ LOW_LIGHT_K2 = -0.016444
 class ProductionResult:
     ac_kwh: pd.Series              # per hour, UTC, without ageing
     stages_kwh: dict[str, float]   # average per year after each loss, in order
+    panel_shading: tuple[np.ndarray, ...]  # share of sunlight lost, per surface and panel
 
     def monthly(self) -> pd.Series:
         """Return average kWh per calendar month, with index 1 to 12."""
@@ -64,27 +67,21 @@ def ageing_factor(year: int, panel: Panel) -> float:
 
 def simulate(project: Project, weather: pd.DataFrame) -> ProductionResult:
     """Calculate hourly production. Every surface feeds the same inverter."""
-    panel = project.panel
-    stages = {name: 0.0 for name in ("sunlight", "reflection", "low_light", "temperature")}
+    stages = {name: 0.0 for name in
+              ("sunlight", "shading", "reflection", "low_light", "temperature")}
+    panel_shading = []
     for surface in project.surfaces:
-        kwp = project.surface_kwp(surface)
         light = surface_irradiance(
             weather, project.location, surface.tilt_deg, surface.azimuth_deg)
-        diffuse_iam = pvlib.iam.martin_ruiz_diffuse(surface.tilt_deg)
-        effective = (light.poa_direct * pvlib.iam.martin_ruiz(light.aoi)
-                     + light.poa_sky_diffuse * diffuse_iam["sky"]
-                     + light.poa_ground_diffuse * diffuse_iam["ground"])
-        cell_temp = cell_temperature(
-            light.poa_global, weather.temp_air, weather.wind_speed, panel.noct_c)
-
-        def power(cell_temp):
-            return effective / 1000 * kwp * relative_efficiency(
-                effective, cell_temp, panel.temp_coeff_pct_per_c)
-
+        kwp = project.surface_kwp(surface)
         stages["sunlight"] += light.poa_global / 1000 * kwp
-        stages["reflection"] += effective / 1000 * kwp
-        stages["low_light"] += power(25)
-        stages["temperature"] += power(cell_temp)
+        panels = _light_per_panel(project, surface, light)
+        for panel_light in panels:
+            power = _panel_stages(project, surface, weather, panel_light, kwp / len(panels))
+            for name, series in power.items():
+                stages[name] += series
+        lost = np.array([1 - p.poa_global.sum() / light.poa_global.sum() for p in panels])
+        panel_shading.append(np.broadcast_to(lost, panel_count(project, surface)))
 
     stages["system"] = stages["temperature"] * (1 - project.losses.total_pct / 100)
     stages["inverter"] = stages["system"] * project.inverter.efficiency_pct / 100
@@ -94,4 +91,36 @@ def simulate(project: Project, weather: pd.DataFrame) -> ProductionResult:
     years = weather.index.year.nunique()
     return ProductionResult(
         ac_kwh=stages["output"].rename("production_kwh"),
-        stages_kwh={name: float(series.sum() / years) for name, series in stages.items()})
+        stages_kwh={name: float(series.sum() / years) for name, series in stages.items()},
+        panel_shading=tuple(panel_shading))
+
+
+def _light_per_panel(project: Project, surface: Surface, light: pd.DataFrame) -> list:
+    """Return the light on each panel, or one entry for all of them if nothing gives shade."""
+    free_standing = any(s.row_spacing_m is not None for s in project.surfaces)
+    if not project.obstacles and project.horizon_deg is None and not free_standing:
+        return [light]
+    sun = light[["sun_azimuth", "sun_elevation"]].set_axis(["azimuth", "elevation"], axis=1)
+    _, _, normal = axes(surface.tilt_deg, surface.azimuth_deg)
+    return [apply_shading(light, direct_share(project, points, sun).mean(axis=0),
+                          sky_share(project, points, normal).mean(axis=0))
+            for points in panel_points(panel_corners(project, surface))]
+
+
+def _panel_stages(project: Project, surface: Surface, weather: pd.DataFrame,
+                  light: pd.DataFrame, kwp: float) -> dict[str, pd.Series]:
+    """Return the power in kW after each loss in the panel itself."""
+    panel = project.panel
+    diffuse_iam = pvlib.iam.martin_ruiz_diffuse(surface.tilt_deg)
+    effective = (light.poa_direct * pvlib.iam.martin_ruiz(light.aoi)
+                 + light.poa_sky_diffuse * diffuse_iam["sky"]
+                 + light.poa_ground_diffuse * diffuse_iam["ground"])
+    cell_temp = cell_temperature(
+        light.poa_global, weather.temp_air, weather.wind_speed, panel.noct_c)
+
+    def power(cell_temp):
+        return effective / 1000 * kwp * relative_efficiency(
+            effective, cell_temp, panel.temp_coeff_pct_per_c)
+
+    return {"shading": light.poa_global / 1000 * kwp, "reflection": effective / 1000 * kwp,
+            "low_light": power(25), "temperature": power(cell_temp)}

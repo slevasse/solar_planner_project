@@ -37,6 +37,22 @@ The requirements specification and the step 1 plan were written on this date. Th
 | D16 | Start step 2 before step 1 has been validated against PVGIS | The owner asked for the rest to begin. The risk is limited, because shading is calculated separately from the production formulas. No result may be called validated until VA-1 and VA-2 pass | Owner |
 | D17 | Keep this logbook, and record every decision in it | Requested by the owner | Owner |
 
+### 29 December 2026: step 2, shading
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D18 | Positions are in metres from a point the user chooses, with x east, y north and z up | Easy to measure with a tape, and it keeps the exact address out of the geometry | Developer |
+| D19 | An obstacle's rotation is the compass direction of its length | It works like azimuth, so there is one convention to learn | Developer |
+| D20 | One transparency applies to a whole obstacle, trunk included, and counts once per ray | VA-4 requires that 100% equals no obstacle. A separate solid trunk would break that | Developer |
+| D21 | Trees that lose their leaves are "in leaf" from May to October | Typical for Sweden. Users elsewhere can enter twelve monthly values | Developer |
+| D22 | Calculate shade exactly for every hour and point, not from a prepared table of sun positions | It is fast enough (19 years, 20 panels and 10 obstacles in about 1 second) and has no table error | Developer |
+| D23 | Check six points per panel, and use their average for the panel | Meets SH-8. More points cost time and change little for shadows larger than a panel | Developer |
+| D24 | Where the sun is blocked, sky light falls to Muneer's value for a surface in shade, but never rises above the unshaded value | The bright sky around the sun is blocked with it, as in r.sun. Without the limit, the formula can give more light in shade than in sun when light just grazes the panel. This may differ slightly from PVGIS, and VA-3 will show it | Developer |
+| D25 | Obstacles do not reduce light reflected from the ground | It is a small share, and the spec asks only for direct and diffuse light | Developer |
+| D26 | Free-standing rows block all light, and other panels on one plane block none | Panels are opaque, and panels on one plane cannot shade each other | Developer |
+| D27 | Every panel is calculated separately, then added up. Until Task 11, this assumes that a shaded panel does not hold back the others | Needed for the shading loss per panel (VI-4). The assumption is optimistic for ordinary string inverters | Developer |
+| D28 | The geometry was checked against an independent brute-force method: 14,400 random rays, no differences | The same person wrote the formulas and their tests, so a second method was needed | Developer |
+
 ## Waiting for the owner
 
 These choices affect the verdict. The plan uses the proposed answer until the owner decides.

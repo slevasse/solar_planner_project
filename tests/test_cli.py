@@ -41,6 +41,17 @@ def test_report(capsys):
         assert text in out
 
 
+def test_report_with_shading(capsys):
+    shaded = str(Path(EXAMPLE).with_name("stockholm_shaded.json"))
+    assert main(["run", shaded, "--years", "2023"], source=FakeSource()) == 0
+    out = capsys.readouterr().out
+    for text in ("Shading included: 2 obstacles", "Hills are not included", "per panel",
+                 'Tree "Oak"', "crown diameter", "after shading",
+                 "60/60/60/60/20/20/20/20/20/20/60/60% from January to December (default)"):
+        assert text in out
+    assert "No shading included" not in out
+
+
 def test_year_to_year_spread_needs_two_years(capsys):
     main(RUN, source=FakeSource())
     assert "needs at least two years" in capsys.readouterr().out

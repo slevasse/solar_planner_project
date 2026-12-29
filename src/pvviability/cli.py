@@ -6,10 +6,12 @@ import os
 import re
 import sys
 from collections.abc import Mapping
+from dataclasses import fields
 from pathlib import Path
 
 from .production import ProductionResult, simulate
-from .project import Project, ProjectError, check_project, load_project
+from .project import (
+    Project, ProjectError, check_project, load_project, monthly_transparency)
 from .weather import (
     PVGIS_YEARS, Gap, PvgisSource, WeatherData, WeatherError, WeatherGapError, WeatherSource,
     fill_gaps)
@@ -18,6 +20,7 @@ LIFETIME_YEARS = 25
 
 STAGE_LABELS = {
     "sunlight": "sunlight on the panels",
+    "shading": "after shading",
     "reflection": "after reflection",
     "low_light": "after weak-light losses",
     "temperature": "after panel temperature",
@@ -134,7 +137,8 @@ def _report(project: Project, warnings: list[str], weather: WeatherData,
         f"  Year 1, with ageing:     {lifetime[1]:,.0f} kWh",
         f"  Year {LIFETIME_YEARS}, with ageing:    {lifetime[LIFETIME_YEARS]:,.0f} kWh",
         "",
-        "This is an estimate. No shading included: hills, buildings and trees lower the result.",
+        "This is an estimate.",
+        *_shading_lines(project, result),
         "",
         "Average production by month"]
     lines += [f"  {calendar.month_name[m]:<10}{kwh:>8,.0f} kWh"
@@ -159,18 +163,66 @@ def _report(project: Project, warnings: list[str], weather: WeatherData,
     return "\n".join(lines)
 
 
+def _shading_lines(project: Project, result: ProductionResult) -> list[str]:
+    count = len(project.obstacles)
+    included = [f"{count} obstacle{'s' if count > 1 else ''}"] if count else []
+    if project.horizon_deg is not None:
+        included.append("the terrain horizon")
+    if any(s.row_spacing_m is not None for s in project.surfaces):
+        included.append("rows shading each other")
+    if not included:
+        return ["No shading included: hills, buildings and trees lower the result."]
+    lines = [f"Shading included: {', '.join(included)}."]
+    if project.horizon_deg is None:
+        lines.append("Hills are not included, and may lower the result.")
+    for surface, lost in zip(project.surfaces, result.panel_shading):
+        lines.append(f'  Sunlight lost to shade on "{surface.name}": {lost.mean():.1%} on '
+                     f"average, {lost.min():.1%} to {lost.max():.1%} per panel")
+    return lines
+
+
 def _inputs(project: Project) -> list[str]:
     lines = []
-    for s in project.surfaces:
+    for i, s in enumerate(project.surfaces):
         size = f"{s.kwp} kWp" if s.kwp is not None else f"{s.panel_count} panels"
         lines.append(f"  {f'Surface "{s.name}"':<32}{size}, tilt {s.tilt_deg}°, "
                      f"azimuth {s.azimuth_deg}° (user)")
+        lines += _details(project, f"surfaces[{i}]", s, ("tilt_deg", "azimuth_deg"))
+    for i, o in enumerate(project.obstacles):
+        lines.append(f'  {type(o).__name__} "{o.name}"')
+        lines += _details(project, f"obstacles[{i}]", o)
+    if project.horizon_deg is not None:
+        lines.append(f"  {'Terrain horizon':<32}{min(project.horizon_deg)}° to "
+                     f"{max(project.horizon_deg)}° ({project.source_of('horizon_deg')})")
     for key, (label, unit) in INPUTS.items():
         section, name = key.split(".")
         value = getattr(getattr(project, section), name)
         if key == "inverter.ac_rating_kw":
             value = round(project.ac_rating_kw, 2)
         lines.append(f"  {label:<32}{value}{unit} ({project.source_of(key)})")
+    return lines
+
+
+def _details(project: Project, key: str, item, shown: tuple[str, ...] = ()) -> list[str]:
+    """List the values of a surface or obstacle that are set and not shown already."""
+    lines = []
+    for f in fields(item):
+        value = getattr(item, f.name)
+        if f.name == "transparency_pct" and not isinstance(value, (int, float)):
+            value = "/".join(f"{100 * share:g}" for share in monthly_transparency(item))
+            unit_note = " from January to December"
+        else:
+            unit_note = ""
+        if f.name in ("name", "panel_count", "kwp", *shown) or value is None:
+            continue
+        label, unit = f.name, ""
+        for ending, text in (("_deg", "°"), ("_pct", "%"), ("_m", " m")):
+            if f.name.endswith(ending):
+                label, unit = f.name.removesuffix(ending), text
+        if isinstance(value, bool):
+            value = "yes" if value else "no"
+        lines.append(f"    {label.replace('_', ' '):<30}{value}{unit}{unit_note} "
+                     f"({project.source_of(f'{key}.{f.name}')})")
     return lines
 
 

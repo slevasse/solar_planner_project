@@ -1,6 +1,6 @@
 # PV viability estimator
 
-Estimates whether a photovoltaic (PV) installation is worth its cost. The project is at an early stage: so far it estimates yearly electricity production, without shading, storage or economics.
+Estimates whether a photovoltaic (PV) installation is worth its cost. The project is at an early stage: so far it estimates yearly electricity production, including shade, but not storage or economics.
 
 ## Install
 
@@ -49,6 +49,10 @@ A project is one JSON file. See [examples/stockholm.json](examples/stockholm.jso
 
 - `location`: latitude and longitude in degrees, north and east positive.
 - `surfaces`: one entry per roof or ground surface. `tilt_deg` is 0 for flat and 90 for vertical. `azimuth_deg` is clockwise from north: 90 is east, 180 is south and 270 is west. Give either `panel_count` or `kwp`.
+- `obstacles` is optional. See [examples/stockholm_shaded.json](examples/stockholm_shaded.json). Each has a `kind`: `building`, `tree` or `shape`. Positions are in metres from a point you choose, with `x_m` to the east and `y_m` to the north. The same goes for a surface, whose position is the middle of its lowest edge.
+- `transparency_pct` runs from 0 (blocks all light) to 100 (no effect), as one number or as twelve for January to December.
+- `horizon_deg` is optional: the height of the terrain in degrees, at equal steps clockwise from north.
+- `rows` splits the panels into rows. Add `row_spacing_m` for free-standing rows on flat ground, measured from the front of one row to the front of the next.
 - `panel`, `inverter` and `losses` are optional, and so is every value inside them. Missing values get defaults.
 
 When the tool saves a project, it writes out every value and lists the ones you did not enter under `sources`. If you edit such a value by hand, remove its line from `sources`.
