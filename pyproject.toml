@@ -15,18 +15,22 @@ dependencies = [
     "pandas",
     "numpy",
     "requests",
+    "scipy",
     "timezonefinder",
 ]
 
 [project.optional-dependencies]
 app = ["plotly"]
-test = ["pytest"]
+test = ["pytest", "openpyxl"]
 
 [project.scripts]
 pvviability = "pvviability.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+pvviability = ["data/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

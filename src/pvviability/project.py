@@ -1,9 +1,11 @@
-"""Project data: location, surfaces, equipment, losses and obstacles, stored as one JSON file.
+"""Project data: site, equipment, household, prices and finance, stored as one JSON file.
 
 Azimuth is clockwise from north: 90 is east, 180 is south, 270 is west.
 Positions are in metres from an origin that the user chooses: x east, y north, z up.
+Amounts are in the currency of the project. Prices that a household pays include VAT.
 """
 
+import datetime as dt
 import json
 import math
 import re
@@ -101,6 +103,8 @@ class Shape:
     transparency_pct: float | tuple[float, ...] = 0.0
 
 
+_KW_PER_A = math.sqrt(3) * 0.4  # three phases, 400 V
+
 Obstacle = Building | Tree | Shape
 _KINDS = {"building": Building, "tree": Tree, "shape": Shape}
 
@@ -137,6 +141,116 @@ class Losses:
 
 
 @dataclass(frozen=True)
+class MeterData:
+    """Measured electricity use. kwh holds one value per step, without gaps."""
+
+    start_utc: str  # ISO date-time at the start of the first step
+    step_minutes: int
+    kwh: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class Household:
+    """Electricity use today, and loads that will be added. Give yearly_kwh or meter."""
+
+    yearly_kwh: float | None = None
+    heating_kwh: float = 0.0  # the part of yearly_kwh that goes to electric heating
+    meter: MeterData | None = None
+    ev_kwh: float = 0.0  # added: charging an electric car
+    ev_start_hour: int = 22  # local time
+    ev_power_kw: float = 11.0
+    heat_pump_kwh: float = 0.0  # added: a future heat pump
+    main_fuse_a: float | None = None  # three phases, 400 V
+
+
+@dataclass(frozen=True)
+class Battery:
+    usable_kwh: float = 10.0
+    power_kw: float = 5.0
+    round_trip_efficiency_pct: float = 90.0
+    min_charge_pct: float = 0.0  # share of usable_kwh that is kept in reserve
+    life_years: int = 15
+    yearly_fade_pct: float = 1.0
+    fade_per_cycle_pct: float = 0.004
+
+
+@dataclass(frozen=True)
+class PeakFee:
+    """A monthly fee on the highest hourly use, as the average of the highest days."""
+
+    price_per_kw: float  # per month, including VAT
+    peaks: int = 3
+    months: tuple[int, ...] = tuple(range(1, 13))
+    first_hour: int = 0  # local time, counted from the start of this hour
+    last_hour: int = 24  # up to the start of this hour
+    weekdays_only: bool = False
+
+
+CONTRACTS = ("fixed", "monthly", "hourly", "unknown")
+
+
+@dataclass(frozen=True)
+class Tariff:
+    """Electricity contract and grid fees. Amounts per kWh include VAT, except where noted."""
+
+    contract: str = "unknown"  # "unknown" is treated as monthly
+    energy_price_per_kwh: float | None = None  # from the supplier's bill, with supplier_fee
+    supplier_fee_per_kwh: float = 0.08
+    grid_fee_per_kwh: float = 0.26  # Ellevio, price list of June 2026
+    energy_tax_per_kwh: float | None = None  # without VAT. None: from the country's rules
+    vat_pct: float | None = None  # None: from the country's rules
+    reduced_energy_tax: bool = False  # northern municipalities in Sweden
+    zone: str | None = None  # price zone, such as "SE3"
+    export_extra_per_kwh: float = 0.0  # paid on top of the spot price. Negative for a fee
+    export_limit_kw: float | None = None
+    stop_export_at_negative_price: bool = False
+    peak_fees: tuple[PeakFee, ...] = ()
+
+
+@dataclass(frozen=True)
+class Finance:
+    """Costs and settings. Costs include VAT, and rates include inflation."""
+
+    installed_cost: float  # without the battery
+    battery_cost: float = 0.0
+    other_costs: float = 0.0  # outside the quote, such as roof repairs. No deduction
+    subsidy: float | None = None  # None: from the country's rules
+    deduction_persons: int = 1  # people in the household who can use the tax deduction
+    years: int = 25
+    discount_rate_pct: float = 4.0
+    purchase_growth_pct: float = 2.0
+    export_growth_pct: float = 0.0
+    cost_growth_pct: float = 2.0  # maintenance and replacements
+    maintenance_pct: float = 1.0  # of the installed cost, battery included, per year
+    yearly_costs: float = 0.0  # such as a higher insurance premium
+    inverter_replacement_year: int = 15
+    inverter_replacement_cost: float | None = None  # None: 2,000 per kW
+    battery_replacement_cost: float | None = None  # None: the same as battery_cost
+    removal_cost: float = 0.0  # at the end, in today's money
+    currency: str = "SEK"
+    start_date: str = "2027-01-01"  # decides which rules apply
+
+
+INVERTER_COST_PER_KW = 2000
+
+
+@dataclass(frozen=True)
+class Uncertainty:
+    """Half-widths of the ranges for the low and high cases and the simulated outcomes."""
+
+    cost_pct: float = 10.0
+    consumption_pct: float = 15.0
+    production_pct: float = 5.0
+    price_growth_points: float = 2.0  # percentage points per year
+    weather_years: bool = True
+    outcomes: int = 1000
+    seed: int = 1
+
+
+COUNTRIES = ("SE", "other")
+
+
+@dataclass(frozen=True)
 class Project:
     name: str
     location: Location
@@ -147,6 +261,13 @@ class Project:
     obstacles: tuple[Obstacle, ...] = ()
     # Height of the terrain in degrees, at equal steps clockwise from north.
     horizon_deg: tuple[float, ...] | None = None
+    country: str = "SE"  # whose tax rules apply. "other" means the user enters them
+    price_year: int = 2025  # the year whose sun, use and prices are compared hour by hour
+    household: Household | None = None
+    battery: Battery | None = None
+    tariff: Tariff = Tariff()
+    finance: Finance | None = None
+    uncertainty: Uncertainty = Uncertainty()
     # Where values came from, such as {"panel.power_w": "default"}.
     # Code that changes a value must update its entry here.
     sources: dict[str, str] = field(default_factory=dict, compare=False)
@@ -166,6 +287,13 @@ class Project:
             return self.inverter.ac_rating_kw
         return self.total_kwp / 1.2
 
+    @property
+    def main_fuse_kw(self) -> float | None:
+        """Return the power that the main fuse allows on three phases."""
+        if self.household is None or self.household.main_fuse_a is None:
+            return None
+        return self.household.main_fuse_a * _KW_PER_A
+
     def source_of(self, field: str) -> str:
         """Return "user", "default" or "data service" for a field such as "panel.power_w"."""
         if field in self.sources:
@@ -176,6 +304,12 @@ class Project:
             owner = owner[step] if isinstance(step, int) else getattr(owner, step)
         default = next(f.default for f in fields(owner) if f.name == name)
         return "default" if default is not MISSING and getattr(owner, name) == default else "user"
+
+
+# The parts of a project file that are one group of values.
+_SECTIONS = {
+    "panel": Panel, "inverter": Inverter, "losses": Losses, "household": Household,
+    "battery": Battery, "tariff": Tariff, "finance": Finance, "uncertainty": Uncertainty}
 
 
 def monthly_transparency(obstacle: Obstacle) -> tuple[float, ...]:
@@ -204,18 +338,18 @@ def load_project(path: Path) -> Project:
     for name in ("surfaces", "obstacles"):
         if not isinstance(raw.get(name, []), list):
             raise ProjectError(f"{name} must be a list.")
-    horizon = raw.get("horizon_deg")
+    sections = {name: _build(cls, raw[name], name) for name, cls in _SECTIONS.items()
+                if raw.get(name) is not None}
     project = Project(
         name=raw["name"],
         location=_build(Location, raw["location"], "location"),
         surfaces=tuple(_build(Surface, s, f"surfaces[{i}]")
                        for i, s in enumerate(raw["surfaces"])),
-        panel=_build(Panel, raw.get("panel", {}), "panel"),
-        inverter=_build(Inverter, raw.get("inverter", {}), "inverter"),
-        losses=_build(Losses, raw.get("losses", {}), "losses"),
         obstacles=tuple(_build_obstacle(o, f"obstacles[{i}]")
                         for i, o in enumerate(raw.get("obstacles", []))),
-        horizon_deg=_tuples(horizon))
+        horizon_deg=_tuples(raw.get("horizon_deg")),
+        **{name: raw[name] for name in ("country", "price_year") if name in raw},
+        **sections)
     project.sources.update(_read_sources(raw, _source_fields(project)))
     return project
 
@@ -279,7 +413,112 @@ def check_project(project: Project) -> list[str]:
             raise ProjectError("horizon_deg must be a list of heights in degrees.")
         for height in project.horizon_deg:
             _check_number("horizon_deg", height, 0, below=90)
+    return warnings + _check_money(project)
+
+
+def _check_money(project: Project) -> list[str]:
+    if project.country not in COUNTRIES:
+        raise ProjectError(f"country must be one of: {', '.join(COUNTRIES)}.")
+    _check_whole("price_year", project.price_year, 1983, 2100)
+    warnings = []
+    if project.household is not None:
+        warnings += _check_household(project)
+    b = project.battery
+    if b is not None:
+        for name in ("usable_kwh", "power_kw"):
+            _check_number(name, getattr(b, name), above=0)
+        _check_number("round_trip_efficiency_pct", b.round_trip_efficiency_pct, high=100, above=0)
+        _check_number("min_charge_pct", b.min_charge_pct, 0, below=100)
+        _check_whole("life_years", b.life_years, 1)
+        _check_number("yearly_fade_pct", b.yearly_fade_pct, 0, 100)
+        _check_number("fade_per_cycle_pct", b.fade_per_cycle_pct, 0, 100)
+    _check_tariff(project.tariff)
+    if project.finance is not None:
+        _check_finance(project.finance)
+        if project.country == "SE":
+            from .localtime import timezone_of
+
+            if timezone_of(project.location) != "Europe/Stockholm":
+                warnings.append('The place is not in Sweden, but Swedish tax rules are used. Set '
+                                'country to "other", and enter the energy tax, VAT and subsidy.')
+    u = project.uncertainty
+    for name in ("cost_pct", "consumption_pct", "production_pct"):
+        _check_number(name, getattr(u, name), 0, below=100)
+    _check_number("price_growth_points", u.price_growth_points, 0, 50)
+    _check_flag("weather_years", u.weather_years)
+    _check_whole("outcomes", u.outcomes, 1000, 100_000)
+    _check_whole("seed", u.seed, 0)
     return warnings
+
+
+def _check_household(project: Project) -> list[str]:
+    h = project.household
+    if (h.yearly_kwh is None) == (h.meter is None):
+        raise ProjectError("Give either yearly_kwh or a meter file, not both or neither.")
+    for name in ("heating_kwh", "ev_kwh", "heat_pump_kwh"):
+        _check_number(name, getattr(h, name), 0)
+    _check_whole("ev_start_hour", h.ev_start_hour, 0, 23)
+    _check_number("ev_power_kw", h.ev_power_kw, above=0)
+    warnings = []
+    if h.meter is None:
+        _check_number("yearly_kwh", h.yearly_kwh, above=0)
+        _check_number("heating_kwh", h.heating_kwh, 0, h.yearly_kwh)
+        if h.yearly_kwh > 10_000 and h.heating_kwh == 0:
+            warnings.append(
+                f"The home uses {h.yearly_kwh:,.0f} kWh a year, but none of it is for heating. If "
+                "you heat with electricity, set heating_kwh. Otherwise the summer use, and with "
+                "it the value of the solar power, is overstated.")
+    if h.main_fuse_a is not None:
+        _check_number("main_fuse_a", h.main_fuse_a, above=0)
+        if project.ac_rating_kw > project.main_fuse_kw:
+            warnings.append(
+                f"The inverter can deliver {project.ac_rating_kw:.1f} kW, or "
+                f"{project.ac_rating_kw / _KW_PER_A:.1f} A per phase, which is more than the main "
+                f"fuse of {h.main_fuse_a:g} A allows. Ask an electrician or the grid company.")
+    return warnings
+
+
+def _check_tariff(t: Tariff) -> None:
+    if t.contract not in CONTRACTS:
+        raise ProjectError(f"contract must be one of: {', '.join(CONTRACTS)}.")
+    for name in ("supplier_fee_per_kwh", "grid_fee_per_kwh"):
+        _check_number(name, getattr(t, name), 0)
+    for name in ("energy_price_per_kwh", "energy_tax_per_kwh", "vat_pct", "export_limit_kw"):
+        if getattr(t, name) is not None:
+            _check_number(name, getattr(t, name), 0)
+    _check_number("export_extra_per_kwh", t.export_extra_per_kwh)
+    _check_flag("reduced_energy_tax", t.reduced_energy_tax)
+    _check_flag("stop_export_at_negative_price", t.stop_export_at_negative_price)
+    for fee in t.peak_fees:
+        _check_number("price_per_kw", fee.price_per_kw, 0)
+        _check_whole("peaks", fee.peaks, 1, 28)
+        if not isinstance(fee.months, tuple) or not fee.months:
+            raise ProjectError("months must be a list of month numbers.")
+        for month in fee.months:
+            _check_whole("months", month, 1, 12)
+        _check_whole("first_hour", fee.first_hour, 0, 23)
+        _check_whole("last_hour", fee.last_hour, fee.first_hour + 1, 24)
+        _check_flag("weekdays_only", fee.weekdays_only)
+
+
+def _check_finance(f: Finance) -> None:
+    _check_number("installed_cost", f.installed_cost, above=0)
+    for name in ("battery_cost", "other_costs", "maintenance_pct", "yearly_costs", "removal_cost"):
+        _check_number(name, getattr(f, name), 0)
+    for name in ("subsidy", "inverter_replacement_cost", "battery_replacement_cost"):
+        if getattr(f, name) is not None:
+            _check_number(name, getattr(f, name), 0)
+    for name in ("discount_rate_pct", "purchase_growth_pct", "export_growth_pct",
+                 "cost_growth_pct"):
+        _check_number(name, getattr(f, name), -50, 50)
+    _check_whole("deduction_persons", f.deduction_persons, 0, 10)
+    _check_whole("years", f.years, 1, 60)
+    _check_whole("inverter_replacement_year", f.inverter_replacement_year, 1)
+    try:
+        dt.date.fromisoformat(f.start_date)
+    except (TypeError, ValueError) as e:
+        raise ProjectError(f"start_date must be a date such as 2027-01-01, not "
+                           f"{f.start_date!r}.") from e
 
 
 def _check_surface(s: Surface, panel: Panel) -> list[str]:
@@ -372,6 +611,17 @@ def _check_number(name, value, low=None, high=None, *, above=None, below=None, w
         raise ProjectError(f"{name}{where} is {value:g}, but must be {allowed}.")
 
 
+def _check_whole(name, value, low=None, high=None, **limits) -> None:
+    _check_number(name, value, low, high, **limits)
+    if value != int(value):
+        raise ProjectError(f"{name} must be a whole number.")
+
+
+def _check_flag(name, value) -> None:
+    if not isinstance(value, bool):
+        raise ProjectError(f"{name} must be true or false.")
+
+
 def _check_keys(cls, values, where: str) -> None:
     if not isinstance(values, dict):
         raise ProjectError(f"{where} must be a group of named values.")
@@ -386,7 +636,13 @@ def _check_keys(cls, values, where: str) -> None:
 
 def _build(cls, values, where: str):
     _check_keys(cls, values, where)
-    return cls(**{name: _tuples(value) for name, value in values.items()})
+    values = {name: _tuples(value) for name, value in values.items()}
+    if cls is Household and values.get("meter") is not None:
+        values["meter"] = _build(MeterData, values["meter"], f"{where}.meter")
+    if cls is Tariff:
+        values["peak_fees"] = tuple(_build(PeakFee, fee, f"{where}.peak_fees[{i}]")
+                                    for i, fee in enumerate(values.get("peak_fees", ())))
+    return cls(**values)
 
 
 def _build_obstacle(values, where: str) -> Obstacle:
@@ -410,12 +666,14 @@ def _split(key: str) -> list[str | int]:
 
 def _source_fields(project: Project) -> list[str]:
     """Return the key of every value whose source is recorded."""
-    owners = {name: getattr(project, name) for name in ("location", "panel", "inverter", "losses")}
+    owners = {name: owner for name in ("location", *_SECTIONS)
+              if (owner := getattr(project, name)) is not None}
     for name in ("surfaces", "obstacles"):
         owners |= {f"{name}[{i}]": item for i, item in enumerate(getattr(project, name))}
     skipped = ("name", "panel_count", "kwp")  # always entered by the user, or left out on purpose
-    return ["horizon_deg"] + [f"{key}.{f.name}" for key, owner in owners.items()
-                              for f in fields(owner) if f.name not in skipped]
+    keys = [f"{key}.{f.name}" for key, owner in owners.items()
+            for f in fields(owner) if f.name not in skipped]
+    return ["horizon_deg", "country", "price_year", *keys]
 
 
 def _read_sources(raw: dict, known: list[str]) -> dict[str, str]:
@@ -434,6 +692,6 @@ def _read_sources(raw: dict, known: list[str]) -> dict[str, str]:
         *path, name = _split(key)
         owner = raw
         for step in path:
-            owner = owner[step] if isinstance(step, int) else owner.get(step, {})
+            owner = owner[step] if isinstance(step, int) else owner.get(step) or {}
         sources[key] = recorded.get(key, "user" if name in owner else "default")
     return sources

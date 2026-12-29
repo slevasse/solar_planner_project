@@ -1,4 +1,4 @@
-"""Electricity production: shade, reflection, low light, temperature, losses, inverter and ageing."""
+"""Electricity production: shade, reflection, weak light, temperature, losses and inverter."""
 
 from dataclasses import dataclass
 
