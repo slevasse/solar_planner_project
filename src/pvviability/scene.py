@@ -1,0 +1,128 @@
+"""The site as 3D shapes, with the sun's path and shadows. Independent of any plotting tool."""
+
+import datetime as dt
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+import pvlib
+
+from .layout import axes, panel_corners
+from .localtime import timezone_of
+from .project import Location, Obstacle, Project, Surface, Tree
+from .shading import direct_share, outline_corners, sun_directions
+
+ROUND = 12           # sides of trunks and crowns
+CELLS_ACROSS = 4     # cells per panel for drawing shadows on it
+CELLS_UP = 6
+
+
+@dataclass(frozen=True)
+class Mesh:
+    vertices: np.ndarray   # (points, 3) in metres
+    triangles: np.ndarray  # (triangles, 3), numbers of the points
+
+
+@dataclass(frozen=True)
+class PanelCells:
+    corners: np.ndarray  # (cells, 4, 3) in metres
+    lit: np.ndarray      # (cells, times), share of direct light from 0 to 1
+
+
+def obstacle_mesh(obstacle: Obstacle) -> Mesh:
+    base = np.array([obstacle.x_m, obstacle.y_m, obstacle.z_m])
+    if not isinstance(obstacle, Tree):
+        corners = outline_corners(obstacle)
+        return _prism(corners, triangulate(corners), base, obstacle.height_m)
+
+    turn = np.arange(ROUND) * 2 * np.pi / ROUND
+    circle = np.stack([np.cos(turn), np.sin(turn)], axis=1)
+    trunk = _prism(circle * obstacle.trunk_diameter_m / 2, triangulate(circle), base,
+                   obstacle.trunk_height_m + 0.1)
+    crown_height = obstacle.height_m - obstacle.trunk_height_m
+    levels = np.linspace(-np.pi / 2, np.pi / 2, ROUND // 2 + 1)
+    crown = np.concatenate([np.c_[circle * np.cos(a), np.full(ROUND, np.sin(a))] for a in levels])
+    crown = (crown * np.array([obstacle.crown_diameter_m, obstacle.crown_diameter_m,
+                               crown_height]) / 2
+             + base + [0, 0, obstacle.trunk_height_m + crown_height / 2])
+    rings = [_ring(level * ROUND, (level + 1) * ROUND, ROUND) for level in range(len(levels) - 1)]
+    return Mesh(np.concatenate([trunk.vertices, crown]),
+                np.concatenate([trunk.triangles, *(r + len(trunk.vertices) for r in rings)]))
+
+
+def shadow(mesh: Mesh, azimuth_deg: float, elevation_deg: float, ground_m: float = 0.0):
+    """Return the points of a mesh moved along the sunrays to the ground."""
+    sun = sun_directions(azimuth_deg, elevation_deg)[0]
+    height = (mesh.vertices[:, 2, None] - ground_m).clip(0)
+    points = mesh.vertices - height / sun[2] * sun
+    points[:, 2] = ground_m
+    return points
+
+
+def sun_path(location: Location, day: dt.date, minutes: int = 15) -> pd.DataFrame:
+    """Return the sun's azimuth and elevation for one local day, while it is up."""
+    times = pd.date_range(pd.Timestamp(day), pd.Timestamp(day) + pd.Timedelta(days=1),
+                          freq="D", tz=timezone_of(location))
+    index = pd.date_range(times[0], times[1], freq=f"{minutes}min", inclusive="left")
+    sun = pvlib.solarposition.get_solarposition(index, location.latitude, location.longitude)
+    path = pd.DataFrame({"azimuth": sun.azimuth, "elevation": 90 - sun.zenith})
+    return path[path.elevation > 0]
+
+
+def panel_cells(project: Project, surface: Surface, sun: pd.DataFrame) -> PanelCells:
+    """Split every panel into cells and find the direct light on each one."""
+    corners = panel_corners(project, surface)
+    start = corners[:, None, None, 0]
+    across = (corners[:, 1] - corners[:, 0])[:, None, None] / CELLS_ACROSS
+    up = (corners[:, 3] - corners[:, 0])[:, None, None] / CELLS_UP
+    column = np.arange(CELLS_ACROSS)[None, :, None, None]
+    row = np.arange(CELLS_UP)[None, None, :, None]
+    first = (start + column * across + row * up)
+    cells = np.stack([first, first + across, first + across + up, first + up], axis=3)
+    cells = cells.reshape(-1, 4, 3)
+
+    normal = axes(surface.tilt_deg, surface.azimuth_deg)[2]
+    in_front = sun_directions(sun.azimuth, sun.elevation) @ normal > 0
+    return PanelCells(cells, direct_share(project, cells.mean(axis=1), sun) * in_front)
+
+
+def triangulate(outline) -> np.ndarray:
+    """Fill an outline with triangles, by cutting off one corner at a time."""
+    points = np.asarray(outline, dtype=float)
+    left = list(range(len(points)))
+    x, y = points.T
+    if (x * np.roll(y, -1) - np.roll(x, -1) * y).sum() < 0:
+        left.reverse()  # work counter-clockwise
+
+    def turn(a, b, c):
+        return ((points[b][0] - points[a][0]) * (points[c][1] - points[a][1])
+                - (points[b][1] - points[a][1]) * (points[c][0] - points[a][0]))
+
+    triangles = []
+    while len(left) > 3:
+        for i in range(len(left)):
+            a, b, c = left[i - 1], left[i], left[(i + 1) % len(left)]
+            others = (p for p in left if p not in (a, b, c))
+            if turn(a, b, c) > 0 and not any(
+                    min(turn(a, b, p), turn(b, c, p), turn(c, a, p)) >= 0 for p in others):
+                break
+        else:
+            i, a, b, c = 1, *left[:3]  # an outline that crosses itself: fill it roughly
+        triangles.append((a, b, c))
+        del left[i]
+    return np.array(triangles + [tuple(left)])
+
+
+def _prism(outline, cap, base, height) -> Mesh:
+    count = len(outline)
+    bottom = np.c_[outline, np.zeros(count)] + base
+    return Mesh(np.concatenate([bottom, bottom + [0, 0, height]]),
+                np.concatenate([cap, cap + count, _ring(0, count, count)]))
+
+
+def _ring(lower: int, upper: int, count: int) -> np.ndarray:
+    """Return the triangles between two rings of points."""
+    i = np.arange(count)
+    j = (i + 1) % count
+    return np.concatenate([np.c_[lower + i, lower + j, upper + j],
+                           np.c_[lower + i, upper + j, upper + i]])

@@ -1,17 +1,17 @@
 # PV viability estimator: requirements status
 
-29 December 2026, after Task 11. This compares the [requirements specification](PV%20viability%20estimator%20requirements%20specification.md) with what the tool does today. The task numbers refer to the [plan for steps 2 to 4](PV%20viability%20estimator%20steps%202%20to%204%20implementation%20plan.md).
+29 December 2026, after Task 12. This compares the [requirements specification](PV%20viability%20estimator%20requirements%20specification.md) with what the tool does today. The task numbers refer to the [plan for steps 2 to 4](PV%20viability%20estimator%20steps%202%20to%204%20implementation%20plan.md).
 
 ## Summary
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 20 | 21 | 5 | 36 | 82 |
+| Must | 22 | 22 | 5 | 33 | 82 |
 | Should | 1 | 0 | 0 | 13 | 14 |
 | Could | 0 | 0 | 0 | 2 | 2 |
 | Inputs table | 6 | 3 | 0 | 5 | 14 |
 | Validation | 2 | 0 | 3 | 3 | 8 |
-| **All** | 29 | 24 | 8 | 59 | 120 |
+| **All** | 31 | 25 | 8 | 56 | 120 |
 
 The tool can estimate production from the command line, including shade from terrain, buildings, trees and other panel rows. It cannot yet say whether an installation is worth its cost: household use, prices, economics, the verdict and the graphical interface are all missing. Production and terrain shading have not been checked against PVGIS, because the service is offline.
 
@@ -63,7 +63,7 @@ The tool can estimate production from the command line, including shade from ter
 | DS-1 | Partly | Clouds are counted once. Cloud percentage is not shown | 16 |
 | DS-2 | Missing | Matching production, prices and use on the same period | 16 |
 | DS-3 | Partly | Long-term average and spread. No value per kWh | 16 |
-| DS-4 | Partly | Stored in UTC. Not yet shown in local time | 12 |
+| DS-4 | Done | Stored in UTC, and shown in local time in the CSV file, the gap messages and the 3D view |  |
 | DS-5 | Done | Gaps are reported, filled or refused | |
 | DS-6 | Done | Cached with source, database and date | |
 
@@ -121,9 +121,9 @@ The tool can estimate production from the command line, including shade from ter
 
 | ID | Status | What exists, and what is missing | Task |
 | --- | --- | --- | --- |
-| VI-1 | Missing | 3D view | 12, 22 |
-| VI-2 | Missing | Sun and shadows with playback | 12, 22 |
-| VI-3 | Missing | See-through obstacles | 22 |
+| VI-1 | Partly | 3D view as a web page, with panels, obstacles, terrain and north. Not yet in an interface, and the user's own house is not drawn | 22 |
+| VI-2 | Partly | Slider and playback for one day per page. Date chosen on the command line | 22 |
+| VI-3 | Done | See-through obstacles follow the transparency of the month |  |
 | VI-4 | Missing | Panels coloured by shading loss | 22 |
 | VI-5 | Missing | Placing obstacles in the scene | 25 |
 | VI-6 | Missing | Sun path plot | 22 |
@@ -158,7 +158,7 @@ The tool can estimate production from the command line, including shade from ter
 | OS-4 | Done | No paid service or ads | |
 | OS-5 | Partly | README and one example | 24 |
 | OS-6 | Done | No prices are bundled | |
-| OS-7 | Partly | PVGIS is credited in the report. New sources to be added | 15, 16, 23 |
+| OS-7 | Partly | PVGIS is credited in the report, and time zone data in the README. New sources to be added | 15, 16, 23 |
 | ON-1 | Done | One self-contained file per project | |
 | ON-2 | Missing | Common interface for storage | 20 |
 | ON-3 | Done | No tokens in the code | |

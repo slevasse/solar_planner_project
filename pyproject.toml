@@ -15,9 +15,11 @@ dependencies = [
     "pandas",
     "numpy",
     "requests",
+    "timezonefinder",
 ]
 
 [project.optional-dependencies]
+app = ["plotly"]
 test = ["pytest"]
 
 [project.scripts]

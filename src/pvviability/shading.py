@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from .layout import panel_corners
-from .project import Building, Obstacle, Project, Tree, monthly_transparency
+from .project import Building, Obstacle, Project, Shape, Tree, monthly_transparency
 
 SKY_STEP_AZIMUTH_DEG = 3
 SKY_STEP_ELEVATION_DEG = 2
@@ -105,6 +105,14 @@ def crosses(obstacle: Obstacle, points: np.ndarray, directions: np.ndarray) -> n
         return _near(middle, np.hypot(reach, obstacle.height_m / 2), points, directions,
                      lambda d: _crosses_tree(obstacle, base, points, d))
 
+    corners = outline_corners(obstacle)
+    reach = np.hypot(*corners.T).max()
+    return _near(middle, np.hypot(reach, obstacle.height_m / 2), points, directions,
+                 lambda d: _crosses_prism(corners + base[:2], obstacle, points, d))
+
+
+def outline_corners(obstacle: Building | Shape) -> np.ndarray:
+    """Return the corners seen from above, turned but not yet moved to their place."""
     if isinstance(obstacle, Building):
         w, l = obstacle.width_m / 2, obstacle.length_m / 2
         outline = np.array([(-w, -l), (w, -l), (w, l), (-w, l)])
@@ -112,10 +120,7 @@ def crosses(obstacle: Obstacle, points: np.ndarray, directions: np.ndarray) -> n
         outline = np.array(obstacle.outline, dtype=float)
     turn = np.radians(obstacle.rotation_deg)
     clockwise = np.array([[np.cos(turn), np.sin(turn)], [-np.sin(turn), np.cos(turn)]])
-    corners = outline @ clockwise.T
-    reach = np.hypot(*corners.T).max()
-    return _near(middle, np.hypot(reach, obstacle.height_m / 2), points, directions,
-                 lambda d: _crosses_prism(corners + base[:2], obstacle, points, d))
+    return outline @ clockwise.T
 
 
 def _hits(project: Project, points, directions):

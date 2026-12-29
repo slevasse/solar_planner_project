@@ -9,7 +9,7 @@ You need Python 3.12 or later.
 ```
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-python -m pip install -e ".[test]"
+python -m pip install -e ".[app,test]"
 ```
 
 ## Estimate production
@@ -20,10 +20,18 @@ pvviability run examples/stockholm.json
 
 The first run downloads sunlight and weather data from [PVGIS](https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis_en) and keeps a copy, so later runs work offline. Only the coordinates and years are sent. All calculations run on your computer.
 
+To see the site in 3D, with shadows moving through a day:
+
+```
+pvviability scene examples/stockholm_shaded.json --date 2026-06-21 --out scene.html
+```
+
+Options for `run`:
+
 | Option | Effect |
 | --- | --- |
 | `--years 2005-2023` | Weather years to use, or a single year. The default is all of them |
-| `--csv OUT.csv` | Save production for every hour, in UTC and without ageing |
+| `--csv OUT.csv` | Save production for every hour, in UTC and local time, without ageing |
 | `--cache DIR` | Keep downloaded weather in another folder |
 | `--accept-gaps` | Fill weather gaps over 3 hours with the average of other years |
 | `--no-horizon` | Leave out shade from hills and mountains |
@@ -59,6 +67,11 @@ A project is one JSON file. See [examples/stockholm.json](examples/stockholm.jso
 - `panel`, `inverter` and `losses` are optional, and so is every value inside them. Missing values get defaults.
 
 When the tool saves a project, it writes out every value and lists the ones you did not enter under `sources`. If you edit such a value by hand, remove its line from `sources`.
+
+## Data sources
+
+- Sunlight, weather and terrain: PVGIS, European Commission, Joint Research Centre.
+- Time zones: OpenStreetMap contributors, through timezonefinder, under the Open Database License.
 
 ## Licence
 

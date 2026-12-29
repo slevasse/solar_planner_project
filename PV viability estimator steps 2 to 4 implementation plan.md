@@ -21,8 +21,9 @@ Tasks 1 to 6 are in the step 1 plan. Numbering continues here. Step 2 is planned
 
 - [ ] Task 6: waiting for PVGIS
 - [x] Tasks 7 to 11: finished on 29 December 2026. The VA-3 result waits for PVGIS
-- [ ] Task 12: next
-- [ ] Tasks 13 to 25
+- [x] Task 12: finished on 29 December 2026. Plotly is chosen provisionally, see D39 and Q4 in the logbook
+- [ ] Task 13: next
+- [ ] Tasks 14 to 25
 
 ## Order and milestones
 
@@ -152,7 +153,7 @@ Draw the scene of Task 9 in Plotly with obstacles, panels and shadows, and play 
 
 ### Task 22: Scene and plots
 
-**Covers:** VI-1 to VI-4, VI-6 to VI-12.
+**Covers:** VI-1, VI-2, VI-4, VI-6 to VI-12. The scene must also show the house under the panels, which now float.
 
 ### Task 23: Report and comparison
 

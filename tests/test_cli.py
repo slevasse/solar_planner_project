@@ -34,6 +34,8 @@ class OfflineSource:
     def fetch(self, *args):
         raise WeatherError("PVGIS could not be reached")
 
+    fetch_horizon = fetch
+
 
 def test_report(capsys):
     assert main([*RUN, "--no-horizon"], source=FakeSource()) == 0
@@ -103,9 +105,11 @@ def test_csv(tmp_path):
     f = tmp_path / "o.csv"
     assert main([*RUN, "--csv", str(f)], source=FakeSource()) == 0
     lines = f.read_text().splitlines()
-    assert lines[0] == "time_utc,production_kwh"
+    assert lines[0] == "time_utc,time_local,production_kwh"
     assert len(lines) == 8761
-    assert lines[1] == "2023-01-01T00:10:00Z,0.0000"
+    assert lines[1] == "2023-01-01T00:10:00Z,2023-01-01T01:10:00+01:00,0.0000"
+    assert any(line.startswith("2023-07-01T10:10:00Z,2023-07-01T12:10:00+02:00,")
+               for line in lines)
 
 
 def test_errors_are_plain(capsys, tmp_path):
@@ -128,7 +132,19 @@ def test_warnings_are_shown(capsys, tmp_path):
 def test_long_gap_is_explained(capsys):
     assert main(RUN, source=GappySource(5)) == 1
     err = capsys.readouterr().err
-    assert "5 hours" in err and "--accept-gaps" in err
+    assert "5 hours from 2023-01-05 05:10" in err and "--accept-gaps" in err  # local time
+
+
+def test_scene(capsys, tmp_path):
+    pytest.importorskip("plotly")
+    out = tmp_path / "scene.html"
+    args = ["scene", EXAMPLE, "--date", "2023-12-21", "--out", str(out)]
+    assert main(args, source=FakeSource()) == 0
+    assert "21 December 2023" in out.read_text(encoding="utf-8")
+    assert str(out) in capsys.readouterr().out
+    assert main(args, source=OfflineSource()) == 1
+    assert "--no-horizon" in capsys.readouterr().err
+    assert main([*args, "--no-horizon"], source=OfflineSource()) == 0
 
 
 def test_filled_gaps_are_reported(capsys):

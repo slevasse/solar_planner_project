@@ -2,6 +2,7 @@
 
 import argparse
 import calendar
+import datetime as dt
 import os
 import re
 import sys
@@ -9,7 +10,10 @@ from collections.abc import Mapping
 from dataclasses import fields, replace
 from pathlib import Path
 
+import pandas as pd
+
 from .layout import check_fit
+from .localtime import to_local
 from .production import ProductionResult, simulate
 from .project import (
     Project, ProjectError, check_project, load_project, monthly_transparency)
@@ -62,16 +66,20 @@ def main(argv: list[str] | None = None, source: WeatherSource | None = None) -> 
     try:
         project = load_project(args.project)
         warnings = check_project(project)
+        if args.command == "scene":
+            return _scene(project, args, source)
         weather = source.fetch(project.location, *args.years)
         if project.horizon_deg is None and not args.no_horizon:
             project = _with_terrain(project, source)
         frame, gaps = fill_gaps(weather.frame, *args.years, accept_long=args.accept_gaps)
         result = simulate(project, frame)
         if args.csv:
-            _write_csv(result, args.csv)
+            _write_csv(project, result, args.csv)
     except WeatherGapError as e:
-        print(f"Error: {e}\nAdd --accept-gaps to fill them with the average of other years.",
-              file=sys.stderr)
+        print("Error: the weather data has long gaps. The longest, in local time:",
+              *_longest(e.gaps, project),
+              "Add --accept-gaps to fill them with the average of other years.",
+              sep="\n", file=sys.stderr)
         return 1
     except (ProjectError, WeatherError) as e:
         print(f"Error: {e}", file=sys.stderr)
@@ -80,6 +88,23 @@ def main(argv: list[str] | None = None, source: WeatherSource | None = None) -> 
         print(f"Error: could not write {e.filename}: {e.strerror}.", file=sys.stderr)
         return 1
     print(_report(project, warnings, weather, args.years, gaps, result))
+    return 0
+
+
+def _scene(project: Project, args: argparse.Namespace, source: HorizonSource) -> int:
+    try:
+        from .scene_figure import scene_figure
+    except ModuleNotFoundError as e:
+        if e.name != "plotly":
+            raise
+        print('Error: the 3D view needs Plotly. Install it with: python -m pip install plotly',
+              file=sys.stderr)
+        return 1
+    if project.horizon_deg is None and not args.no_horizon:
+        project = _with_terrain(project, source)
+    html = scene_figure(project, args.date).to_html(include_plotlyjs=True, auto_play=False)
+    args.out.write_text(html, encoding="utf-8")
+    print(f"Saved the 3D view to {args.out}. Open it in a browser.")
     return 0
 
 
@@ -109,15 +134,21 @@ def _parser() -> argparse.ArgumentParser:
         prog="pvviability", description="Estimate the electricity production of solar panels.")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run", help="estimate the production of a project")
-    run.add_argument("project", type=Path, metavar="PROJECT.json")
+    scene = commands.add_parser("scene", help="save a 3D view with moving shadows as a web page")
+    for command in (run, scene):
+        command.add_argument("project", type=Path, metavar="PROJECT.json")
+        command.add_argument("--cache", type=Path, metavar="DIR",
+                             help="folder for downloaded weather and terrain")
+        command.add_argument("--no-horizon", action="store_true",
+                             help="leave out shade from hills and mountains")
+    scene.add_argument("--date", type=dt.date.fromisoformat, metavar="YYYY-MM-DD",
+                       default=dt.date(dt.date.today().year, 6, 21), help="default: 21 June")
+    scene.add_argument("--out", type=Path, default=Path("scene.html"), metavar="OUT.html")
     run.add_argument("--years", type=_years, default=PVGIS_YEARS, metavar="FIRST-LAST",
                      help="weather years to use, such as 2005-2023 or 2023 (default: all)")
     run.add_argument("--csv", type=Path, metavar="OUT.csv", help="save hourly production")
-    run.add_argument("--cache", type=Path, metavar="DIR", help="folder for downloaded weather")
     run.add_argument("--accept-gaps", action="store_true",
                      help="fill weather gaps over 3 hours with the average of other years")
-    run.add_argument("--no-horizon", action="store_true",
-                     help="leave out shade from hills and mountains")
     return parser
 
 
@@ -128,10 +159,13 @@ def _years(text: str) -> tuple[int, int]:
     return int(match[1]), int(match[2] or match[1])
 
 
-def _write_csv(result: ProductionResult, path: Path) -> None:
+def _write_csv(project: Project, result: ProductionResult, path: Path) -> None:
+    local = to_local(result.ac_kwh.index, project.location)
+    table = result.ac_kwh.to_frame()
+    table.insert(0, "time_local", [time.isoformat() for time in local])
     with path.open("w", encoding="utf-8", newline="") as f:
-        result.ac_kwh.to_csv(f, index_label="time_utc", float_format="%.4f",
-                             date_format="%Y-%m-%dT%H:%M:%SZ")
+        table.to_csv(f, index_label="time_utc", float_format="%.4f",
+                     date_format="%Y-%m-%dT%H:%M:%SZ")
 
 
 def _report(project: Project, warnings: list[str], weather: WeatherData,
@@ -178,7 +212,7 @@ def _report(project: Project, warnings: list[str], weather: WeatherData,
         f"Sunlight and weather: {weather.source}, database {weather.database}, {period}",
         "  Source: European Commission, Joint Research Centre. "
         f"Downloaded {weather.downloaded_at[:10]}.",
-        *_gap_lines(gaps)]
+        *_gap_lines(gaps, project)]
     return "\n".join(lines)
 
 
@@ -263,11 +297,17 @@ def _details(project: Project, key: str, item, shown: tuple[str, ...] = ()) -> l
     return lines
 
 
-def _gap_lines(gaps: tuple[Gap, ...]) -> list[str]:
+def _gap_lines(gaps: tuple[Gap, ...], project: Project) -> list[str]:
     if not gaps:
         return ["  No gaps in the data."]
     lines = [f"  {sum(g.hours for g in gaps)} missing hours in {len(gaps)} gaps were filled. "
              "Gaps up to 3 hours are interpolated,",
-             "  and longer ones use the average of other years. The longest:"]
+             "  and longer ones use the average of other years. The longest, in local time:"]
+    return lines + _longest(gaps, project)
+
+
+def _longest(gaps: tuple[Gap, ...], project: Project) -> list[str]:
     longest = sorted(gaps, key=lambda g: -g.hours)[:5]
-    return lines + [f"    {g.hours} hours from {g.start:%Y-%m-%d %H:%M} UTC" for g in longest]
+    starts = to_local(pd.DatetimeIndex([g.start for g in longest]), project.location)
+    return [f"    {g.hours} hours from {start:%Y-%m-%d %H:%M}"
+            for g, start in zip(longest, starts)]

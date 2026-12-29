@@ -68,6 +68,19 @@ The requirements specification and the step 1 plan were written on this date. Th
 | D37 | The 4% discount rate and the price growth include inflation. Maintenance and replacement costs grow by 2% a year (was Q2) | Mixing figures with and without inflation would distort the net present value | Owner |
 | D38 | Peak-power fees become a **Must**, as the new requirement EC-14. EC-8 keeps loan financing as a **Should** (was Q3) | Leaving the fees out misstates savings where a grid company charges them. A separate number keeps one priority per requirement | Owner |
 
+### 29 December 2026: step 2, 3D view trial
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D39 | Use Plotly for the 3D view, provisionally | The pass mark, set before measuring, was 100 ms per step for the slider and for playback. Only software rendering could be measured, which is slower than a graphics card. The example site took 97 ms and 93 ms. A large site (10 obstacles, 40 panels) took 107 ms and 102 ms, a narrow miss. It becomes final when the owner finds it smooth on a normal computer. Otherwise three.js is tried | Developer |
+| D40 | Keep the shapes and shadows apart from the drawing (`scene.py` and `scene_figure.py`) | Replacing Plotly would then touch one file only | Developer |
+| D41 | Show each panel as 24 cells, coloured by the direct light they get | It shows shadows moving across a panel. The production calculation keeps its six points per panel | Developer |
+| D42 | Find the time zone from the coordinates with `timezonefinder` | It works offline and is MIT-licensed. Its map data comes from OpenStreetMap under the ODbL, so it is credited in the README | Developer |
+| D43 | Store UTC, and add a local time column to the CSV file | Meets DS-4. Keeping UTC avoids doubt on the days when the clock changes | Developer |
+| D44 | Plotly is an optional dependency, called `app` | The calculations must work without the interface | Developer |
+
 ## Waiting for the owner
 
-Nothing at the moment.
+| No. | Question | Proposed answer |
+| --- | --- | --- |
+| Q4 | Does the 3D view run smoothly on your computer? | Keep Plotly if it does (D39) |
