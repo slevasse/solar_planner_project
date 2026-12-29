@@ -258,7 +258,7 @@ clear_sky(location: Location, year: int = 2023, minute: int = 10) -> pd.DataFram
 
 `clear_sky` returns synthetic weather. `ghi` comes from pvlib’s `haurwitz` clear-sky model, `dhi` is 20% of `ghi`, temperature is 10 °C and wind is 2 m/s.
 
-- [ ] **Step 1: Write the failing tests.** `total(tilt, azimuth, weather=None)` is a local helper giving the yearly `poa_global` sum in kWh/m² for Stockholm.
+- [x] **Step 1: Write the failing tests.** `total(tilt, azimuth, weather=None)` is a local helper giving the yearly `poa_global` sum in kWh/m² for Stockholm.
 
 ```python
 def test_horizontal_equals_input():
@@ -296,8 +296,8 @@ def test_hourly_averages_use_their_centred_timestamp():
     assert yearly(mean) == pytest.approx(np.mean([yearly(w) for w in parts]), rel=0.005)
 ```
 
-- [ ] **Step 2: Run** `pytest tests/test_irradiance.py -v`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement `surface_irradiance`** with pvlib’s `get_solarposition` (true `zenith`, not `apparent_zenith`) at the exact timestamps. Near sunrise and sunset, splitting out direct light is unstable, so use this rule:
+- [x] **Step 2: Run** `pytest tests/test_irradiance.py -v`. Expected: FAIL, module not found.
+- [x] **Step 3: Implement `surface_irradiance`** with pvlib’s `get_solarposition` (true `zenith`, not `apparent_zenith`) at the exact timestamps. Near sunrise and sunset, splitting out direct light is unstable, so use this rule:
 
 ```python
 dni = ((ghi - dhi) / cos_zenith).where(elevation > 2, 0).clip(0, dni_extra)
@@ -320,8 +320,8 @@ elevation < 0.1:   fx * (1 - kb) + kb * sin(tilt) * cos(azimuth_diff) / (0.1 - 0
 
   Never return a negative factor. PVGIS satellite values are instantaneous at their timestamp. ERA5 values are hourly averages stamped at half past, the centre of the hour. Using the timestamp as given is therefore right for both.
 
-- [ ] **Step 4: Run** the same command. Expected: PASS.
-- [ ] **Step 5: Commit** with `git commit -m "add sunlight on tilted surfaces"`.
+- [x] **Step 4: Run** the same command. Expected: PASS.
+- [x] **Step 5: Commit** with `git commit -m "add sunlight on tilted surfaces"`.
 
 ## Task 4: Production and losses
 
