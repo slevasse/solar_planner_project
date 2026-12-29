@@ -20,6 +20,9 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest"]
 
+[project.scripts]
+pvviability = "pvviability.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

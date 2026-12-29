@@ -1,0 +1,105 @@
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from conftest import clear_sky
+
+from pvviability.cli import default_cache_dir, main
+from pvviability.weather import WeatherData, WeatherError
+
+EXAMPLE = str(Path(__file__).parents[1] / "examples" / "stockholm.json")
+RUN = ["run", EXAMPLE, "--years", "2023"]
+
+
+class FakeSource:
+    def fetch(self, location, start_year, end_year):
+        frame = pd.concat([clear_sky(location, y) for y in range(start_year, end_year + 1)])
+        return WeatherData(frame, "PVGIS 5.3", "PVGIS-SARAH3", "2026-12-29T12:00:00+00:00")
+
+
+class GappySource(FakeSource):
+    def __init__(self, hours):
+        self.hours = hours
+
+    def fetch(self, *args):
+        data = super().fetch(*args)
+        frame = data.frame.drop(data.frame.index[100:100 + self.hours])
+        return WeatherData(frame, data.source, data.database, data.downloaded_at)
+
+
+class OfflineSource:
+    def fetch(self, *args):
+        raise WeatherError("PVGIS could not be reached")
+
+
+def test_report(capsys):
+    assert main(RUN, source=FakeSource()) == 0
+    out = capsys.readouterr().out
+    for text in ("kWh per year", "kWh per kWp", "January", "December",
+                 "reflection", "PVGIS", "estimate", "No shading included",
+                 "440.0 W (default)", "59.33° (user)", "PVGIS-SARAH3", "No gaps"):
+        assert text in out
+
+
+def test_year_to_year_spread_needs_two_years(capsys):
+    main(RUN, source=FakeSource())
+    assert "needs at least two years" in capsys.readouterr().out
+    main(["run", EXAMPLE, "--years", "2022-2023"], source=FakeSource())
+    out = capsys.readouterr().out
+    assert "standard deviation" in out and "nan" not in out
+
+
+def test_csv(tmp_path):
+    f = tmp_path / "o.csv"
+    assert main([*RUN, "--csv", str(f)], source=FakeSource()) == 0
+    lines = f.read_text().splitlines()
+    assert lines[0] == "time_utc,production_kwh"
+    assert len(lines) == 8761
+    assert lines[1] == "2023-01-01T00:10:00Z,0.0000"
+
+
+def test_errors_are_plain(capsys, tmp_path):
+    assert main(["run", str(tmp_path / "none.json")], source=FakeSource()) == 1
+    assert main(RUN, source=OfflineSource()) == 1
+    assert main([*RUN, "--csv", str(tmp_path / "no" / "o.csv")], source=FakeSource()) == 1
+    err = capsys.readouterr().err
+    assert "PVGIS could not be reached" in err and "Traceback" not in err
+    assert "none.json" in err and "o.csv" in err
+
+
+def test_warnings_are_shown(capsys, tmp_path):
+    f = tmp_path / "north.json"
+    text = Path(EXAMPLE).read_text(encoding="utf-8")
+    f.write_text(text.replace('"azimuth_deg": 180', '"azimuth_deg": 0'), encoding="utf-8")
+    assert main(["run", str(f), "--years", "2023"], source=FakeSource()) == 0
+    assert "faces north" in capsys.readouterr().out
+
+
+def test_long_gap_is_explained(capsys):
+    assert main(RUN, source=GappySource(5)) == 1
+    err = capsys.readouterr().err
+    assert "5 hours" in err and "--accept-gaps" in err
+
+
+def test_filled_gaps_are_reported(capsys):
+    assert main(RUN, source=GappySource(2)) == 0
+    assert "2 missing hours" in capsys.readouterr().out
+    args = ["run", EXAMPLE, "--years", "2022-2023", "--accept-gaps"]
+    assert main(args, source=GappySource(5)) == 0
+    assert "5 missing hours" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("years", ["abc", "2023-", "2020-2021-2022"])
+def test_malformed_years(capsys, years):
+    with pytest.raises(SystemExit):
+        main(["run", EXAMPLE, "--years", years], source=FakeSource())
+    assert "2005-2023" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("platform, env, expected", [
+    ("win32", {"LOCALAPPDATA": "/local"}, Path("/local/pvviability")),
+    ("linux", {"XDG_CACHE_HOME": "/xdg"}, Path("/xdg/pvviability")),
+    ("linux", {}, Path.home() / ".cache" / "pvviability"),
+    ("darwin", {}, Path.home() / "Library" / "Caches" / "pvviability")])
+def test_default_cache_folder(platform, env, expected):
+    assert default_cache_dir(platform, env) == expected

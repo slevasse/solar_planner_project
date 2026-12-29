@@ -1,6 +1,6 @@
 # PV viability estimator
 
-Estimates whether a photovoltaic (PV) installation is worth its cost. The project is at an early stage: so far it can read and check a project file. The production estimate comes next.
+Estimates whether a photovoltaic (PV) installation is worth its cost. The project is at an early stage: so far it estimates yearly electricity production, without shading, storage or economics.
 
 ## Install
 
@@ -11,6 +11,21 @@ python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 python -m pip install -e ".[test]"
 ```
+
+## Estimate production
+
+```
+pvviability run examples/stockholm.json
+```
+
+The first run downloads sunlight and weather data from [PVGIS](https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis_en) and keeps a copy, so later runs work offline. Only the coordinates and years are sent. All calculations run on your computer.
+
+| Option | Effect |
+| --- | --- |
+| `--years 2005-2023` | Weather years to use, or a single year. The default is all of them |
+| `--csv OUT.csv` | Save production for every hour, in UTC and without ageing |
+| `--cache DIR` | Keep downloaded weather in another folder |
+| `--accept-gaps` | Fill weather gaps over 3 hours with the average of other years |
 
 ## Run the tests
 

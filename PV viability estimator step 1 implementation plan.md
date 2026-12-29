@@ -426,7 +426,7 @@ main(argv: list[str] | None = None, source: WeatherSource | None = None) -> int
 # pvviability run PROJECT.json [--years 2005-2023] [--csv OUT.csv] [--cache DIR] [--accept-gaps]
 ```
 
-- [ ] **Step 1: Write the failing tests.** `FakeSource` returns `clear_sky` data for 2023, `GappySource` returns the same with 5 hours missing, and `OfflineSource` raises `WeatherError("PVGIS could not be reached")`.
+- [x] **Step 1: Write the failing tests.** `FakeSource` returns `clear_sky` data for 2023, `GappySource` returns the same with 5 hours missing, and `OfflineSource` raises `WeatherError("PVGIS could not be reached")`.
 
 ```python
 def test_report(capsys):
@@ -457,10 +457,10 @@ def test_long_gap_is_explained(capsys):
     assert "5 hours" in err and "--accept-gaps" in err
 ```
 
-- [ ] **Step 2: Run** `pytest tests/test_cli.py -v`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement `cli.py`** with `argparse`. The report shows the average yearly output, its year-to-year standard deviation, kWh per kWp, the monthly table, the loss stages, first- and 25th-year output, any warnings, every input with its unit and source, the weather gaps found and how they were filled, and the data source with database and years. `--years` takes one year or a range. The default cache is a `pvviability` folder inside the user’s standard cache folder.
-- [ ] **Step 4: Run** the same command. Expected: PASS.
-- [ ] **Step 5: Commit** with `git commit -m "add command line"`.
+- [x] **Step 2: Run** `pytest tests/test_cli.py -v`. Expected: FAIL, module not found.
+- [x] **Step 3: Implement `cli.py`** with `argparse`. The report shows the average yearly output, its year-to-year standard deviation, kWh per kWp, the monthly table, the loss stages, first- and 25th-year output, any warnings, every input with its unit and source, the weather gaps found and how they were filled, and the data source with database and years. `--years` takes one year or a range. The default cache is a `pvviability` folder inside the user’s standard cache folder.
+- [x] **Step 4: Run** the same command. Expected: PASS.
+- [x] **Step 5: Commit** with `git commit -m "add command line"`.
 
 ## Task 6: Validation against PVGIS
 
