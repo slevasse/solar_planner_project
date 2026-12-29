@@ -12,9 +12,9 @@ from pvviability.inputs import all_inputs, unit_of  # noqa: E402
 from pvviability.layout import suggest_rows  # noqa: E402
 from pvviability.places import likely_zone  # noqa: E402
 from pvviability.project import (  # noqa: E402
-    Battery, Building, Finance, PeakFee, Shape, Tree)
+    Battery, Building, Finance, PeakFee, ProjectError, Shape, Tree)
 from pvviability.report import report_html  # noqa: E402
-from pvviability.words import texts  # noqa: E402
+from pvviability.words import texts, translate  # noqa: E402
 
 FULL = replace(
     PROJECT, name="Home <b>&", battery=Battery(),
@@ -117,5 +117,20 @@ def test_obstacle_table_goes_there_and_back():
     for obstacle in (*FULL.obstacles, twelve):
         assert _read(type(obstacle), _table(type(obstacle), [obstacle])) == [obstacle]
     assert _read(Tree, _table(Tree, [])) == []
+
+
+def test_an_unfinished_obstacle_row_is_reported_and_a_blank_one_skipped():
+    """Otherwise the result lacks its shade, and nobody notices."""
+    pytest.importorskip("streamlit")
+    from pvviability.app.site import _read, _table
+
+    table = _table(Tree, [FULL.obstacles[1]] * 3)
+    table.loc[1, ["name", "x_m", "y_m", "height_m"]] = None
+    assert len(_read(Tree, table)) == 2
+    table.loc[2, ["y_m", "height_m"]] = None
+    with pytest.raises(ProjectError) as e:
+        _read(Tree, table)
+    assert translate(e.value.args[0], "en") == (
+        'Row 3 in the table "Trees" is not finished. Still needed: North and Height.')
 
 

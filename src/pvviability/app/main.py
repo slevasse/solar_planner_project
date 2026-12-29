@@ -1,6 +1,7 @@
 """Draws the page. Streamlit runs this file again after every click."""
 
 from dataclasses import replace
+from functools import partial
 
 import streamlit as st
 
@@ -68,7 +69,7 @@ def _projects() -> None:
             st.button(t("delete_sure", name=chosen or ""), on_click=lambda: saved.delete(chosen))
     st.button(t("new_project"), width="stretch",
               on_click=lambda: open_project(new_project(t("my_home"))))
-    st.download_button(t("download_project"), lambda: _as_file(s.project),
+    st.download_button(t("download_project"), partial(_as_file, s.project),
                        f"{s.project.name or 'project'}.json", "application/json",
                        width="stretch")
     with st.expander(t("upload_project")):

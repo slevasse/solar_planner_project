@@ -524,6 +524,7 @@
  "error_no_column": "Det finns ingen kolumn \"{name}\". Kolumnerna är: {names}.",
  "error_which_column": "Ange vilken kolumn som har tiden och vilken som har värdena. Kolumnerna är: {names}.",
  "error_cell": "\"{value}\" i kolumnen \"{name}\" är inte ett tal.",
+ "error_row": "Rad {row} i tabellen \"{table}\" är inte klar. Fortfarande saknas: {names}.",
  "error_negative": "Kolumnen \"{name}\" har negativa värden. Välj kolumnen med el som har tagits från nätet.",
  "error_time": "\"{value}\" i tidskolumnen kan inte läsas som datum och tid. Använd ett format som 2025-01-31 13:00.",
  "error_meter_twice": "Mätarfilen har mer än ett värde för samma tid.",

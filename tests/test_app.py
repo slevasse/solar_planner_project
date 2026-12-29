@@ -188,3 +188,17 @@ def test_roof_map_needs_a_place(app):
     app.run()
     app.toggle[0].set_value(True).run()
     assert text("roof_map_needs") in shown(app) and not app.exception
+
+
+def test_downloads_do_not_read_the_session():
+    """The file is made after the click, outside the session, so a lambda that reads it fails."""
+    for file in MAIN.parent.glob("*.py"):
+        for call in file.read_text("utf-8").split("download_button(")[1:]:
+            assert "lambda" not in call[:200], file.name
+
+
+def test_every_page_opens_with_a_finished_project(app):
+    fill_in(app)
+    for page in app.sidebar.radio[0].options:
+        app.sidebar.radio[0].set_value(page)
+        assert not app.run().exception, page

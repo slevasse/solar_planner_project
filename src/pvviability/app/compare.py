@@ -1,5 +1,7 @@
 """Up to four saved designs side by side (VI-13)."""
 
+from functools import partial
+
 import pandas as pd
 import streamlit as st
 
@@ -42,7 +44,7 @@ def show() -> None:
     st.table(table.replace(r"\$", r"\\$", regex=True))
     plot(t("npv"), charts.compare_chart(analyses, s.language), t("compare_range"))
     st.caption(t("compare_nothing"))
-    st.download_button(t("download_report"), lambda: report_html(analyses, s.language),
+    st.download_button(t("download_report"), partial(report_html, analyses, s.language),
                        "pvviability.html", "text/html")
 
 

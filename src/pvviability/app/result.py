@@ -1,6 +1,7 @@
 """The result: verdict first, then the numbers and plots behind it."""
 
 import datetime as dt
+from functools import partial
 
 import pandas as pd
 import streamlit as st
@@ -68,9 +69,10 @@ def show() -> None:
 
     st.divider()
     left, right = st.columns(2)
-    left.download_button(t("download_report"), lambda: report_html([a], s.language),
+    # Streamlit makes the file on the click, when the session can no longer be read.
+    left.download_button(t("download_report"), partial(report_html, [a], s.language),
                          "pvviability.html", "text/html", type="primary", width="stretch")
-    right.download_button(t("download_hours"), lambda: _hours(a), "pvviability.csv", "text/csv",
+    right.download_button(t("download_hours"), partial(_hours, a), "pvviability.csv", "text/csv",
                           width="stretch")
     st.caption(t("report_print"))
     with st.expander(t("data_sources")):

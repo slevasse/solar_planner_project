@@ -155,6 +155,13 @@ The requirements specification and the step 1 plan were written on this date. Th
 | D99 | VA-7 uses the production figure from PVGIS in both calculations | Its limit is 1%, but VA-2 allows production to differ by 3%. This way VA-7 tests only the cost calculation | Developer |
 | D100 | The guides are in English only. The interface is in English and Swedish | The specification asks for both languages for terms in the tool, not for the guides | Developer |
 
+### 29 December 2026: last pass in a real browser
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D101 | Downloads get their language and project when the page is drawn, not when the button is pressed | Streamlit makes the file outside the session, so the report, the hours and the project file never arrived in a real browser. The tests without a browser had not shown it. A test now forbids the pattern | Developer |
+| D102 | The tool itself checks for unfinished rows in the obstacle tables. No column is marked as required in Streamlit | Streamlit drops a row that lacks a required value without saying so. The result then lacked the shade of that tree or building. Now the message names the row and what is missing. Blank rows are skipped | Developer |
+
 ## Waiting for the owner
 
 | No. | Question | Proposed answer |

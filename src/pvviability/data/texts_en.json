@@ -524,6 +524,7 @@
  "error_no_column": "There is no column \"{name}\". The columns are: {names}.",
  "error_which_column": "Say which column holds the time and which the values. The columns are: {names}.",
  "error_cell": "\"{value}\" in column \"{name}\" is not a number.",
+ "error_row": "Row {row} in the table \"{table}\" is not finished. Still needed: {names}.",
  "error_negative": "Column \"{name}\" has negative values. Pick the column with the electricity taken from the grid.",
  "error_time": "\"{value}\" in the time column is not a date and time that can be read. Use a format such as 2025-01-31 13:00.",
  "error_meter_twice": "The meter file has more than one value for the same time.",

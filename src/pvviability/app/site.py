@@ -11,7 +11,7 @@ from .. import charts
 from ..project import Building, ProjectError, Shape, Tree, check_project
 from ..scene import sun_path
 from ..scene_figure import scene_figure
-from ..words import month_names, number
+from ..words import Message, month_names, number
 from .result import plot
 from .state import bound, edit, explain, missing, read_numbers, t
 
@@ -120,11 +120,12 @@ def _to_cell(name: str, value):
 
 
 def _columns(cls) -> dict:
+    # No column is marked as required: Streamlit then drops unfinished rows without a word.
     config = {}
     for f in fields(cls):
         label = t("name") if f.name == "name" else t(f"field.obstacles.{f.name}")
         if f.name in ("name", "outline"):
-            config[f.name] = st.column_config.TextColumn(label, required=True)
+            config[f.name] = st.column_config.TextColumn(label)
         elif f.name == "transparency_pct":
             config[f.name] = st.column_config.TextColumn(f"{label} (%)")
         elif f.name == "evergreen":
@@ -133,29 +134,34 @@ def _columns(cls) -> dict:
             unit = "°" if f.name.endswith("_deg") else "m"
             default = f.default if f.default is not MISSING else DEFAULTS.get(f.name)
             config[f.name] = st.column_config.NumberColumn(
-                f"{label} ({unit})", default=default, format="%g",
-                required=f.default is MISSING and f.name not in DEFAULTS)
+                f"{label} ({unit})", default=default, format="%g")
     return config
 
 
 def _read(cls, table: pd.DataFrame) -> list:
+    """Make obstacles from the rows. Skip blank rows, and say what an unfinished row lacks."""
+    needed = [f.name for f in fields(cls) if f.default is MISSING and f.name not in DEFAULTS]
     found = []
-    for row in table.to_dict("records"):
-        values = {}
-        for f in fields(cls):
-            value = row[f.name]
-            empty = value is None or value == "" or (
-                isinstance(value, float) and math.isnan(value))
-            if f.name in ("outline", "transparency_pct") and not empty:
-                value = (_corners if f.name == "outline" else read_numbers)(str(value))
-            if empty and f.name in DEFAULTS:
-                value, empty = DEFAULTS[f.name], False
-            if not empty:
-                values[f.name] = value
-            elif f.default is MISSING:
-                values[f.name] = None if f.name != "name" else ""
-        found.append(cls(**values))
+    for at_row, row in enumerate(table.to_dict("records"), 1):
+        values = {k: v for k, v in row.items() if not _is_empty(v)}
+        lacking = [name for name in needed if name not in values]
+        if lacking == needed:
+            continue
+        if lacking:
+            kind = next(k for k, c in KINDS.items() if c is cls)
+            raise ProjectError(Message(
+                "error_row", row=str(at_row), table=Message(kind), names=tuple(
+                    Message("name" if n == "name" else f"field.obstacles.{n}") for n in lacking)))
+        for name, read in (("outline", _corners), ("transparency_pct", read_numbers)):
+            if name in values:
+                values[name] = read(str(values[name]))
+        found.append(cls(**{k: v for k, v in DEFAULTS.items() if k in row} | values))
     return found
+
+
+def _is_empty(value) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip()) or (
+        isinstance(value, float) and math.isnan(value))
 
 
 def _corners(written: str):
