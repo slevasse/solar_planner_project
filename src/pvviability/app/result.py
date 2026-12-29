@@ -9,8 +9,10 @@ from .. import charts
 from ..cli import write_hours
 from ..conclusion import verdict_lines
 from ..figures import GROUPS, data_sources, key_numbers
+from ..jobs import Job
 from ..localtime import to_local
 from ..report import report_html
+from ..suggest import best_direction
 from ..weather import HorizonError, WeatherGapError
 from ..words import Message, money, translate
 from .state import calculate, collect_job, explain, go_to, label_of, outdated, setting, t, with_file
@@ -54,6 +56,7 @@ def show() -> None:
         _numbers(numbers, "tab_energy")
         plot(t("chart_monthly"), charts.monthly_chart(a, s.language))
         _period(a)
+        _suggestion(a)
     with losses:
         plot(t("chart_losses"), charts.loss_chart(a.simulated, s.language))
         plot(t("chart_heat"), charts.heat_chart(a.simulated, s.language))
@@ -136,6 +139,48 @@ def _period(a) -> None:
         st.caption(f"{t('cloud_cover')}: {cover:.0f}")
     with st.expander(t("table")):
         st.dataframe(table, width="stretch")
+
+
+def _suggestion(a) -> None:
+    """Offer to look for a better direction and pitch (PR-6)."""
+    s = st.session_state
+    st.write(f"**{t('suggest_title')}**")
+    st.caption(t("suggest_note"))
+    job = s.get("suggest_job")
+    if job is not None and s.suggest_for is a:
+        if job.running:
+            _suggest_progress()
+        elif job.error is not None:
+            st.info(t("cancelled") if job.cancelled else explain(job.error))
+        else:
+            currency = a.project.finance.currency
+            for surface, best in zip(a.project.surfaces, job.result):
+                st.success(t(
+                    "suggest_result", name=surface.name, azimuth=f"{best.azimuth_deg:g}",
+                    tilt=f"{best.tilt_deg:g}", best=money(best.saving, currency, s.language),
+                    now=money(best.saving_now, currency, s.language)).replace("$", r"\$"))
+            return
+    if job is None or s.suggest_for is not a or not job.running:
+        st.button(t("suggest_start"), on_click=_start_suggestion, args=(a,))
+
+
+def _start_suggestion(a) -> None:
+    count = len(a.project.surfaces)
+
+    def work(progress):
+        return [best_direction(a, i, lambda share, step, i=i: progress(
+            (i + share) / count, step)) for i in range(count)]
+
+    st.session_state.suggest_job, st.session_state.suggest_for = Job(work), a
+
+
+@st.fragment(run_every=0.5)
+def _suggest_progress() -> None:
+    job = st.session_state.suggest_job
+    if not job.running:
+        st.rerun()
+    st.progress(job.share, t(f"running_{job.step}" if job.step else "running_wait"))
+    st.button(t("cancel"), on_click=job.cancel, key="cancel_suggestion")
 
 
 def _hours(a) -> bytes:

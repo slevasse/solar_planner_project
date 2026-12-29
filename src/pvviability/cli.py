@@ -300,7 +300,7 @@ def _write_csv(project: Project, result: ProductionResult, path: Path) -> None:
 
 def write_hours(a: Analysis, path: Path) -> None:
     """Save production, use, battery, grid and price for every step of the compared period."""
-    flows = follow_energy(a.project, a.period)
+    flows = follow_energy(a.project, a.period, a.rules)
     frame = a.period.frame
     table = pd.DataFrame({
         "time_local": [t.isoformat() for t in frame.index.tz_convert(a.period.timezone)],

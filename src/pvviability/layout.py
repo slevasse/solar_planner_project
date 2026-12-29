@@ -7,6 +7,7 @@ import numpy as np
 
 from .project import Project, Surface
 
+EARTH_RADIUS_M = 6_371_000
 POINTS_ACROSS = 2
 POINTS_UP = 3
 
@@ -89,6 +90,25 @@ def check_fit(project: Project, surface: Surface) -> Fit:
         needed_length_m=needed_length,
         most_panels=how_many(surface.roof_width_m, width, step_across)
         * how_many(surface.roof_length_m, depth, step_up))
+
+
+def roof_from_corners(corners: list[tuple[float, float]]) -> tuple[float, float, float]:
+    """Return the direction, the width and the length on the ground of a roof on a map.
+
+    corners holds latitude and longitude. The first two are the ends of the lowest edge.
+    """
+    points = np.radians(np.array(corners, dtype=float))
+    middle = points.mean(axis=0)
+    north = (points[:, 0] - middle[0]) * EARTH_RADIUS_M
+    east = (points[:, 1] - middle[1]) * EARTH_RADIUS_M * math.cos(middle[0])
+    flat = np.column_stack([east, north])
+    edge = flat[1] - flat[0]
+    width = float(np.linalg.norm(edge))
+    outward = np.array([edge[1], -edge[0]]) / width
+    if outward @ (flat[0] - flat.mean(axis=0)) < 0:
+        outward = -outward
+    depth = float((-(flat - flat[0]) @ outward).max())
+    return math.degrees(math.atan2(*outward)) % 360, width, depth
 
 
 def suggest_rows(project: Project, surface: Surface) -> int:

@@ -10,11 +10,11 @@ import streamlit as st
 from .. import library
 from ..inputs import from_rules, in_words, unit_of
 from ..project import (
-    CONTRACTS, COUNTRIES, Battery, PeakFee, ProjectError, Surface, check_project, value_of)
+    CONTRACTS, COUNTRIES, STRATEGIES, Battery, PeakFee, ProjectError, Surface, check_project, value_of)
 from ..prices import UNITS, ZONES
 from ..weather import PVGIS_YEARS
 from ..words import translate
-from .state import bound, edit, explain, label_of, missing, rules_for, setting, t
+from .state import bound, edit, explain, label_of, missing, read_numbers, rules_for, setting, t
 
 ELSEWHERE = ("name", "meter", "peak_fees")  # shown in another way or on another page
 
@@ -83,8 +83,13 @@ def _field(key: str, label_key: str, kind, optional: bool = False) -> None:
     with row:
         if kind is bool:
             bound(st.checkbox, key, label, value, change)
-        elif name in ("contract", "country", "zone"):
-            choices = {"contract": CONTRACTS, "country": COUNTRIES, "zone": tuple(ZONES)}[name]
+        elif name == "snow_pct":
+            values = value if isinstance(value, tuple) else (value,)
+            bound(st.text_input, key, label, " ".join(f"{v:g}" for v in values),
+                  lambda new: change(read_numbers(new)), help=t("snow_help"))
+        elif name in ("contract", "country", "zone", "strategy"):
+            choices = {"contract": CONTRACTS, "country": COUNTRIES, "zone": tuple(ZONES),
+                       "strategy": STRATEGIES}[name]
             bound(st.selectbox, key, label, value, change, options=choices,
                   placeholder=t("not_set"),
                   format_func=str if name == "zone" else label_of(f"{name}_{{}}".format))

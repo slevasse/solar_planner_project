@@ -131,6 +131,19 @@ The requirements specification and the step 1 plan were written on this date. Th
 | D85 | The result says that the production figures are not yet checked against PVGIS. This stays until VA-1 to VA-3 pass | The user should know before relying on it | Developer |
 | D86 | Heights can be worked out from the length of a shadow (part of SH-12) | It needs only a tape measure, and the sun's position is already known | Developer |
 
+### 29 December 2026: optional items (Task 25)
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D87 | A loan is a separate row in the cash flow: paid out at the start, then equal yearly payments (EC-8). The cost per kWh leaves it out | A loan at the discount rate then changes only the timing, not the value, which a test checks. Payback counts the owner's own money, and the result says so. Tax relief on interest is not counted | Developer |
+| D88 | Snow losses can be given for each month. The default stays 2% all year (part of PR-5) | A model of when snow covers the panels needs snow data that PVGIS does not have, and could not be checked. The flat figure overstates winter production and understates summer production a little | Developer |
+| D89 | The price-driven battery plans one day at a time. It knows that day's prices, the average use of the last seven days, and the solar surplus of the day before (BA-5) | Prices are published the afternoon before. A test changes the days ahead and checks that the plan stays the same. It is off by default, because it needs a battery and contract that support it | Developer |
+| D90 | Growing trees are calculated for today, halfway and the last year, and read in between (SH-10). The crown widens as it rises | One full calculation per year would take about a minute, for little gain. Only the verdict counts the growth, not the `run` command | Developer |
+| D91 | The search for the best direction compares yearly savings, first in coarse and then in fine steps (PR-6) | All costs stay the same, so the highest saving also gives the best net present value. It takes about six seconds | Developer |
+| D92 | Marking the roof on a map gives direction, width and length. The first two corners must be the gutter (UX-3) | The shape alone cannot tell which way a roof slopes | Developer |
+| D93 | Obstacles are placed in a table beside the 3D view, not by dragging (VI-5 stays open) | Plotly cannot move objects with the mouse. It would need another 3D library | Developer |
+| D94 | No request queue (part of ON-6 stays open). The download cache can be shared through `PVVIABILITY_CACHE` | A queue only matters for a hosted version, which is a separate project | Developer |
+
 ## Waiting for the owner
 
 | No. | Question | Proposed answer |

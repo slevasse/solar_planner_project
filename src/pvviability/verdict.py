@@ -43,13 +43,14 @@ class Scenario:
     """Runs the cash flow of one design with inputs moved within their ranges."""
 
     def __init__(self, project: Project, period: Period, production: ProductionResult,
-                 rules: Rules | None):
-        self.project, self.rules = project, rules
+                 rules: Rules | None, tree_growth: np.ndarray | float = 1.0):
+        self.project, self.rules, self._tree_growth = project, rules, tree_growth
         matched = period.frame["production_kwh"].sum() / period.years
         if matched <= 0:
             raise ValueError("The installation produces nothing in the compared period.")
         self.weather_years = production.yearly().to_numpy() / matched
         u, last = project.uncertainty, ageing_factor(project.finance.years, project.panel)
+        last *= float(np.min(tree_growth))
         self._table = ValueTable(
             project, period, rules,
             (self.weather_years.min() * (1 - u.production_pct / 100) * last,
@@ -72,7 +73,8 @@ class Scenario:
         return cash_flow(project, self._table, self.rules, weather * production,
                          1 + np.asarray(consumption) * u.consumption_pct / 100,
                          1 + np.asarray(cost) * u.cost_pct / 100,
-                         f.purchase_growth_pct + growth, f.export_growth_pct + growth)
+                         f.purchase_growth_pct + growth, f.export_growth_pct + growth,
+                         self._tree_growth)
 
     def simulate(self) -> np.ndarray:
         """Return the net present value of many outcomes. The same seed gives the same ones."""

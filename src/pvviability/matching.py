@@ -33,6 +33,7 @@ class Period:
     matched: bool  # production, use and market prices are from the same hours
     notes: tuple[str, ...]
     sources: tuple[str, ...]
+    weather: pd.DataFrame | None = None  # behind production_kwh, one row per hour
 
     @property
     def years(self) -> float:
@@ -111,11 +112,16 @@ def build_period(project: Project, long_term: pd.DataFrame, rules: Rules | None,
         frame["spot"] = _align_prices(prices, frame.index)
         sources += (price_source,)
     if project.battery is not None:
-        notes.append(Message("note_battery"))
+        notes.append(Message("note_battery" if project.battery.strategy == "solar"
+                             else "note_battery_prices"))
+    if project.finance is not None and project.finance.loan_amount:
+        notes.append(Message("note_loan"))
+    if any(getattr(o, "growth_m_per_year", 0) for o in project.obstacles):
+        notes.append(Message("note_trees_grow"))
     if project.tariff.contract == "unknown":
         notes.append(Message("note_contract"))
     matched = prices is not None and (meter is None or measured is not None)
-    return Period(frame, step / 60, zone, matched, tuple(notes), sources)
+    return Period(frame, step / 60, zone, matched, tuple(notes), sources, weather)
 
 
 def _last_years(weather: pd.DataFrame, count: int) -> pd.DataFrame:

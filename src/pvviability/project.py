@@ -89,6 +89,7 @@ class Tree:
     z_m: float = 0.0
     evergreen: bool = False
     transparency_pct: float | tuple[float, ...] | None = None  # None: depends on the leaves
+    growth_m_per_year: float = 0.0  # in height. The crown grows in proportion
 
 
 @dataclass(frozen=True)
@@ -134,12 +135,14 @@ class Inverter:
 class Losses:
     cables_pct: float = 2.0
     dirt_pct: float = 2.0
-    snow_pct: float = 2.0
+    snow_pct: float | tuple[float, ...] = 2.0  # one number, or twelve for January to December
     mismatch_pct: float = 2.0
 
     @property
-    def total_pct(self) -> float:
-        return sum(asdict(self).values())
+    def monthly_pct(self) -> tuple[float, ...]:
+        """Return the sum of the losses in each month."""
+        snow = self.snow_pct if isinstance(self.snow_pct, tuple) else (self.snow_pct,) * 12
+        return tuple(self.cables_pct + self.dirt_pct + self.mismatch_pct + s for s in snow)
 
 
 @dataclass(frozen=True)
@@ -174,6 +177,7 @@ class Battery:
     life_years: int = 15
     yearly_fade_pct: float = 1.0
     fade_per_cycle_pct: float = 0.004
+    strategy: str = "solar"  # or "prices": also charge from the grid when power is cheap
 
 
 @dataclass(frozen=True)
@@ -188,6 +192,7 @@ class PeakFee:
     weekdays_only: bool = False
 
 
+STRATEGIES = ("solar", "prices")
 CONTRACTS = ("fixed", "monthly", "hourly", "unknown")
 
 
@@ -229,6 +234,9 @@ class Finance:
     inverter_replacement_cost: float | None = None  # None: 2,000 per kW
     battery_replacement_cost: float | None = None  # None: the same as battery_cost
     removal_cost: float = 0.0  # at the end, in today's money
+    loan_amount: float = 0.0
+    loan_rate_pct: float = 5.0
+    loan_years: int = 10
     currency: str = "SEK"
     start_date: str = "2027-01-01"  # decides which rules apply
 
@@ -415,9 +423,12 @@ def check_project(project: Project) -> list[str]:
         raise ProjectError("per_panel must be true or false.")
 
     for f in fields(Losses):
-        _check_number(f.name, getattr(project.losses, f.name), 0, 100)
-    if project.losses.total_pct > 100:
-        raise ProjectError(Message("error_losses", total=float(project.losses.total_pct)))
+        value = getattr(project.losses, f.name)
+        monthly = f.name == "snow_pct" and isinstance(value, tuple) and len(value) == 12
+        for number in value if monthly else (value,):
+            _check_number(f.name, number, 0, 100)
+    if (most := max(project.losses.monthly_pct)) > 100:
+        raise ProjectError(Message("error_losses", total=float(most)))
 
     if not project.surfaces:
         raise ProjectError(Message("error_no_surface"))
@@ -457,6 +468,8 @@ def _check_money(project: Project) -> list[str]:
         _check_whole("life_years", b.life_years, 1)
         _check_number("yearly_fade_pct", b.yearly_fade_pct, 0, 100)
         _check_number("fade_per_cycle_pct", b.fade_per_cycle_pct, 0, 100)
+        if b.strategy not in STRATEGIES:
+            raise ProjectError(f"strategy must be one of: {', '.join(STRATEGIES)}.")
     _check_tariff(project.tariff)
     if project.finance is not None:
         _check_finance(project.finance)
@@ -534,6 +547,10 @@ def _check_finance(f: Finance) -> None:
     _check_whole("deduction_persons", f.deduction_persons, 0, 10)
     _check_whole("years", f.years, 1, 60)
     _check_whole("inverter_replacement_year", f.inverter_replacement_year, 1)
+    _check_number("loan_amount", f.loan_amount, 0)
+    _check_number("loan_rate_pct", f.loan_rate_pct, 0, 50)
+    if f.loan_amount:
+        _check_whole("loan_years", f.loan_years, 1, f.years)
     try:
         dt.date.fromisoformat(f.start_date)
     except (TypeError, ValueError) as e:
@@ -587,6 +604,7 @@ def _check_obstacle(o: Obstacle) -> None:
             _check_number(f.name, value, above=0, where=where)
     if isinstance(o, Tree):
         _check_number("trunk_height_m", o.trunk_height_m, 0, below=o.height_m, where=where)
+        _check_number("growth_m_per_year", o.growth_m_per_year, 0, 5, where=where)
         if not isinstance(o.evergreen, bool):
             raise ProjectError(f"evergreen{where} must be true or false.")
     if isinstance(o, Shape):

@@ -171,3 +171,20 @@ def test_outside_sweden_asks_for_taxes(app):
     field(app, "Longitude").set_value(13.40).run()
     assert app.session_state.project.country == "other"
     assert text("missing_vat") in shown(app)
+
+
+def test_searching_for_a_better_direction(app):
+    fill_in(app)
+    press(app, "Calculate")
+    finish(app)
+    press(app, text("suggest_start"))
+    app.session_state.suggest_job.wait(60)
+    app.run()
+    assert not app.exception and 'Best for "House"' in shown(app)
+
+
+def test_roof_map_needs_a_place(app):
+    app.session_state.step = 1
+    app.run()
+    app.toggle[0].set_value(True).run()
+    assert text("roof_map_needs") in shown(app) and not app.exception

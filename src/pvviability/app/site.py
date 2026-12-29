@@ -13,7 +13,7 @@ from ..scene import sun_path
 from ..scene_figure import scene_figure
 from ..words import month_names, number
 from .result import plot
-from .state import bound, edit, explain, missing, t
+from .state import bound, edit, explain, missing, read_numbers, t
 
 KINDS = {"buildings": Building, "trees": Tree, "shapes": Shape}
 DEFAULTS = {"trunk_height_m": 2.0, "crown_diameter_m": 5.0}  # when left empty
@@ -147,7 +147,7 @@ def _read(cls, table: pd.DataFrame) -> list:
             empty = value is None or value == "" or (
                 isinstance(value, float) and math.isnan(value))
             if f.name in ("outline", "transparency_pct") and not empty:
-                value = _numbers(str(value), f.name)
+                value = (_corners if f.name == "outline" else read_numbers)(str(value))
             if empty and f.name in DEFAULTS:
                 value, empty = DEFAULTS[f.name], False
             if not empty:
@@ -158,15 +158,12 @@ def _read(cls, table: pd.DataFrame) -> list:
     return found
 
 
-def _numbers(written: str, name: str):
-    """Read "0,0 5,0 5,3" as corners, or "60 20" as numbers. The checks catch what is wrong."""
+def _corners(written: str):
+    """Read "0,0 5,0 5,3" as corners. The checks catch what is wrong."""
     try:
-        if name == "outline":
-            return tuple(tuple(float(v) for v in pair.split(",")) for pair in written.split())
-        values = tuple(float(v.replace(",", ".")) for v in written.split())
+        return tuple(tuple(float(v) for v in pair.split(",")) for pair in written.split())
     except ValueError:
         return written
-    return values[0] if len(values) == 1 else values
 
 
 def _shadow_ruler(ready: bool) -> None:
@@ -207,7 +204,7 @@ def _horizon() -> None:
 def _set_horizon(written: str) -> None:
     s = st.session_state
     s.bad_horizon = None
-    values = _numbers(written, "horizon") if written.strip() else None
+    values = read_numbers(written) if written.strip() else None
     if values is None:
         edit("horizon_deg", None, "default")
         return

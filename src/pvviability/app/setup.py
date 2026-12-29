@@ -1,14 +1,16 @@
 """The guided setup: only what the tool cannot know (UX-1)."""
 
+import math
 from dataclasses import replace
 
 import folium
 import streamlit as st
+from folium.plugins import Draw
 from streamlit_folium import st_folium
 
 from .. import places
 from ..consumption import read_meter
-from ..layout import check_fit, suggest_rows
+from ..layout import check_fit, roof_from_corners, suggest_rows
 from ..localtime import timezone_of
 from ..project import CONTRACTS, Battery, ProjectError, check_project
 from ..tables import TableError, read_table
@@ -99,7 +101,7 @@ def _place() -> None:
 
 
 def _map() -> None:
-    st.caption(t("map_note"))
+    st.caption(f"{t('map_click')} {t('map_note')}")
     place = st.session_state.project.location
     known = None not in (place.latitude, place.longitude)
     centre = (place.latitude, place.longitude) if known else MIDDLE_OF_SWEDEN
@@ -145,7 +147,40 @@ def _roof() -> None:
     with right:
         project_input(st.number_input, "surfaces[0].tilt_deg", t("degrees_pitch"),
                       decimal=True, min_value=0.0, max_value=90.0, step=1.0, format="%g")
+    if st.toggle(t("roof_map")):
+        _roof_map()
     st.caption(t("more_surfaces"))
+
+
+def _roof_map() -> None:
+    """Direction and size from the corners of the roof on a map (UX-3)."""
+    s = st.session_state
+    place, surface = s.project.location, s.project.surfaces[0]
+    if None in (place.latitude, place.longitude, surface.tilt_deg) or surface.tilt_deg > 80:
+        st.info(t("roof_map_needs"))
+        return
+    st.caption(t("roof_map_note"))
+    st.caption(t("map_note"))
+    view = folium.Map((place.latitude, place.longitude), zoom_start=19)
+    others = {name: False for name in ("polyline", "rectangle", "circle", "marker",
+                                       "circlemarker")}
+    Draw(draw_options=others | {"polygon": True}).add_to(view)
+    drawn = (st_folium(view, height=420, width=None, key="roof_map", returned_objects=[
+        "last_active_drawing"]) or {}).get("last_active_drawing")
+    if not drawn or drawn["geometry"]["type"] != "Polygon":
+        return
+    ring = drawn["geometry"]["coordinates"][0][:-1]
+    azimuth, width, depth = roof_from_corners([(lat, lon) for lon, lat in ring])
+    length = depth / math.cos(math.radians(surface.tilt_deg))
+    st.success(t("roof_map_result", azimuth=f"{azimuth:.0f}",
+                 width=number(width, s.language, 1), length=number(length, s.language, 1)))
+    st.button(t("use_values"), on_click=_use_roof, args=(azimuth, width, length))
+
+
+def _use_roof(azimuth: float, width: float, length: float) -> None:
+    edit("surfaces[0].azimuth_deg", float(round(azimuth) % 360))
+    _resize("roof_width_m", round(width, 1))
+    _resize("roof_length_m", round(length, 1))
 
 
 def _choose_pitch(pitch: float) -> None:

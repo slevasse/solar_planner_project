@@ -106,7 +106,8 @@ def simulate(project: Project, weather: pd.DataFrame) -> ProductionResult:
         lost = np.array([1 - p.poa_global.sum() / light.poa_global.sum() for p in panels])
         panel_shading.append(np.broadcast_to(lost, panel_count(project, surface)))
 
-    stages["system"] = stages["strings"] * (1 - project.losses.total_pct / 100)
+    stages["system"] = stages["strings"] * (
+        1 - np.array(project.losses.monthly_pct)[weather.index.month - 1] / 100)
     stages["inverter"] = stages["system"] * project.inverter.efficiency_pct / 100
     stages["output"] = stages["inverter"].clip(upper=project.ac_rating_kw)
 

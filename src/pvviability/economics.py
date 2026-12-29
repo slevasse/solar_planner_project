@@ -21,10 +21,11 @@ class CashFlow:
     costs: np.ndarray            # negative: investment, maintenance, replacements and tax
     produced_kwh: np.ndarray
     discount_rate: float
+    loan: np.ndarray | float = 0.0  # the loan as paid out in year 0, and the payments after it
 
     @property
     def net(self) -> np.ndarray:
-        return self.purchase_saving + self.export_income + self.costs
+        return self.purchase_saving + self.export_income + self.costs + self.loan
 
     @property
     def discounted(self) -> np.ndarray:
@@ -108,11 +109,12 @@ def inverter_replacement_cost(project: Project) -> float:
 
 def cash_flow(project: Project, table: ValueTable, rules: Rules | None, production_scale,
               use_scale=1.0, cost_scale=1.0, purchase_growth_pct=None,
-              export_growth_pct=None) -> CashFlow:
+              export_growth_pct=None, tree_growth=1.0) -> CashFlow:
     """Return the cash flow of one or more outcomes.
 
     production_scale is the production with new panels, compared with the matched period. It has
-    shape (outcomes, years), or fewer dimensions. The other values have one per outcome.
+    shape (outcomes, years), or fewer dimensions. tree_growth is the share of the production
+    that is left each year as trees grow. The other values have one per outcome.
     """
     f = project.finance
     years = np.arange(1, f.years + 1)
@@ -127,7 +129,7 @@ def cash_flow(project: Project, table: ValueTable, rules: Rules | None, producti
     shape = (outcomes, f.years)
 
     ageing = np.array([ageing_factor(int(n), project.panel) for n in years])
-    scale = np.broadcast_to(production_scale * ageing, shape)
+    scale = np.broadcast_to(production_scale * ageing * tree_growth, shape)
     use = np.broadcast_to(use_scale[:, None], shape)
     value = table(scale, use, _battery_health(project, table, scale, use))
 
@@ -160,7 +162,20 @@ def cash_flow(project: Project, table: ValueTable, rules: Rules | None, producti
         return np.column_stack([np.broadcast_to(start, outcomes), np.broadcast_to(rows, shape)])
 
     return CashFlow(with_year_0(purchase), with_year_0(export), with_year_0(-yearly, -first),
-                    with_year_0(value.produced_kwh), f.discount_rate_pct / 100)
+                    with_year_0(value.produced_kwh), f.discount_rate_pct / 100, loan(project))
+
+
+def loan(project: Project) -> np.ndarray:
+    """Return the loan as cash flow per year: paid out in year 0, then equal payments."""
+    f = project.finance
+    flow = np.zeros(f.years + 1)
+    if f.loan_amount:
+        rate = f.loan_rate_pct / 100
+        payment = (f.loan_amount * rate / (1 - (1 + rate) ** -f.loan_years) if rate
+                   else f.loan_amount / f.loan_years)
+        flow[0] = f.loan_amount
+        flow[1:f.loan_years + 1] = -payment
+    return flow
 
 
 def _battery_health(project: Project, table: ValueTable, scale, use) -> np.ndarray:

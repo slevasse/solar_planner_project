@@ -29,10 +29,12 @@ Chart = tuple[go.Figure, pd.DataFrame]
 
 def monthly_chart(a: Analysis, language: str = "en") -> Chart:
     """Solar power used and sold, and power bought, for each month (VI-7)."""
-    flows = follow_energy(a.project, a.period, _long_term_scale(a))
+    flows = follow_energy(a.project, a.period, a.rules, _long_term_scale(a))
+    into = flows.charged.sum() + flows.from_grid.sum()
+    solar = flows.charged.sum() / into if into else 1.0  # the rest of the battery is grid power
     local = a.period.frame.index.tz_convert(a.period.timezone)
     table = pd.DataFrame({
-        text("used_at_home", language): (flows.self_used + flows.discharged)[:, 0],
+        text("used_at_home", language): (flows.self_used + flows.discharged * solar)[:, 0],
         text("sold", language): flows.exported[:, 0],
         text("bought", language): flows.imported[:, 0]}, local)
     table = table.groupby(table.index.month).sum() / a.period.years
@@ -49,7 +51,7 @@ def monthly_chart(a: Analysis, language: str = "en") -> Chart:
 
 def period_chart(a: Analysis, first: dt.date, days: int, language: str = "en") -> Chart:
     """Production, use, battery and price for a day or a week (VI-8)."""
-    flows = follow_energy(a.project, a.period)
+    flows = follow_energy(a.project, a.period, a.rules)
     frame = a.period.frame
     local = frame.index.tz_convert(a.period.timezone)
     start = pd.Timestamp(first, tz=a.period.timezone)

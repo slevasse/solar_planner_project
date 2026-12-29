@@ -115,6 +115,15 @@ def project_input(widget, key: str, label: str, **options):
     return bound(widget, key, label, value, lambda new: edit(key, new), **options)
 
 
+def read_numbers(written: str):
+    """Read "60 20,5" as numbers, one as itself. The checks catch what is wrong."""
+    try:
+        values = tuple(float(v.replace(",", ".")) for v in written.split())
+    except ValueError:
+        return written
+    return values[0] if len(values) == 1 else values
+
+
 def setting(widget, name: str, label: str, **options):
     settings = st.session_state.settings
     return bound(widget, f"setting.{name}", label, getattr(settings, name),

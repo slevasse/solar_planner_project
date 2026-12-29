@@ -12,7 +12,7 @@ from .economics import CashFlow
 from .matching import Period, build_period, with_battery
 from .prices import PriceSource
 from .production import ProductionResult, simulate
-from .project import Project, ProjectError, check_project
+from .project import Obstacle, Project, ProjectError, Tree, check_project
 from .rules import Rules, load_rules
 from .value import YearlyValue, yearly_value
 from .verdict import Scenario, Verdict, judge
@@ -20,6 +20,7 @@ from .weather import (
     Gap, HorizonError, HorizonSource, WeatherData, WeatherError, WeatherSource, fill_gaps)
 from .words import Message
 
+GROWTH_WEATHER_YEARS = 3
 Progress = Callable[[float, str], None]  # may raise an exception to stop the calculation
 
 
@@ -105,11 +106,13 @@ def analyse(project: Project, sources: Sources, years: tuple[int, int],
     period = build_period(project, done.frame, rules, sources.recent, sources.market,
                           sources.price_file)
     progress(0.7, "economics")
-    scenario = Scenario(project, period, done.production, rules)
+    growth = tree_growth(project, done.frame)
+    scenario = Scenario(project, period, done.production, rules, growth)
     flow = scenario.base()
     battery_flow, solar_flow = None, flow
     if project.battery is not None:
-        solar_flow = Scenario(with_battery(project, False), period, done.production, rules).base()
+        solar_flow = Scenario(
+            with_battery(project, False), period, done.production, rules, growth).base()
         battery_flow = CashFlow(
             flow.purchase_saving - solar_flow.purchase_saving,
             flow.export_income - solar_flow.export_income, flow.costs - solar_flow.costs,
@@ -120,6 +123,32 @@ def analyse(project: Project, sources: Sources, years: tuple[int, int],
     progress(1.0, "done")
     return Analysis(done, period, rules, value, flow, solar_flow, battery_flow, verdict,
                     tuple(warnings))
+
+
+def tree_growth(project: Project, weather: pd.DataFrame) -> np.ndarray | float:
+    """Return the share of the production that is left in each year as the trees grow (SH-10).
+
+    Production is calculated with the trees of today, of halfway and of the last year, over the
+    last weather years, and read in between.
+    """
+    if not any(isinstance(o, Tree) and o.growth_m_per_year for o in project.obstacles):
+        return 1.0
+    last = project.finance.years
+    recent = weather[weather.index.year > weather.index.year.max() - GROWTH_WEATHER_YEARS]
+    ages = (0, last / 2, last)
+    produced = [simulate(replace(project, obstacles=tuple(
+        grown(o, age) for o in project.obstacles)), recent).ac_kwh.sum() for age in ages]
+    return np.interp(np.arange(1, last + 1) - 0.5, ages, np.array(produced) / produced[0])
+
+
+def grown(obstacle: Obstacle, years: float) -> Obstacle:
+    """Return a tree as it will be. Its trunk stays, and its crown widens as it rises."""
+    if not isinstance(obstacle, Tree) or not obstacle.growth_m_per_year:
+        return obstacle
+    crown = obstacle.height_m - obstacle.trunk_height_m
+    more = obstacle.growth_m_per_year * years
+    return replace(obstacle, height_m=obstacle.height_m + more,
+                   crown_diameter_m=obstacle.crown_diameter_m * (crown + more) / crown)
 
 
 def with_terrain(project: Project, source: HorizonSource) -> Project:

@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from scipy.interpolate import RegularGridInterpolator
 
-from .balance import Flows, balance
+from .balance import Flows, balance, plan_battery
 from .matching import Period, vat_share
 from .project import PeakFee, Project
 from .rules import Rules
@@ -78,9 +78,10 @@ def energy_tax(project: Project, rules: Rules | None) -> float:
     return tax
 
 
-def follow_energy(project: Project, period: Period, production_scale=1.0, use_scale=1.0,
-                  health=1.0) -> Flows:
-    """Run the energy balance for one or more scenarios."""
+def follow_energy(project: Project, period: Period, rules: Rules | None, production_scale=1.0,
+                  use_scale=1.0, health=1.0) -> Flows:
+    """Run the energy balance for one or more scenarios. A price-driven battery follows the
+    same plan in all of them, made from the unscaled production and use."""
     scales = np.broadcast_arrays(*np.atleast_1d(production_scale, use_scale, health))
     production = period.frame["production_kwh"].to_numpy()[:, None] * scales[0]
     use = period.frame["use_kwh"].to_numpy()[:, None] * scales[1]
@@ -88,16 +89,26 @@ def follow_energy(project: Project, period: Period, production_scale=1.0, use_sc
     allowed = None
     if t.stop_export_at_negative_price:
         allowed = period.frame["spot"].to_numpy() + t.export_extra_per_kwh >= 0
+    plan = None
+    if project.battery is not None and project.battery.strategy == "prices":
+        local = period.frame.index.tz_convert(period.timezone).tz_localize(None).normalize()
+        plan = plan_battery(
+            purchase_price(project, period, rules), period.frame["production_kwh"].to_numpy(),
+            period.frame["use_kwh"].to_numpy(), pd.factorize(local)[0], period.step_hours,
+            project.battery)
     return balance(production, use, period.step_hours, project.battery, scales[2],
-                   t.export_limit_kw, allowed)
+                   t.export_limit_kw, allowed, plan, project.main_fuse_kw)
 
 
 def yearly_value(project: Project, period: Period, rules: Rules | None, production_scale=1.0,
                  use_scale=1.0, health=1.0) -> YearlyValue:
     """Run the energy balance and price it, for one or more scenarios."""
-    flows = follow_energy(project, period, production_scale, use_scale, health)
+    flows = follow_energy(project, period, rules, production_scale, use_scale, health)
     produced = flows.self_used + flows.charged + flows.exported + flows.curtailed
-    use = flows.self_used + flows.discharged + flows.imported
+    use = flows.self_used + flows.discharged + flows.imported - flows.from_grid
+    # Of what the battery gives, only the share that came from the panels is solar power.
+    into = flows.charged.sum(axis=0) + flows.from_grid.sum(axis=0)
+    solar = np.divide(flows.charged.sum(axis=0), into, out=np.ones_like(into), where=into > 0)
     price = purchase_price(project, period, rules)
     export_price = period.frame["spot"].to_numpy() + project.tariff.export_extra_per_kwh
 
@@ -109,7 +120,7 @@ def yearly_value(project: Project, period: Period, rules: Rules | None, producti
     fees = project.tariff.peak_fees
     return YearlyValue(
         produced_kwh=per_year(produced), used_kwh=per_year(use),
-        self_used_kwh=per_year(flows.self_used + flows.discharged),
+        self_used_kwh=per_year(flows.self_used + flows.discharged * solar),
         imported_kwh=per_year(flows.imported), exported_kwh=per_year(flows.exported),
         curtailed_kwh=per_year(flows.curtailed), battery_loss_kwh=per_year(flows.battery_loss),
         cycles=per_year(flows.discharged) / capacity,

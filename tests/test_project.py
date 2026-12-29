@@ -29,7 +29,7 @@ def test_defaults():
     p = make()
     assert p.total_kwp == pytest.approx(8.8)
     assert p.ac_rating_kw == pytest.approx(8.8 / 1.2)
-    assert p.losses.total_pct == 8.0
+    assert p.losses.monthly_pct == (8.0,) * 12
 
 
 def test_size_given_as_kwp():

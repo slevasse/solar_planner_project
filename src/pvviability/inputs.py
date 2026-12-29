@@ -12,10 +12,10 @@ from .words import number, text
 
 UNITS = {  # by the ending of the field name, longest first
     "_per_cycle_pct": "%", "_pct_per_c": "%/°C", "_per_kwh": "{currency}/kWh",
-    "_per_kw": "{currency}/kW", "_growth_points": "%", "_kwh": "kWh", "_kw": "kW", "_kwp": "kWp",
+    "_per_kw": "{currency}/kW", "_growth_points": "%", "_m_per_year": "m", "_kwh": "kWh", "_kw": "kW", "_kwp": "kWp",
     "_deg": "°", "_pct": "%", "_m": "m", "_a": "A", "_c": "°C", "_w": "W"}
 MONEY = ("installed_cost", "battery_cost", "other_costs", "subsidy", "yearly_costs",
-         "inverter_replacement_cost", "battery_replacement_cost", "removal_cost")
+         "inverter_replacement_cost", "battery_replacement_cost", "removal_cost", "loan_amount")
 KINDS = {Building: "buildings", Tree: "trees", Shape: "shapes"}
 
 
@@ -106,7 +106,7 @@ def in_words(value, language: str, name: str = "") -> str:
         return text("not_set" if name != "peak_fees" else "none", language)
     if isinstance(value, bool):
         return text("yes" if value else "no", language)
-    if name in ("contract", "country"):
+    if name in ("contract", "country", "strategy"):
         return text(f"{name}_{value}", language)
     if name == "meter":
         days = len(value.kwh) * value.step_minutes / 1440
