@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from dataclasses import fields, replace
 from pathlib import Path
 
+from .layout import check_fit
 from .production import ProductionResult, simulate
 from .project import (
     Project, ProjectError, check_project, load_project, monthly_transparency)
@@ -24,6 +25,7 @@ STAGE_LABELS = {
     "reflection": "after reflection",
     "low_light": "after weak-light losses",
     "temperature": "after panel temperature",
+    "strings": "after shaded panels limit their string",
     "system": "after cables, dirt, snow and mismatch",
     "inverter": "after the inverter",
     "output": "after the inverter's power limit",
@@ -43,6 +45,7 @@ INPUTS = {
     "panel.yearly_loss_pct": ("Ageing in later years", "% per year"),
     "inverter.ac_rating_kw": ("Inverter power", " kW"),
     "inverter.efficiency_pct": ("Inverter efficiency", "%"),
+    "inverter.per_panel": ("Optimiser or inverter per panel", ""),
     "losses.cables_pct": ("Cable losses", "%"),
     "losses.dirt_pct": ("Dirt losses", "%"),
     "losses.snow_pct": ("Snow losses", "%"),
@@ -154,6 +157,7 @@ def _report(project: Project, warnings: list[str], weather: WeatherData,
         "",
         "This is an estimate.",
         *_shading_lines(project, result),
+        *_fit_lines(project),
         "",
         "Average production by month"]
     lines += [f"  {calendar.month_name[m]:<10}{kwh:>8,.0f} kWh"
@@ -196,6 +200,22 @@ def _shading_lines(project: Project, result: ProductionResult) -> list[str]:
     return lines
 
 
+def _fit_lines(project: Project) -> list[str]:
+    lines = []
+    for surface in project.surfaces:
+        fit = check_fit(project, surface)
+        layout = f"{surface.rows} x {fit.columns} panels"
+        space = f"{fit.needed_width_m:.1f} m across and {fit.needed_length_m:.1f} m up"
+        if fit.fits is None:
+            text = f"not checked, because the roof size is missing. {layout} need {space}"
+        elif fit.fits:
+            text = f"yes. {layout} need {space}. There is room for {fit.most_panels} panels"
+        else:
+            text = f"no, see the warning above. {layout} need {space}"
+        lines.append(f'Do the panels fit on "{surface.name}"? {text[0].upper()}{text[1:]}.')
+    return lines
+
+
 def _inputs(project: Project) -> list[str]:
     lines = []
     for i, s in enumerate(project.surfaces):
@@ -214,6 +234,8 @@ def _inputs(project: Project) -> list[str]:
         value = getattr(getattr(project, section), name)
         if key == "inverter.ac_rating_kw":
             value = round(project.ac_rating_kw, 2)
+        elif isinstance(value, bool):
+            value = "yes" if value else "no"
         lines.append(f"  {label:<32}{value}{unit} ({project.source_of(key)})")
     return lines
 

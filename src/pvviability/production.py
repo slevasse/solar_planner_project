@@ -65,25 +65,43 @@ def ageing_factor(year: int, panel: Panel) -> float:
     return max(0.0, 1 - loss_pct / 100)
 
 
+def string_power(panel_power: np.ndarray) -> np.ndarray:
+    """Return the power of panels in series, from an array with shape (panels, hours).
+
+    The same current runs through the whole string. The inverter picks the current that gives
+    most power: every panel that can supply it adds the same, and weaker ones are bypassed.
+    """
+    strongest_first = -np.sort(-panel_power, axis=0)
+    working = np.arange(1, len(panel_power) + 1)[:, None]
+    return (strongest_first * working).max(axis=0)
+
+
 def simulate(project: Project, weather: pd.DataFrame) -> ProductionResult:
     """Calculate hourly production. Every surface feeds the same inverter."""
     stages = {name: 0.0 for name in
               ("sunlight", "shading", "reflection", "low_light", "temperature")}
     panel_shading = []
+    stages["strings"] = 0.0
     for surface in project.surfaces:
         light = surface_irradiance(
             weather, project.location, surface.tilt_deg, surface.azimuth_deg)
         kwp = project.surface_kwp(surface)
         stages["sunlight"] += light.poa_global / 1000 * kwp
         panels = _light_per_panel(project, surface, light)
+        outputs = []
         for panel_light in panels:
             power = _panel_stages(project, surface, weather, panel_light, kwp / len(panels))
             for name, series in power.items():
                 stages[name] += series
+            outputs.append(power["temperature"].to_numpy())
+        outputs = np.array(outputs)
+        stages["strings"] += pd.Series(
+            outputs.sum(axis=0) if project.inverter.per_panel else string_power(outputs),
+            index=weather.index)
         lost = np.array([1 - p.poa_global.sum() / light.poa_global.sum() for p in panels])
         panel_shading.append(np.broadcast_to(lost, panel_count(project, surface)))
 
-    stages["system"] = stages["temperature"] * (1 - project.losses.total_pct / 100)
+    stages["system"] = stages["strings"] * (1 - project.losses.total_pct / 100)
     stages["inverter"] = stages["system"] * project.inverter.efficiency_pct / 100
     stages["output"] = stages["inverter"].clip(upper=project.ac_rating_kw)
 

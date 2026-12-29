@@ -13,8 +13,8 @@ STOCKHOLM = Location(59.33, 18.07)
 SOUTH_20_PANELS = Surface("South", 35, 180, panel_count=20)
 EAST_10_PANELS = Surface("East", 35, 90, panel_count=10)
 WEST_10_PANELS = Surface("West", 35, 270, panel_count=10)
-STAGES = ["sunlight", "shading", "reflection", "low_light", "temperature", "system", "inverter",
-          "output"]
+STAGES = ["sunlight", "shading", "reflection", "low_light", "temperature", "strings", "system",
+          "inverter", "output"]
 
 
 def run(location=STOCKHOLM, surfaces=(SOUTH_20_PANELS,), ac_rating_kw=None, weather=None,
@@ -48,7 +48,8 @@ def test_stages_only_fall_and_end_at_output():
     s = r.stages_kwh
     assert list(s) == STAGES
     assert s["low_light"] < s["reflection"] < s["sunlight"]
-    assert s["system"] == pytest.approx(s["temperature"] * 0.92)
+    assert s["strings"] == pytest.approx(s["temperature"])
+    assert s["system"] == pytest.approx(s["strings"] * 0.92)
     assert s["output"] <= s["inverter"] <= s["system"]
     assert s["output"] == pytest.approx(r.ac_kwh.sum())
 

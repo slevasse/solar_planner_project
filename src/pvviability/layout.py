@@ -1,6 +1,7 @@
 """Where every panel is, in metres from the site origin: x east, y north, z up."""
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -8,6 +9,16 @@ from .project import Project, Surface
 
 POINTS_ACROSS = 2
 POINTS_UP = 3
+
+
+@dataclass(frozen=True)
+class Fit:
+    fits: bool | None        # None: the roof size is unknown, so nothing was checked
+    panels: int
+    columns: int
+    needed_width_m: float    # with margins
+    needed_length_m: float
+    most_panels: int | None  # with the same panel direction, gaps and margins
 
 
 def axes(tilt_deg: float, azimuth_deg: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -36,9 +47,7 @@ def panel_corners(project: Project, surface: Surface) -> np.ndarray:
     upper right and upper left.
     """
     right, up, _ = axes(surface.tilt_deg, surface.azimuth_deg)
-    width, depth = project.panel.width_m, project.panel.length_m
-    if surface.landscape:
-        width, depth = depth, width
+    width, depth = _panel_size(project, surface)
     if surface.row_spacing_m is None:
         next_row = up * (depth + surface.gap_m)
     else:
@@ -54,6 +63,38 @@ def panel_corners(project: Project, surface: Surface) -> np.ndarray:
     lower_left = origin + row[:, None] * next_row + left[:, None] * right
     outline = np.array([0 * right, width * right, width * right + depth * up, depth * up])
     return lower_left[:, None] + outline
+
+
+def check_fit(project: Project, surface: Surface) -> Fit:
+    """Compare the space that the panels need with the size of the roof."""
+    width, depth = _panel_size(project, surface)
+    step_across, step_up = width + surface.gap_m, depth + surface.gap_m
+    if surface.row_spacing_m is not None:
+        depth *= math.cos(math.radians(surface.tilt_deg))  # as seen from above
+        step_up = surface.row_spacing_m
+    count, margins = panel_count(project, surface), 2 * surface.edge_margin_m
+    columns = math.ceil(count / surface.rows)
+    needed_width = (columns - 1) * step_across + width + margins
+    needed_length = (surface.rows - 1) * step_up + depth + margins
+    if surface.roof_width_m is None or surface.roof_length_m is None:
+        return Fit(None, count, columns, needed_width, needed_length, None)
+
+    def how_many(space, size, step):
+        return max(0, math.floor((space - margins - size) / step + 1e-9) + 1)
+
+    return Fit(
+        fits=needed_width <= surface.roof_width_m + 1e-9
+        and needed_length <= surface.roof_length_m + 1e-9,
+        panels=count, columns=columns, needed_width_m=needed_width,
+        needed_length_m=needed_length,
+        most_panels=how_many(surface.roof_width_m, width, step_across)
+        * how_many(surface.roof_length_m, depth, step_up))
+
+
+def _panel_size(project: Project, surface: Surface) -> tuple[float, float]:
+    """Return the size of a panel across and up the slope."""
+    size = project.panel.width_m, project.panel.length_m
+    return size[::-1] if surface.landscape else size
 
 
 def panel_points(corners: np.ndarray) -> np.ndarray:

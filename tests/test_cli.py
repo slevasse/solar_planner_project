@@ -55,6 +55,18 @@ def test_report_with_shading(capsys):
     assert "No shading included" not in out
 
 
+def test_roof_fit_is_reported(capsys, tmp_path):
+    main(RUN, source=FakeSource())
+    assert "Not checked, because the roof size is missing" in capsys.readouterr().out
+    f = tmp_path / "roof.json"
+    text = Path(EXAMPLE).read_text(encoding="utf-8")
+    for width, answer in ((30, "Yes."), (10, "No, see the warning above.")):
+        f.write_text(text.replace('"tilt_deg"', f'"roof_width_m": {width}, "roof_length_m": 6, '
+                                  '"tilt_deg"'), encoding="utf-8")
+        assert main(["run", str(f), "--years", "2023"], source=FakeSource()) == 0
+        assert answer in capsys.readouterr().out
+
+
 def test_terrain_is_included_automatically(capsys):
     assert main(RUN, source=FakeSource()) == 0
     out = capsys.readouterr().out

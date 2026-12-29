@@ -17,6 +17,13 @@ Tasks 1 to 6 are in the step 1 plan. Numbering continues here. Step 2 is planned
 - New dependencies must be compatible with AGPL-3.0.
 - Legal, tax and tariff facts are looked up at their official source when the task starts, and stored with the source and date.
 
+## Progress
+
+- [ ] Task 6: waiting for PVGIS
+- [x] Tasks 7 to 11: finished on 29 December 2026. The VA-3 result waits for PVGIS
+- [ ] Task 12: next
+- [ ] Tasks 13 to 25
+
 ## Order and milestones
 
 | Step | Tasks | Result when finished |

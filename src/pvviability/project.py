@@ -45,6 +45,11 @@ class Surface:
     landscape: bool = False
     gap_m: float = 0.02
     row_spacing_m: float | None = None
+    # Size of the roof itself: across, and up the slope (or along the ground for
+    # free-standing rows). Both are needed to check that the panels fit.
+    roof_width_m: float | None = None
+    roof_length_m: float | None = None
+    edge_margin_m: float = 0.3
 
 
 # Obstacles stand on height z_m, with their centre (or outline origin) at x_m and y_m.
@@ -116,6 +121,7 @@ class Panel:
 class Inverter:
     ac_rating_kw: float | None = None  # None means total kWp / 1.2
     efficiency_pct: float = 97.0
+    per_panel: bool = False  # optimisers or microinverters, so shaded panels work alone
 
 
 @dataclass(frozen=True)
@@ -228,6 +234,8 @@ def save_project(project: Project, path: Path) -> None:
 
 def check_project(project: Project) -> list[str]:
     """Raise ProjectError for impossible values, and return warnings for unusual ones."""
+    from .layout import check_fit  # layout itself needs the classes above
+
     _check_number("latitude", project.location.latitude, -90, 90)
     _check_number("longitude", project.location.longitude, -180, 180)
 
@@ -244,6 +252,8 @@ def check_project(project: Project) -> list[str]:
     if project.inverter.ac_rating_kw is not None:
         _check_number("ac_rating_kw", project.inverter.ac_rating_kw, above=0)
     _check_number("efficiency_pct", project.inverter.efficiency_pct, high=100, above=0)
+    if not isinstance(project.inverter.per_panel, bool):
+        raise ProjectError("per_panel must be true or false.")
 
     for f in fields(Losses):
         _check_number(f.name, getattr(project.losses, f.name), 0, 100)
@@ -255,6 +265,13 @@ def check_project(project: Project) -> list[str]:
     warnings = []
     for s in project.surfaces:
         warnings += _check_surface(s, p)
+        fit = check_fit(project, s)
+        if fit.fits is False:
+            warnings.append(
+                f'The {fit.panels} panels on surface "{s.name}" do not fit. They need '
+                f"{fit.needed_width_m:.1f} m across and {fit.needed_length_m:.1f} m up, with "
+                f"margins, but the roof is {s.roof_width_m:g} by {s.roof_length_m:g} m. "
+                f"It has room for at most {fit.most_panels} panels placed this way.")
     for obstacle in project.obstacles:
         _check_obstacle(obstacle)
     if project.horizon_deg is not None:
@@ -281,6 +298,10 @@ def _check_surface(s: Surface, panel: Panel) -> list[str]:
     for name in ("x_m", "y_m", "z_m"):
         _check_number(name, getattr(s, name), where=where)
     _check_number("gap_m", s.gap_m, 0, where=where)
+    _check_number("edge_margin_m", s.edge_margin_m, 0, where=where)
+    for name in ("roof_width_m", "roof_length_m"):
+        if getattr(s, name) is not None:
+            _check_number(name, getattr(s, name), above=0, where=where)
     _check_number("rows", s.rows, 1, s.panel_count, where=where)
     if s.rows != int(s.rows):
         raise ProjectError(f"rows{where} must be a whole number.")

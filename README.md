@@ -54,6 +54,8 @@ A project is one JSON file. See [examples/stockholm.json](examples/stockholm.jso
 - `transparency_pct` runs from 0 (blocks all light) to 100 (no effect), as one number or as twelve for January to December.
 - `horizon_deg` is optional: the height of the terrain in degrees, at equal steps clockwise from north. Without it, the terrain comes from PVGIS.
 - `rows` splits the panels into rows. Add `row_spacing_m` for free-standing rows on flat ground, measured from the front of one row to the front of the next.
+- `roof_width_m` and `roof_length_m` are optional sizes of the roof across and up the slope. With both, the tool checks that the panels fit.
+- `per_panel` under `inverter` is `true` for optimisers or microinverters. Otherwise the panels of a surface form one string, and shaded panels can hold back the rest.
 - `panel`, `inverter` and `losses` are optional, and so is every value inside them. Missing values get defaults.
 
 When the tool saves a project, it writes out every value and lists the ones you did not enter under `sources`. If you edit such a value by hand, remove its line from `sources`.

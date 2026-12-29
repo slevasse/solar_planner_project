@@ -50,11 +50,15 @@ The requirements specification and the step 1 plan were written on this date. Th
 | D24 | Where the sun is blocked, sky light falls to Muneer's value for a surface in shade, but never rises above the unshaded value | The bright sky around the sun is blocked with it, as in r.sun. Without the limit, the formula can give more light in shade than in sun when light just grazes the panel. This may differ slightly from PVGIS, and VA-3 will show it | Developer |
 | D25 | Obstacles do not reduce light reflected from the ground | It is a small share, and the spec asks only for direct and diffuse light | Developer |
 | D26 | Free-standing rows block all light, and other panels on one plane block none | Panels are opaque, and panels on one plane cannot shade each other | Developer |
-| D27 | Every panel is calculated separately, then added up. Until Task 11, this assumes that a shaded panel does not hold back the others | Needed for the shading loss per panel (VI-4). The assumption is optimistic for ordinary string inverters | Developer |
+| D27 | *Replaced by D32.* Every panel is calculated separately, then added up. Until Task 11, this assumes that a shaded panel does not hold back the others | Needed for the shading loss per panel (VI-4). The assumption is optimistic for ordinary string inverters | Developer |
 | D28 | The geometry was checked against an independent brute-force method: 14,400 random rays, no differences | The same person wrote the formulas and their tests, so a second method was needed | Developer |
 | D29 | The terrain horizon is downloaded and included automatically. If that fails, the tool stops and suggests `--no-horizon` | Leaving hills out silently would overstate production | Developer |
 | D30 | Use the horizon as 48 heights, one every 7.5° | From memory, this is how PVGIS supplies it. Other step sizes are converted, so nothing breaks if that is wrong | Developer |
 | D31 | VA-3 uses one invented terrain profile, up to 25° high in the south, uploaded to PVGIS for every site | The real horizon at the test sites is nearly flat, which would test little | Developer |
+| D32 | By default the panels of one surface form one string. Each hour the inverter picks the current that gives the most power, and bypasses panels too weak for it. `per_panel` switches this off for optimisers and microinverters | A plain string inverter is the common case, and assuming independent panels would overstate production. In the shaded example it costs 3.5% | Developer |
+| D33 | Shade covering only part of a panel counts as its average over the panel | Modelling groups of cells needs details that owners do not have. It can understate the loss from narrow shadows, such as a chimney or a pole | Developer |
+| D34 | Panels that do not fit give a warning, not an error | The production figure is still useful while the user changes the design | Developer |
+| D35 | Keep 0.3 m free along roof edges by default | A placeholder. It must be checked against mounting guidance before release | Developer |
 
 ## Waiting for the owner
 
