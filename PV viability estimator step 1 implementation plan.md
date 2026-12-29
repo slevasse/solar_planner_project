@@ -347,7 +347,7 @@ class ProductionResult:
 simulate(project: Project, weather: pd.DataFrame) -> ProductionResult
 ```
 
-- [ ] **Step 1: Write the failing tests.** `run(location=STOCKHOLM, **changes)` is a local helper that simulates the Task 1 test project with `clear_sky`.
+- [x] **Step 1: Write the failing tests.** `run(location=STOCKHOLM, **changes)` is a local helper that simulates the Task 1 test project with `clear_sky`.
 
 ```python
 def test_cell_temperature_matches_noct():
@@ -385,8 +385,8 @@ def test_ageing():
     assert ageing_factor(25, Panel()) == pytest.approx(0.894)
 ```
 
-- [ ] **Step 2: Run** `pytest tests/test_production.py -v`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement `production.py`** in this order. The stage names are fixed.
+- [x] **Step 2: Run** `pytest tests/test_production.py -v`. Expected: FAIL, module not found.
+- [x] **Step 3: Implement `production.py`** in this order. The stage names are fixed.
 
 | Stage | Calculation |
 | --- | --- |
@@ -410,8 +410,8 @@ u0 = 800 / (noct_c - 20) - 6.2
 
 The low-light constants are pvlib’s `pvgis6` values for crystalline silicon. Ageing in year *n* is `1 − first_year_loss − (n − 1) × yearly_loss`. Production can rise slightly at the `temperature` stage in cold weather, which is correct.
 
-- [ ] **Step 4: Run** the same command. Expected: PASS.
-- [ ] **Step 5: Commit** with `git commit -m "add production model"`.
+- [x] **Step 4: Run** the same command. Expected: PASS.
+- [x] **Step 5: Commit** with `git commit -m "add production model"`.
 
 ## Task 5: Command line
 
