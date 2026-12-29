@@ -1,0 +1,74 @@
+# How the calculations work
+
+This explains the method for readers who want to check it. The reasons behind each choice are in the [logbook](../LOGBOOK.md), and the numbers in brackets refer to its decisions. **The production part has not been validated against PVGIS yet**, see the [status](../PV%20viability%20estimator%20requirements%20status.md).
+
+## Overview
+
+1. A long weather record gives the production in every hour of about 20 years.
+2. A recent year, with sun, electricity use and prices from the same hours, gives the value of that production.
+3. The cash flow over 25 years gives net present value, return and payback.
+4. A thousand simulated futures give the verdict.
+
+## Production
+
+The code is in [irradiance.py](../src/pvviability/irradiance.py), [shading.py](../src/pvviability/shading.py) and [production.py](../src/pvviability/production.py).
+
+- **Sunlight:** hourly horizontal sunlight from PVGIS, without its terrain shade. It already contains the effect of clouds.
+- **On the tilted surface:** direct light by geometry, sky light with the Muneer model, and light reflected from the ground, which is assumed to reflect 20%.
+- **Direct shade:** a ray is followed from six points on every panel to the sun, every hour. Each obstacle on the way lets through its own share of the light. Terrain blocks everything.
+- **Sky shade:** the same rays towards every part of the sky give the share of sky light that is lost.
+- **Reflection:** the Martin and Ruiz model.
+- **Panel temperature:** the Faiman model, set from the panel's nominal operating temperature.
+- **Weak light:** two constants from pvlib's "pvgis6" set.
+- **Strings:** the panels of a surface are in series. The inverter picks the current that gives most power, and skips panels too weak for it. With optimisers, every panel works alone.
+- **Other losses:** cables, dirt, snow and mismatch as percentages, then inverter efficiency and its power limit.
+- **Ageing:** 1% in the first year and 0.4 percentage points in each later year. Growing trees are calculated for today, halfway and the last year.
+
+## Electricity use
+
+The code is in [consumption.py](../src/pvviability/consumption.py).
+
+- Without a meter file, the use is one measured German house, scaled to your yearly figure (D46).
+- Electric heating is spread by the outdoor temperature of the last 24 hours, below 17 °C. One fifth is spread evenly, for hot water (D47).
+- A future electric car charges every day from a chosen hour. A future heat pump follows the heating.
+
+## Battery
+
+The code is in [balance.py](../src/pvviability/balance.py). In every step, solar power goes first to the household, then to the battery, then to the grid. The battery loses energy both ways, and shrinks with age and use until it is replaced.
+
+With the price-driven strategy, the battery also charges from the grid in the cheapest hours of the day, if a later hour is expensive enough to cover the losses. It leaves room for as much sun as the day before had left over. It knows the prices of the same day only (D89).
+
+## Prices
+
+The code is in [prices.py](../src/pvviability/prices.py), [matching.py](../src/pvviability/matching.py) and [value.py](../src/pvviability/value.py).
+
+- **Saved power** is worth the full variable price: electricity, supplier's fee, transfer fee, energy tax and VAT.
+- **Sold power** is worth the spot price in that hour, without VAT.
+- Without market prices, the price on the bill is spread over the hours in a typical Swedish pattern (D53).
+- Peak-power fees are charged on the average of the highest days of each month.
+
+## Money
+
+The code is in [economics.py](../src/pvviability/economics.py). Everything is compared with the bill without the installation.
+
+- Year 0 holds the price minus the deduction, and any loan.
+- Every later year holds savings and income from sold power, minus maintenance, replacements, loan payments and tax on sold power.
+- Interest and price growth include inflation (D37).
+- Tax rules come from [a dated file](../src/pvviability/data/rules_SE.json), with a source for each rule.
+
+## Uncertainty
+
+The code is in [verdict.py](../src/pvviability/verdict.py). Each simulated future draws the price (±10%), use (±15%), production (±5%) and yearly price growth (±2 percentage points) from triangular distributions, and one weather year for every year (D36). To save time, yearly values are read from a table of exact runs, with an error below 0.3% of the yearly saving (D63).
+
+The verdict is "worth it" if at least 80% of the futures have a positive net present value, "marginal" from 50%, and otherwise "not worth it".
+
+## How it is checked
+
+| Check | How | Status |
+| --- | --- | --- |
+| VA-1 to VA-3: sunlight, production, terrain | Against PVGIS, five sites and seven orientations | Waiting for PVGIS |
+| VA-4: transparency | Known answers | Passes |
+| VA-5: shadow edges | Hand-calculated shadow of a box, within 5 cm | Passes |
+| VA-6: energy balance | Energy in equals energy out in every step | Passes |
+| VA-7: cost per kWh | Against PVGIS | Waiting for PVGIS |
+| VA-8: cash flow | Three cases in an independent [spreadsheet](../validation/economics_cases.xlsx) | Passes |

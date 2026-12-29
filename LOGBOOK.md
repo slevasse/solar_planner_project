@@ -144,6 +144,17 @@ The requirements specification and the step 1 plan were written on this date. Th
 | D93 | Obstacles are placed in a table beside the 3D view, not by dragging (VI-5 stays open) | Plotly cannot move objects with the mouse. It would need another 3D library | Developer |
 | D94 | No request queue (part of ON-6 stays open). The download cache can be shared through `PVVIABILITY_CACHE` | A queue only matters for a hosted version, which is a separate project | Developer |
 
+### 29 December 2026: release material (Task 24)
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D95 | Start scripts instead of a packaged installer. They download uv 0.14.0 from its maker, which fetches Python and the pinned versions | Meets OS-3 without building, signing and hosting three installers. Unsigned files give a warning on Windows and Mac, which the user guide explains. Tried on Linux only | Developer |
+| D96 | Exact versions are pinned in `uv.lock`, for the start scripts and the container alike | Meets ON-5. A new version of a dependency cannot break an installed tool | Developer |
+| D97 | A script checks the licences of all dependencies, also after every push. Two were judged by hand: streamlit-folium (MIT, but not stated in its package) and the time zone map (ODbL data, used unchanged and credited) | Meets OS-2 | Developer |
+| D98 | Help texts get a darker colour than Streamlit's own | The standard colour is too pale for WCAG 2.2 AA. An automatic check now finds one problem, in Streamlit's date field, which cannot be fixed here | Developer |
+| D99 | VA-7 uses the production figure from PVGIS in both calculations | Its limit is 1%, but VA-2 allows production to differ by 3%. This way VA-7 tests only the cost calculation | Developer |
+| D100 | The guides are in English only. The interface is in English and Swedish | The specification asks for both languages for terms in the tool, not for the guides | Developer |
+
 ## Waiting for the owner
 
 | No. | Question | Proposed answer |

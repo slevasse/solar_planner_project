@@ -108,3 +108,13 @@ def test_flows_without_an_answer():
     assert payback_years(np.array([-100.0, 50, 100])) == pytest.approx(1.5)
     # Paid back once, then negative again because of a replacement.
     assert payback_years(np.array([-100.0, 110, -50, 80])) == pytest.approx(2.5)
+
+
+def test_cost_per_kwh_against_the_textbook_formula():
+    """VA-7 in advance: PVGIS spreads the cost as a loan and adds 2% maintenance a year."""
+    from compare import cost_per_kwh
+
+    ref = {"site": "Stockholm", "tilt_deg": 35, "azimuth_deg": 180, "kwh_month": [80.0] * 12,
+           "price": {"systemcost": 15000, "interest": 4, "lifetime": 25}, "cost_per_kwh": 1.0}
+    per_year = 0.04 / (1 - 1.04 ** -25)
+    assert cost_per_kwh(ref)[0] == pytest.approx(15000 * (per_year + 0.02) / 960)

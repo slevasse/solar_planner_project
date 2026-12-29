@@ -23,8 +23,9 @@ Tasks 1 to 6 are in the step 1 plan. Numbering continues here. Step 2 is planned
 - [x] Tasks 7 to 11: finished on 29 December 2026. The VA-3 result waits for PVGIS
 - [x] Task 12: finished on 29 December 2026. Plotly is chosen, see D39 and D45 in the logbook
 - [x] Tasks 13 to 19: finished on 29 December 2026. VA-7 waits for PVGIS
-- [ ] Task 20: next
-- [ ] Tasks 21 to 25
+- [x] Tasks 20 to 23: finished on 29 December 2026
+- [ ] Task 24: everything that can be prepared is done. The rest needs PVGIS, five test persons, a Windows computer and a Mac, and the owner's go-ahead. See the [release checklist](docs/release-checklist.md)
+- [x] Task 25: finished on 29 December 2026, except placing obstacles in the 3D view (VI-5), a snow model (PR-5) and a request queue (ON-6). See D88, D93 and D94 in the logbook
 
 ## Order and milestones
 

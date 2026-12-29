@@ -15,9 +15,16 @@ from pvviability.words import LANGUAGES
 SHOW = {"setup": setup, "result": result, "site": site, "compare": compare,
         "advanced": advanced, "help": help}
 
+# Streamlit's own colour for help texts is too pale for WCAG 2.2 AA.
+READABLE = """<style>
+[data-testid=stCaptionContainer] { opacity: 1; }
+[data-testid=stCaptionContainer] * { color: #595959; }
+</style>"""
+
 
 def main() -> None:
     st.set_page_config("pvviability", ":material/solar_power:", layout="centered")
+    st.html(READABLE)
     start_session()
     with st.sidebar:
         _sidebar()

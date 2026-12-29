@@ -1,0 +1,39 @@
+# Before the first release
+
+## Must be done
+
+- [ ] **Validation.** When PVGIS answers again, run the three commands under "Validation against PVGIS" in the [README](../README.md). VA-1 to VA-3 and VA-7 must pass. If one fails, find the cause. Do not change the limit.
+- [ ] Remove the "not yet checked" notice (`not_validated`) from both text files, the README and [calculations.md](calculations.md).
+- [ ] **Test with five people (UX-6).** See below.
+- [ ] Name a maintainer for the Swedish rule file (EC-12, Q5 in the [logbook](../LOGBOOK.md)).
+- [ ] Check that the tax rules are still right on the release date.
+- [ ] Confirm that the typical price pattern from Ember may be included (D53).
+- [ ] Check the placeholder values against datasheets and price lists: free space along roof edges (D35), battery ageing (D61), inverter price (D62) and supplier fee (D60).
+- [ ] Push to GitHub. All automatic checks must pass on Windows, macOS and Linux, start scripts included.
+- [ ] Double-click the start script on a real Windows computer and a real Mac.
+- [ ] Try market prices once with a real ENTSO-E token.
+
+## Test with five people
+
+The goal: at least four of five people who are new to solar reach a verdict within 15 minutes.
+
+1. Give each person a computer with the tool started, a Swedish electricity bill and a quote. Use invented papers if they do not want to use their own.
+2. Say only: "Find out whether these panels are worth it for this house." Start the clock.
+3. Do not help. Write down where they stop, and what they say.
+4. Stop the clock when they can tell you the verdict in their own words, or after 15 minutes.
+5. Ask: What does the result mean? How sure is it? What was hardest?
+
+| Person | Minutes | Verdict reached | Understood it | What was hard |
+| --- | --- | --- | --- | --- |
+| 1 | | | | |
+| 2 | | | | |
+| 3 | | | | |
+| 4 | | | | |
+| 5 | | | | |
+
+## Accessibility (UX-7)
+
+Checked on 29 December 2026 with axe-core 4.14.1 against WCAG 2.2 A and AA, on every page of the interface in English, with the light theme.
+
+- **Open:** the month and day parts of Streamlit's date field are smaller than the 24 pixels that the standard asks for. This has to be fixed in Streamlit.
+- **Not checked:** use with a screen reader, and with the keyboard only. The tables for obstacles and peak-power fees are drawn as pictures by Streamlit, so test those first. An automatic check finds only part of all problems.

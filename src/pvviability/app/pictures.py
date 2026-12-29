@@ -1,8 +1,18 @@
 """Small drawings for choosing the direction and the pitch of the roof."""
 
+import base64
 import math
 
+import streamlit as st
+
 WALL, ROOF, PANEL, LINE = "#efe6d8", "#c9b299", "#257de0", "#666666"
+
+
+def show(svg: str, width: int) -> None:
+    """Show a drawing. The buttons beside it say the same in words, so its own text is empty."""
+    data = base64.b64encode(svg.encode()).decode()
+    st.html(f'<img alt="" width="{width}" style="display:block;margin:auto;max-width:100%" '
+            f'src="data:image/svg+xml;base64,{data}">')
 
 
 def roof_from_above(azimuth_deg: float | None) -> str:

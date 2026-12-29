@@ -22,3 +22,33 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e ".[app,test]"
       - run: python -m pytest
+
+  licences:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install ".[app]"
+      - run: python tools/check_licences.py
+
+  start-scripts:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, script: ./start/start-linux.sh}
+          - {os: macos-latest, script: ./start/start-mac.command}
+          - {os: windows-latest, script: .\start\start-windows.bat}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: ${{ matrix.script }} --help
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t pvviability .
+      - run: docker run --rm pvviability pvviability app --help

@@ -113,6 +113,9 @@ def _app(args: argparse.Namespace) -> int:
     command = [sys.executable, "-m", "streamlit", "run",
                str(Path(__file__).parent / "app" / "main.py"),
                *(f"--{name}={value}" for name, value in options.items())]
+    if sys.platform != "win32":
+        sys.stdout.flush()
+        os.execv(sys.executable, command)  # becomes the server, so stopping one stops both
     try:
         return subprocess.call(command)
     except KeyboardInterrupt:

@@ -50,7 +50,7 @@ def fill_in(at, language="en"):
     field(at, t("longitude")).set_value(18.07).run()
     press(at, t("next"))
     press(at, t("south"))
-    press(at, t("pitch_medium"))
+    press(at, f"{t('pitch_medium')}  \n27°")
     press(at, t("next"))
     field(at, t("size_panels")).set_value(20).run()
     press(at, t("next"))

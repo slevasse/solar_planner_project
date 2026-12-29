@@ -4,14 +4,17 @@ Run `python validation/compare.py` to print the differences as a table.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, replace
 from functools import cache
 from pathlib import Path
 
+import numpy as np
 from record_pvgis import DATA, RESULTS, SITES
 
+from pvviability.economics import cash_flow
 from pvviability.production import simulate
-from pvviability.project import Inverter, Losses, Panel, Project, Surface
+from pvviability.project import Finance, Inverter, Losses, Panel, Project, Surface
+from pvviability.value import YearlyValue
 from pvviability.weather import PvgisSource, fill_gaps
 
 
@@ -94,6 +97,30 @@ def shading_losses(name: str, folder: Path = DATA) -> tuple[float, float]:
             1 - sum(ref["poa_month"]) / sum(open_site["poa_month"]))
 
 
+def cost_per_kwh(ref: dict) -> tuple[float, float]:
+    """Return the cost per kWh in the tool and in PVGIS, for VA-7.
+
+    Both use the production from PVGIS, because VA-2 already compares production.
+    """
+    yearly, price = sum(ref["kwh_month"]), ref["price"]
+    # PVGIS counts ageing in its 14% loss, and has no inverter replacement or price growth.
+    project = replace(
+        _project("VA-7", ref | {"horizon_deg": None}),
+        panel=Panel(first_year_loss_pct=0.0, yearly_loss_pct=0.0),
+        finance=Finance(
+            installed_cost=float(price["systemcost"]), subsidy=0.0, years=price["lifetime"],
+            discount_rate_pct=float(price["interest"]), maintenance_pct=2.0, cost_growth_pct=0.0,
+            inverter_replacement_cost=0.0))
+
+    def only_production(scale, use, health):
+        zero = np.zeros(np.shape(scale))
+        return YearlyValue(**{f.name: zero for f in fields(YearlyValue)}
+                           | {"produced_kwh": zero + yearly * scale})
+
+    return float(cash_flow(project, only_production, None, 1.0).cost_per_kwh[0]), ref[
+        "cost_per_kwh"]
+
+
 def table(folder: Path = DATA) -> str:
     lines = ["| Case | Database | Sunlight (limit 2%) | Production (limit 3%) "
              "| Worst month, share of its limit | Result |",
@@ -115,7 +142,15 @@ def table(folder: Path = DATA) -> str:
         poa_ok = abs(poa) <= 0.02 or name.startswith("grid_tool")
         result = "pass" if poa_ok and abs(kwh) <= 0.03 and month <= 1 else "FAIL"
         lines.append(f"| {name} | {c.database} | {poa:+.1%} | {kwh:+.1%} | {month:.0%} | {result} |")
-    return "\n".join(lines + shading)
+    cost = ["", "| Case | Cost per kWh, tool | Cost per kWh, PVGIS | Difference (limit 1%) "
+            "| Result |", "| --- | --- | --- | --- | --- |"]
+    for name, ref in recorded(folder).items():
+        if "cost_per_kwh" in ref:
+            tool, pvgis = cost_per_kwh(ref)
+            result = "pass" if abs(tool / pvgis - 1) <= 0.01 else "FAIL"
+            cost.append(f"| {name} | {tool:.4f} | {pvgis:.4f} | {tool / pvgis - 1:+.1%} "
+                        f"| {result} |")
+    return "\n".join(lines + shading + cost)
 
 
 if __name__ == "__main__":

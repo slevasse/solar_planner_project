@@ -1,7 +1,7 @@
-"""VA-1 to VA-3: the tool against recorded PVGIS results, with matching settings."""
+"""VA-1 to VA-3 and VA-7: the tool against recorded PVGIS results, with matching settings."""
 
 import pytest
-from compare import compare, recorded, shading_losses
+from compare import compare, cost_per_kwh, recorded, shading_losses
 
 ALL = list(recorded())
 NAMES = [n for n in ALL if not n.startswith("horizon_tool")]
@@ -37,3 +37,9 @@ def test_va2_production(case):
 def test_va3_opaque_horizon(name):
     tool, pvgis = shading_losses(name)
     assert tool == pytest.approx(pvgis, abs=0.01)
+
+
+@pytest.mark.parametrize("name", [n for n in ALL if n.startswith("grid_tool")])
+def test_va7_cost_per_kwh(name):
+    tool, pvgis = cost_per_kwh(recorded()[name])
+    assert tool == pytest.approx(pvgis, rel=0.01)

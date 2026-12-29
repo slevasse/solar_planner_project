@@ -15,7 +15,7 @@ from ..localtime import timezone_of
 from ..project import CONTRACTS, Battery, ProjectError, check_project
 from ..tables import TableError, read_table
 from ..words import number, translate
-from .pictures import roof_from_above, roof_from_the_side
+from . import pictures
 from .state import (
     bound, calculate, choose_place, edit, explain, label_of, missing, place_changed, project_input,
     t, with_file)
@@ -127,7 +127,7 @@ def _roof() -> None:
                 4, vertical_alignment="center"), names[3 * row:3 * row + 3]):
             with column:
                 if name is None:
-                    st.image(roof_from_above(surface.azimuth_deg), width=110)
+                    pictures.show(pictures.roof_from_above(surface.azimuth_deg), 110)
                     continue
                 st.button(t(name), key=f"direction_{name}", width="stretch",
                           type="primary" if surface.azimuth_deg == DIRECTIONS[name]
@@ -136,8 +136,8 @@ def _roof() -> None:
     st.write(f"**{t('roof_pitch')}**")
     for column, (name, pitch) in zip(st.columns(len(PITCHES)), PITCHES.items()):
         with column:
-            st.image(roof_from_the_side(pitch), caption=f"{pitch}°", width="stretch")
-            st.button(t(f"pitch_{name}"), key=f"pitch_{name}", width="stretch",
+            pictures.show(pictures.roof_from_the_side(pitch), 100)
+            st.button(f"{t(f'pitch_{name}')}  \n{pitch}°", key=f"pitch_{name}", width="stretch",
                       type="primary" if surface.tilt_deg == pitch else "secondary",
                       on_click=_choose_pitch, args=(pitch,))
     left, right = st.columns(2)

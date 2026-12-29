@@ -1,4 +1,4 @@
-"""Download the PVGIS reference data for VA-1 to VA-3, once.
+"""Download the PVGIS reference data for VA-1 to VA-3 and VA-7, once.
 
 Run `python validation/record_pvgis.py`. If it stops halfway, run it again:
 finished downloads are kept in validation/data.
@@ -32,6 +32,8 @@ GRID_ORIENTATIONS = [(35, 180), (90, 90)]
 # Opaque terrain for VA-3, in degrees at every 30 degrees clockwise from north.
 HORIZON = (0, 0, 5, 10, 15, 20, 25, 20, 15, 10, 5, 0)
 SETTINGS = {"peakpower": 1, "loss": 14, "pvtechchoice": "crystSi2025", "mountingplace": "free"}
+# For the electricity cost in VA-7. PVGIS adds yearly maintenance of 2% of the cost by itself.
+PRICE = {"pvprice": 1, "systemcost": 15000, "interest": 4, "lifetime": 25}
 PAUSE_S = 1
 
 
@@ -85,7 +87,7 @@ def horizon_tool(location: Location, tilt: float, azimuth: float) -> dict:
 
 def grid_tool(location: Location, tilt: float, azimuth: float) -> dict:
     """Get monthly averages from PVGIS's grid-connected tool (PVcalc)."""
-    reply = requests.get(PVGIS_URL + "PVcalc", timeout=PVGIS_TIMEOUT_S, params=SETTINGS | {
+    reply = requests.get(PVGIS_URL + "PVcalc", timeout=PVGIS_TIMEOUT_S, params=SETTINGS | PRICE | {
         "lat": location.latitude, "lon": location.longitude, "angle": tilt,
         "aspect": azimuth - 180,  # PVGIS counts from south, with west positive
         "usehorizon": 0, "outputformat": "json"})
@@ -94,6 +96,7 @@ def grid_tool(location: Location, tilt: float, azimuth: float) -> dict:
     source = reply["inputs"]["meteo_data"]
     months = sorted(reply["outputs"]["monthly"]["fixed"], key=lambda m: m["month"])
     return {"database": source["radiation_db"], "years": [source["year_min"], source["year_max"]],
+            "price": PRICE, "cost_per_kwh": reply["outputs"]["totals"]["fixed"]["LCOE_pv"],
             "poa_month": [m["H(i)_m"] for m in months], "kwh_month": [m["E_m"] for m in months]}
 
 

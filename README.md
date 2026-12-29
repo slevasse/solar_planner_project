@@ -2,15 +2,32 @@
 
 Estimates whether a photovoltaic (PV) installation is worth its cost: production with shade, use at home, battery, savings, Swedish tax rules and uncertainty, ending in a verdict. **The production figures have not been validated yet**, see below.
 
-## Install
+## Start
 
-You need Python 3.12 or later.
+Download the project as a zip file, unpack it, and open the file for your computer in the `start` folder: `start-windows.bat`, `start-mac.command` or `start-linux.sh`. You do not need Python. The first start downloads what the tool needs. The [user guide](docs/user-guide.md) explains the rest.
+
+In a container: `docker build -t pvviability .`, then `docker run -p 127.0.0.1:8501:8501 -v pvviability:/data pvviability`, and open http://localhost:8501. The tool has no accounts, so do not open it to a network that you do not trust.
+
+## Documents
+
+- [User guide](docs/user-guide.md)
+- [How the calculations work](docs/calculations.md)
+- [Contributing](CONTRIBUTING.md)
+- [Requirements](PV%20viability%20estimator%20requirements%20specification.md), [their status](PV%20viability%20estimator%20requirements%20status.md) and the [logbook of decisions](LOGBOOK.md)
+- [Release checklist](docs/release-checklist.md)
+
+## Install with Python
+
+You need Python 3.12 or later. The rest of this page is about the command line.
 
 ```
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-python -m pip install -e ".[app,test]"
+python -m pip install -e ".[app]"
+pvviability app                  # opens the interface in the browser
 ```
+
+Saved projects and downloads go into your user folder. Set `PVVIABILITY_DATA` and `PVVIABILITY_CACHE` to keep them elsewhere.
 
 ## Estimate production
 
@@ -61,12 +78,6 @@ pvviability scene examples/stockholm_shaded.json --date 2026-06-21 --out scene.h
 | `--accept-gaps` | Fill weather gaps over 3 hours with the average of other years |
 | `--no-horizon` | Leave out shade from hills and mountains |
 
-## Run the tests
-
-```
-python -m pytest
-```
-
 ## Validation against PVGIS
 
 The production model is to be compared with PVGIS for five sites and seven orientations, with and without terrain. The reference data has not been recorded yet, because PVGIS was offline when this was written, so **the results are not validated yet** and the validation tests are skipped.
@@ -85,14 +96,15 @@ A project is one JSON file. See [examples/stockholm.json](examples/stockholm.jso
 - `surfaces`: one entry per roof or ground surface. `tilt_deg` is 0 for flat and 90 for vertical. `azimuth_deg` is clockwise from north: 90 is east, 180 is south and 270 is west. Give either `panel_count` or `kwp`.
 - `obstacles` is optional. See [examples/stockholm_shaded.json](examples/stockholm_shaded.json). Each has a `kind`: `building`, `tree` or `shape`. Positions are in metres from a point you choose, with `x_m` to the east and `y_m` to the north. The same goes for a surface, whose position is the middle of its lowest edge.
 - `transparency_pct` runs from 0 (blocks all light) to 100 (no effect), as one number or as twelve for January to December.
+- `growth_m_per_year` makes a tree grow. Only the verdict counts it.
 - `horizon_deg` is optional: the height of the terrain in degrees, at equal steps clockwise from north. Without it, the terrain comes from PVGIS.
 - `rows` splits the panels into rows. Add `row_spacing_m` for free-standing rows on flat ground, measured from the front of one row to the front of the next.
 - `roof_width_m` and `roof_length_m` are optional sizes of the roof across and up the slope. With both, the tool checks that the panels fit.
 - `per_panel` under `inverter` is `true` for optimisers or microinverters. Otherwise the panels of a surface form one string, and shaded panels can hold back the rest.
 - `household`: `yearly_kwh`, and in `heating_kwh` how much of it goes to electric heating. `ev_kwh` and `heat_pump_kwh` add future loads. `main_fuse_a` checks the main fuse.
-- `battery` is optional. `{}` gives a 10 kWh battery.
+- `battery` is optional. `{}` gives a 10 kWh battery. With `"strategy": "prices"`, it also charges from the grid when power is cheap.
 - `tariff`: `contract` is `fixed`, `monthly`, `hourly` or `unknown`. `energy_price_per_kwh` is the supplier's price on the bill, including VAT. `grid_fee_per_kwh` and `supplier_fee_per_kwh` include VAT too. `peak_fees` is a list, each with a `price_per_kw` per month.
-- `finance`: `installed_cost` without the battery, `battery_cost`, and optional settings such as `discount_rate_pct`.
+- `finance`: `installed_cost` without the battery, `battery_cost`, and optional settings such as `discount_rate_pct`. `loan_amount`, `loan_rate_pct` and `loan_years` add a loan.
 - `country` is `SE`, or `other` if you enter `energy_tax_per_kwh`, `vat_pct` and `subsidy` yourself.
 - `panel`, `inverter` and `losses` are optional, and so is every value inside them. Missing values get defaults.
 
@@ -106,6 +118,8 @@ When the tool saves a project, it writes out every value and lists the ones you 
 - Typical price pattern: averaged ratios derived from [Ember](https://ember-energy.org/data/european-wholesale-electricity-price-data/), CC BY 4.0, based on ENTSO-E.
 - Market prices, only with your own token: ENTSO-E Transparency Platform. Exchange rates: European Central Bank.
 - Tax rules: Swedish law and Skatteverket, with the source of each rule in the rule file.
+- Address search and maps: OpenStreetMap contributors, through Nominatim, under the Open Database License.
+- Panel library: California Energy Commission list of 2019, through pvlib and NREL SAM.
 - Time zones: OpenStreetMap contributors, through timezonefinder, under the Open Database License.
 
 ## Licence
