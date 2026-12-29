@@ -1,0 +1,52 @@
+{
+  "country": "Sweden",
+  "currency": "SEK",
+  "last_checked": "2026-12-29",
+  "maintainer": "Not named yet",
+  "note": "Exported electricity earns no tax reduction since 1 January 2026, lag (2025:539).",
+  "rules": {
+    "vat_pct": [
+      {"from": "2023-07-01", "value": 25,
+       "source": "Mervärdesskattelag (2023:200), 9 kap. 2 §"}
+    ],
+    "energy_tax_per_kwh": [
+      {"from": "2026-01-01", "value": 0.360,
+       "source": "Lag (1994:1776) om skatt på energi, 11 kap. 3 §"},
+      {"from": "2027-01-01", "value": 0.362,
+       "source": "Förordning (2026:1859), quoted in Prop. 2026/27:34",
+       "note": "Prop. 2026/27:34 proposes 0.360 from 1 February 2027. Parliament had not decided when this file was checked."}
+    ],
+    "reduced_energy_tax_deduction_per_kwh": [
+      {"from": "2026-01-01", "value": 0.096,
+       "source": "Lag (1994:1776) om skatt på energi, 11 kap. 9 § first paragraph 8",
+       "note": "For homes in the northern municipalities listed in 11 kap. 4 §."}
+    ],
+    "solar_deduction_pct": [
+      {"from": "2025-07-01", "value": 15,
+       "source": "Skatteverket, Grön teknik; Prop. 2024/25:109",
+       "note": "Share of labour and materials, including VAT. The date of the final payment decides."}
+    ],
+    "battery_deduction_pct": [
+      {"from": "2021-01-01", "value": 50, "source": "Skatteverket, Grön teknik"}
+    ],
+    "deduction_cost_share_pct": [
+      {"from": "2021-01-01", "value": 97,
+       "source": "Skatteverket, Grön teknik",
+       "note": "Labour and materials as a share of a fixed total price."}
+    ],
+    "deduction_limit_per_person": [
+      {"from": "2021-01-01", "value": 50000,
+       "source": "Inkomstskattelag (1999:1229), 67 kap. 45 §",
+       "note": "Per person and year, shared by solar, battery and car charger. It cannot exceed the tax that the person pays."}
+    ],
+    "export_tax_free_amount": [
+      {"from": "2013-01-01", "value": 40000,
+       "source": "Inkomstskattelag (1999:1229), 42 kap. 30 §",
+       "note": "Per home and year, shared with income from renting out the home."}
+    ],
+    "export_tax_pct": [
+      {"from": "2000-01-01", "value": 30,
+       "source": "Inkomstskattelag (1999:1229), 65 kap. 7 §"}
+    ]
+  }
+}
