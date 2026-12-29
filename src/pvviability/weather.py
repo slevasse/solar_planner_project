@@ -1,4 +1,4 @@
-"""Hourly weather and the terrain horizon: the common interfaces, the PVGIS download and its cache."""
+"""Hourly weather and the terrain horizon: common interfaces, sources, cache and gap filling."""
 
 import json
 import os
@@ -69,12 +69,47 @@ class HorizonSource(Protocol):
     def fetch_horizon(self, location: Location) -> HorizonData: ...
 
 
+class WeatherCache:
+    """Downloaded data on disk, as a table with a JSON file that says where it came from."""
+
+    def __init__(self, folder: Path):
+        self.folder = Path(folder)
+
+    def read(self, name: str) -> WeatherData | None:
+        """Return the cached data, or None if it is missing or damaged."""
+        try:
+            info = json.loads((self.folder / f"{name}.json").read_text(encoding="utf-8"))
+            frame = pd.read_csv(self.folder / f"{name}.csv.gz", index_col="time_utc")
+            frame.index = pd.to_datetime(frame.index, utc=True)
+            return WeatherData(frame=frame, **info)
+        except (OSError, EOFError, zlib.error, ValueError, KeyError, TypeError):
+            return None
+
+    def write_table(self, name: str, frame: pd.DataFrame, info: dict) -> None:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        # The JSON file goes last, because the cache counts only when both files exist.
+        self.replace(f"{name}.csv.gz", lambda f: frame.to_csv(
+            f, index_label="time_utc", compression="gzip"))
+        self.replace(f"{name}.json", lambda f: f.write_text(
+            json.dumps(info, indent=2), encoding="utf-8"))
+
+    def replace(self, filename: str, write: Callable[[Path], object]) -> None:
+        """Write to a temporary file and rename it, so no half-written file is left behind."""
+        handle, temporary = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
+        os.close(handle)
+        try:
+            write(Path(temporary))
+            os.replace(temporary, self.folder / filename)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
+
+
 class PvgisSource:
     """Horizontal sunlight, weather and terrain from PVGIS, downloaded once and then cached."""
 
     def __init__(self, cache_dir: Path, get: Callable = pvlib.iotools.get_pvgis_hourly,
                  get_horizon: Callable = pvlib.iotools.get_pvgis_horizon):
-        self._cache_dir = Path(cache_dir)
+        self._cache = WeatherCache(cache_dir)
         self._get = get
         self._get_horizon = get_horizon
 
@@ -86,18 +121,19 @@ class PvgisSource:
 
         place = self._place(location)
         name = f"{place}_{start_year}-{end_year}"
-        cached = self._read(name)
+        cached = self._cache.read(name)
         if cached is None:
-            self._write(name, *self._download(location, start_year, end_year, place))
-            cached = self._read(name)  # so the first run uses exactly what later runs will
+            self._cache.write_table(
+                name, *self._download(location, start_year, end_year, place))
+            cached = self._cache.read(name)  # so the first run uses exactly what later runs will
         if cached is None:
-            raise WeatherError(f"The weather cache in {self._cache_dir} could not be read back.")
+            raise WeatherError(f"The weather cache in {self._cache.folder} could not be read back.")
         return cached
 
     def fetch_horizon(self, location: Location) -> HorizonData:
         name = f"{self._place(location)}_horizon.json"
         try:
-            info = json.loads((self._cache_dir / name).read_text(encoding="utf-8"))
+            info = json.loads((self._cache.folder / name).read_text(encoding="utf-8"))
             return HorizonData(**info | {"heights_deg": tuple(info["heights_deg"])})
         except (OSError, ValueError, KeyError, TypeError):
             pass  # missing or damaged, so download it
@@ -110,8 +146,8 @@ class PvgisSource:
         except (requests.RequestException, ValueError, KeyError) as e:
             raise self._explain(e) from e
         data = HorizonData(tuple(float(h) for h in even), PVGIS_NAME, _now())
-        self._cache_dir.mkdir(parents=True, exist_ok=True)
-        self._replace(name, lambda f: f.write_text(json.dumps(asdict(data)), encoding="utf-8"))
+        self._cache.folder.mkdir(parents=True, exist_ok=True)
+        self._cache.replace(name, lambda f: f.write_text(json.dumps(asdict(data)), encoding="utf-8"))
         return data
 
     @staticmethod
@@ -144,39 +180,41 @@ class PvgisSource:
 
     def _cached_years_hint(self, place: str) -> str:
         years = sorted(f.stem.removeprefix(f"{place}_")
-                       for f in self._cache_dir.glob(f"{place}_*.json")
+                       for f in self._cache.folder.glob(f"{place}_*.json")
                        if not f.stem.endswith("_horizon"))
         if not years:
             return ""
         return f" Data for this place is already downloaded for: {', '.join(years)}."
 
-    def _read(self, name: str) -> WeatherData | None:
-        """Return the cached data, or None if it is missing or damaged."""
-        try:
-            info = json.loads((self._cache_dir / f"{name}.json").read_text(encoding="utf-8"))
-            frame = pd.read_csv(self._cache_dir / f"{name}.csv.gz", index_col="time_utc")
-            frame.index = pd.to_datetime(frame.index, utc=True)
-            return WeatherData(frame=frame[COLUMNS], **info)
-        except (OSError, EOFError, zlib.error, ValueError, KeyError, TypeError):
-            return None
 
-    def _write(self, name: str, frame: pd.DataFrame, info: dict) -> None:
-        self._cache_dir.mkdir(parents=True, exist_ok=True)
-        # The JSON file goes last, because the cache counts only when both files exist.
-        self._replace(f"{name}.csv.gz", lambda f: frame.to_csv(
-            f, index_label="time_utc", compression="gzip"))
-        self._replace(f"{name}.json", lambda f: f.write_text(
-            json.dumps(info, indent=2), encoding="utf-8"))
+class PvgisFile:
+    """Hourly data that the user downloaded from the PVGIS website, as CSV or JSON."""
 
-    def _replace(self, filename: str, write: Callable[[Path], object]) -> None:
-        """Write to a temporary file and rename it, so no half-written file is left behind."""
-        handle, temporary = tempfile.mkstemp(dir=self._cache_dir, suffix=".tmp")
-        os.close(handle)
+    def __init__(self, path: Path):
+        self._path = Path(path)
+
+    def fetch(self, location: Location, start_year: int, end_year: int) -> WeatherData:
         try:
-            write(Path(temporary))
-            os.replace(temporary, self._cache_dir / filename)
-        finally:
-            Path(temporary).unlink(missing_ok=True)
+            data, metadata = pvlib.iotools.read_pvgis_hourly(self._path)
+            info = metadata["inputs"]
+            place = info.get("location", info)
+            slope = str(info.get("Slope", "0")).split()[0]
+            distance = max(abs(float(place["latitude"]) - location.latitude),
+                           abs(float(place["longitude"]) - location.longitude))
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
+            raise WeatherError(f"{self._path} is not an hourly data file from PVGIS.") from e
+        if "poa_direct" not in data or float(slope) != 0:
+            raise WeatherError("Download the PVGIS file again with slope 0 and with "
+                               '"Radiation components" ticked.')
+        if distance > 0.1:
+            raise WeatherError(f"{self._path} is for another place than the project.")
+        frame = pd.DataFrame({"ghi": data["poa_direct"] + data["poa_sky_diffuse"],
+                              "dhi": data["poa_sky_diffuse"], "temp_air": data["temp_air"],
+                              "wind_speed": data["wind_speed"]})
+        database = info.get("radiation_database") or info["meteo_data"]["radiation_db"]
+        changed = datetime.fromtimestamp(self._path.stat().st_mtime, UTC)
+        return WeatherData(frame, f"{PVGIS_NAME}, from the file {self._path.name}", database,
+                           changed.isoformat(timespec="seconds"))
 
 
 def _now() -> str:
@@ -185,16 +223,23 @@ def _now() -> str:
 
 def fill_gaps(frame: pd.DataFrame, start_year: int, end_year: int,
               accept_long: bool = False) -> tuple[pd.DataFrame, tuple[Gap, ...]]:
-    """Return a frame with every hour of the given years, and the gaps that were filled.
+    """Return a frame with every hour of the given years, and the gaps that were filled."""
+    return fill_period(frame, pd.Timestamp(f"{start_year}-01-01", tz="UTC"),
+                       pd.Timestamp(f"{end_year + 1}-01-01", tz="UTC"), accept_long)
+
+
+def fill_period(frame: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp,
+                accept_long: bool = False) -> tuple[pd.DataFrame, tuple[Gap, ...]]:
+    """Return a frame with every hour from start until end, and the gaps that were filled.
 
     Gaps of up to 3 hours are interpolated. Longer ones raise WeatherGapError unless
     accept_long is set, and then get the average for the same date and hour in other years.
     """
-    hours = pd.date_range(f"{start_year}-01-01", f"{end_year + 1}-01-01",
-                          freq="h", tz="UTC", inclusive="left")
+    hours = pd.date_range(start, end, freq="h", inclusive="left")
     in_period = frame[frame.index.floor("h").isin(hours)]
     if in_period.empty:
-        raise WeatherError(f"There is no weather data for {start_year} to {end_year}.")
+        raise WeatherError("There is no weather data for "
+                           f"{start:%Y} to {end - pd.Timedelta(hours=1):%Y}.")
     if in_period.index.floor("h").has_duplicates:
         raise WeatherError("The weather data has more than one value for the same hour.")
 
