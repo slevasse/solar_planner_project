@@ -1,0 +1,218 @@
+"""The site in 3D, and the buildings, trees and hills that give shade."""
+
+import datetime as dt
+import math
+from dataclasses import MISSING, fields, replace
+
+import pandas as pd
+import streamlit as st
+
+from .. import charts
+from ..project import Building, ProjectError, Shape, Tree, check_project
+from ..scene import sun_path
+from ..scene_figure import scene_figure
+from ..words import month_names, number
+from .result import plot
+from .state import bound, edit, explain, missing, t
+
+KINDS = {"buildings": Building, "trees": Tree, "shapes": Shape}
+DEFAULTS = {"trunk_height_m": 2.0, "crown_diameter_m": 5.0}  # when left empty
+
+
+def show() -> None:
+    s = st.session_state
+    st.header(t("page_site"))
+    project = s.project
+    place, surfaces = project.location, project.surfaces
+    ready = None not in (place.latitude, place.longitude) and all(
+        x.azimuth_deg is not None and x.tilt_deg is not None
+        and (x.panel_count or x.kwp) for x in surfaces)
+    if not ready:
+        first = [m for m in missing() if m in {
+            t("missing_place"), t("missing_azimuth"), t("missing_tilt"), t("missing_size")}]
+        st.info(t("missing", names=", ".join(first)))
+    else:
+        _scene()
+    _obstacles()
+    _shadow_ruler(ready)
+    _horizon()
+    if ready:
+        month = st.selectbox(t("month"), range(1, 13), index=5,
+                             format_func=dict(enumerate(month_names(s.language), 1)).get)
+        plot(t("chart_sun"), charts.sun_chart(s.project, month, s.language))
+
+
+def _scene() -> None:
+    s = st.session_state
+    st.subheader(t("scene_title"))
+    day = st.date_input(t("scene_day"), dt.date(dt.date.today().year, 6, 21))
+    try:
+        check_project(s.project)
+    except ProjectError as e:
+        st.error(explain(e))
+        return
+    project = s.project
+    if project.horizon_deg is None and s.analysis is not None and (
+            s.analysis.project.location == project.location):
+        project = replace(project, horizon_deg=s.analysis.project.horizon_deg)
+    figure = scene_figure(project, day, language=s.language)
+    figure.update_layout(height=640)
+    st.plotly_chart(figure, theme=None, width="stretch", key=f"scene {day}",
+                    config={"displaylogo": False})
+    st.caption(t("scene_note"))
+
+
+def _obstacles() -> None:
+    s = st.session_state
+    st.subheader(t("obstacles"))
+    st.caption(t("obstacles_note"))
+    with st.form("obstacles"):
+        tables = {}
+        for kind, cls in KINDS.items():
+            st.write(f"**{t(kind)}**")
+            if kind == "shapes":
+                st.caption(t("shapes_note"))
+            old = [o for o in s.project.obstacles if isinstance(o, cls)]
+            tables[kind] = st.data_editor(
+                _table(cls, old), num_rows="dynamic", hide_index=True, width="stretch",
+                key=f"{s.opened}.{kind}.{hash(tuple(old))}", column_config=_columns(cls))
+        st.caption(t("transparency_help"))
+        if not st.form_submit_button(t("apply"), type="primary"):
+            return
+    try:
+        obstacles = tuple(o for kind, cls in KINDS.items() for o in _read(cls, tables[kind]))
+        changed = replace(s.project, obstacles=obstacles, sources={
+            k: v for k, v in s.project.sources.items() if not k.startswith("obstacles")})
+        _check_obstacles(changed)
+    except ProjectError as e:
+        st.error(explain(e))
+        return
+    s.project = changed
+    st.rerun()
+
+
+def _check_obstacles(project) -> None:
+    """Check the obstacles even when the rest of the project is not filled in yet."""
+    from ..project import _check_obstacle
+
+    for obstacle in project.obstacles:
+        _check_obstacle(obstacle)
+
+
+def _table(cls, obstacles) -> pd.DataFrame:
+    rows = [{f.name: _to_cell(f.name, getattr(o, f.name)) for f in fields(cls)}
+            for o in obstacles]
+    table = pd.DataFrame(rows, columns=[f.name for f in fields(cls)])
+    for f in fields(cls):
+        table[f.name] = table[f.name].astype(
+            "object" if f.name in ("name", "outline", "transparency_pct")
+            else bool if f.name == "evergreen" else float)
+    return table
+
+
+def _to_cell(name: str, value):
+    if name == "outline":
+        return " ".join(f"{x:g},{y:g}" for x, y in value)
+    if name == "transparency_pct":
+        values = value if isinstance(value, tuple) else () if value is None else (value,)
+        return " ".join(f"{v:g}" for v in values)
+    return value
+
+
+def _columns(cls) -> dict:
+    config = {}
+    for f in fields(cls):
+        label = t("name") if f.name == "name" else t(f"field.obstacles.{f.name}")
+        if f.name in ("name", "outline"):
+            config[f.name] = st.column_config.TextColumn(label, required=True)
+        elif f.name == "transparency_pct":
+            config[f.name] = st.column_config.TextColumn(f"{label} (%)")
+        elif f.name == "evergreen":
+            config[f.name] = st.column_config.CheckboxColumn(label, default=False)
+        else:
+            unit = "°" if f.name.endswith("_deg") else "m"
+            default = f.default if f.default is not MISSING else DEFAULTS.get(f.name)
+            config[f.name] = st.column_config.NumberColumn(
+                f"{label} ({unit})", default=default, format="%g",
+                required=f.default is MISSING and f.name not in DEFAULTS)
+    return config
+
+
+def _read(cls, table: pd.DataFrame) -> list:
+    found = []
+    for row in table.to_dict("records"):
+        values = {}
+        for f in fields(cls):
+            value = row[f.name]
+            empty = value is None or value == "" or (
+                isinstance(value, float) and math.isnan(value))
+            if f.name in ("outline", "transparency_pct") and not empty:
+                value = _numbers(str(value), f.name)
+            if empty and f.name in DEFAULTS:
+                value, empty = DEFAULTS[f.name], False
+            if not empty:
+                values[f.name] = value
+            elif f.default is MISSING:
+                values[f.name] = None if f.name != "name" else ""
+        found.append(cls(**values))
+    return found
+
+
+def _numbers(written: str, name: str):
+    """Read "0,0 5,0 5,3" as corners, or "60 20" as numbers. The checks catch what is wrong."""
+    try:
+        if name == "outline":
+            return tuple(tuple(float(v) for v in pair.split(",")) for pair in written.split())
+        values = tuple(float(v.replace(",", ".")) for v in written.split())
+    except ValueError:
+        return written
+    return values[0] if len(values) == 1 else values
+
+
+def _shadow_ruler(ready: bool) -> None:
+    """Height from the length of a shadow (part of SH-12)."""
+    s = st.session_state
+    if not ready:
+        return
+    with st.expander(t("shadow_title")):
+        st.caption(t("shadow_note"))
+        left, middle, right = st.columns(3)
+        length = left.number_input(t("shadow_length"), min_value=0.0, value=None, step=0.5,
+                                   format="%g")
+        day = middle.date_input(t("day"), dt.date.today(), key="shadow_day")
+        time = right.time_input(t("shadow_time"), dt.time(12), step=300)
+        if not length:
+            return
+        path = sun_path(s.project.location, day, 5)
+        at = [e for moment, e in zip(path.index, path.elevation)
+              if (moment.hour, moment.minute) == (time.hour, time.minute - time.minute % 5)]
+        if not at or at[0] < 5:
+            st.warning(t("shadow_low"))
+            return
+        st.success(t("shadow_height", elevation=number(at[0], s.language),
+                     height=number(length * math.tan(math.radians(at[0])), s.language, 1)))
+
+
+def _horizon() -> None:
+    s = st.session_state
+    with st.expander(t("horizon_title")):
+        st.caption(t("horizon_note"))
+        own = s.project.horizon_deg if s.project.source_of("horizon_deg") == "user" else None
+        bound(st.text_input, "horizon", t("field.horizon_deg"),
+              " ".join(f"{h:g}" for h in own or ()), _set_horizon)
+        if isinstance(s.get("bad_horizon"), str):
+            st.error(s.bad_horizon)
+
+
+def _set_horizon(written: str) -> None:
+    s = st.session_state
+    s.bad_horizon = None
+    values = _numbers(written, "horizon") if written.strip() else None
+    if values is None:
+        edit("horizon_deg", None, "default")
+        return
+    values = values if isinstance(values, tuple) else (values,)
+    if any(isinstance(v, str) or not 0 <= v < 90 for v in values):
+        s.bad_horizon = t("error_cell", value=written, name=t("field.horizon_deg"))
+        return
+    edit("horizon_deg", values)

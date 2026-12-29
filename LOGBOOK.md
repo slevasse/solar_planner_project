@@ -118,6 +118,18 @@ The requirements specification and the step 1 plan were written on this date. Th
 | D72 | All texts are in one file per language, `texts_en.json` and `texts_sv.json`. Warnings and errors carry the name of their text, so they can be shown in either language | A translator needs to edit one file only. A test checks that both files have the same texts and the same gaps to fill in | Developer |
 | D73 | Every chart comes with a table of the same numbers. Colours keep one meaning in all charts, and were checked for colour blindness | Part of UX-7. Two colours have too little contrast against white to stand alone, and the table makes up for it | Developer |
 | D74 | The 3D view shows the house as a simple block under each roof surface, as large as the roof, or as the panels if the roof size is unknown | Panels floating in the air are hard to understand. The block gives no shade on the panels, because it lies behind them | Developer |
+| D75 | The interface is made with Streamlit. The map uses streamlit-folium | Suggested in the specification. Both have open licences (Apache 2.0 and MIT). Some built-in words, such as "Upload", stay in English in the Swedish version, because Streamlit cannot translate them | Developer |
+| D76 | The project in the session is the only copy of its values. Every field reads from it and writes to it | All pages always agree, and a saved file holds exactly what is shown | Developer |
+| D77 | The interface answers only the user's own computer, unless started with another `--address` | Projects and meter data are private, and there are no accounts to protect them | Developer |
+| D78 | Light colours only | One set of colours could be checked properly. A dark version would need its own check | Developer |
+| D79 | Values that the user must enter start empty, and Calculate names what is missing. "I don't know" is chosen for the contract from the start | An invented starting value could end up in a verdict unnoticed. The unknown contract is safe, because the result says how it was handled | Developer |
+| D80 | In the interface, a new roof starts 3 m above the ground, and its panels in rows of 10, or as many as the roof width allows | One long row at ground level, the default of a project file, fits few houses. Both are marked as defaults | Developer |
+| D81 | The price zone is guessed from the latitude, and marked as a guess | IN-13 asks for the zone from the location. The real borders are not straight, but the zone only matters with market prices | Developer |
+| D82 | After a failed download, the user can choose another source, or go on without that data. The tool never does so by itself, and the result says what was left out | Silent replacements would hide a weaker result. While PVGIS is offline, Open-Meteo is offered without hills, because the hills come from PVGIS too | Developer |
+| D83 | The report is one HTML file that works offline. A browser prints it to PDF | Meets VI-15 without a PDF library | Developer |
+| D84 | The ENTSO-E token is kept in memory only, and never written to a file | Meets ON-3 | Developer |
+| D85 | The result says that the production figures are not yet checked against PVGIS. This stays until VA-1 to VA-3 pass | The user should know before relying on it | Developer |
+| D86 | Heights can be worked out from the length of a shadow (part of SH-12) | It needs only a tape measure, and the sun's position is already known | Developer |
 
 ## Waiting for the owner
 

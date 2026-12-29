@@ -65,8 +65,8 @@ def house_mesh(project: Project, surface: Surface) -> Mesh | None:
     length = surface.roof_length_m or fit.needed_length_m
     base = np.array([surface.x_m, surface.y_m, surface.z_m]) - surface.edge_margin_m * up
     base = base - HOUSE_GAP_M * normal
-    roof = np.array([base - right * width / 2, base + right * width / 2,
-                     base + right * width / 2 + up * length, base - right * width / 2 + up * length])
+    left_edge, right_edge = base - right * width / 2, base + right * width / 2
+    roof = np.array([left_edge, right_edge, right_edge + up * length, left_edge + up * length])
     ground = roof * [1, 1, 0]
     top = np.array([(0, 1, 2), (0, 2, 3)])
     return Mesh(np.concatenate([ground, roof]), np.concatenate([top, top + 4, _ring(0, 4, 4)]))

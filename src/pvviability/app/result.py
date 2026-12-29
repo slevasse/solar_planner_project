@@ -1,0 +1,202 @@
+"""The result: verdict first, then the numbers and plots behind it."""
+
+import datetime as dt
+
+import pandas as pd
+import streamlit as st
+
+from .. import charts
+from ..cli import write_hours
+from ..conclusion import verdict_lines
+from ..figures import GROUPS, data_sources, key_numbers
+from ..localtime import to_local
+from ..report import report_html
+from ..weather import HorizonError, WeatherGapError
+from ..words import Message, money, translate
+from .state import calculate, collect_job, explain, go_to, label_of, outdated, setting, t, with_file
+
+LOOK = {"worth_it": (st.success, ":material/check_circle:"),
+        "marginal": (st.warning, ":material/balance:"),
+        "not_worth_it": (st.error, ":material/cancel:")}
+
+
+def show() -> None:
+    s = st.session_state
+    st.header(t("page_result"))
+    collect_job()
+    if s.job is not None:
+        _progress()
+        return
+    if s.failure is not None:
+        _failure()
+        return
+    a = s.analysis
+    if a is None:
+        st.info(t("no_result"))
+        st.button(t("page_setup"), on_click=go_to, args=("setup",))
+        return
+    if outdated():
+        st.warning(t("outdated"))
+        st.button(t("recalculate"), on_click=calculate, type="primary")
+
+    _verdict(a)
+    numbers = key_numbers(a, s.language)
+    energy, money_tab, losses, shade = st.tabs(
+        [t("tab_energy"), t("tab_money"), t("tab_losses"), t("tab_shade")])
+    with money_tab:
+        _numbers(numbers, "tab_money")
+        st.write(f"**{t('cases')}**  \n" + t("cases_text", **{
+            name: money(a.verdict.cases[name], a.project.finance.currency, s.language)
+            for name in ("low", "high")}).replace("$", r"\$"))
+        plot(t("chart_cash"), charts.cash_chart(a, s.language))
+        plot(t("chart_effects"), charts.effect_chart(a, s.language), t("chart_effects_note"))
+    with energy:
+        _numbers(numbers, "tab_energy")
+        plot(t("chart_monthly"), charts.monthly_chart(a, s.language))
+        _period(a)
+    with losses:
+        plot(t("chart_losses"), charts.loss_chart(a.simulated, s.language))
+        plot(t("chart_heat"), charts.heat_chart(a.simulated, s.language))
+    with shade:
+        for i, surface in enumerate(a.project.surfaces):
+            plot(t("chart_layout", name=surface.name),
+                 charts.layout_chart(a.simulated, i, s.language))
+        plot(t("chart_sun"), charts.sun_chart(a.project, 6, s.language))
+
+    st.divider()
+    left, right = st.columns(2)
+    left.download_button(t("download_report"), lambda: report_html([a], s.language),
+                         "pvviability.html", "text/html", type="primary", width="stretch")
+    right.download_button(t("download_hours"), lambda: _hours(a), "pvviability.csv", "text/csv",
+                          width="stretch")
+    st.caption(t("report_print"))
+    with st.expander(t("data_sources")):
+        for line in data_sources(a, s.language):
+            st.write(f"- {line}")
+
+
+def plot(title: str, chart: charts.Chart, note: str = "") -> None:
+    """Show a chart, with the same numbers as a table for those who prefer or need it."""
+    figure, table = chart
+    st.write(f"**{title}**")
+    if note:
+        st.caption(note)
+    st.plotly_chart(figure, theme=None, width="stretch", key=f"plot {title}",
+                    config={"displaylogo": False, "displayModeBar": False})
+    with st.expander(t("table")):
+        st.dataframe(table, width="stretch")
+
+
+def _verdict(a) -> None:
+    s = st.session_state
+    kind, headline, reasons = verdict_lines(a, s.language)
+    box, icon = LOOK[a.verdict.kind]
+    box(f"### {kind}\n{headline}", icon=icon)
+    st.markdown("\n".join(f"- {reason}" for reason in reasons).replace("$", r"\$"))
+    st.caption(t("disclaimer"))
+    st.caption(t("not_validated"))
+    unchecked = [t(key) for key, value in (
+        ("fit_unknown", all(x.roof_width_m and x.roof_length_m for x in a.project.surfaces)),
+        ("fuse_unknown", a.project.main_fuse_kw),
+        ("no_terrain", a.project.horizon_deg is not None)) if not value]
+    if a.warnings or unchecked:
+        st.write(f"**{t('warnings')}**")
+        for warning in a.warnings:
+            st.warning(translate(warning, s.language))
+        for line in unchecked:
+            st.info(line)
+    if a.period.notes:
+        with st.expander(t("notes")):
+            for note in a.period.notes:
+                st.write(f"- {translate(note, s.language)}")
+
+
+def _numbers(numbers: dict[str, str], group: str) -> None:
+    names = [n for n in GROUPS[group] if n in numbers]
+    for start in range(0, len(names), 3):
+        for column, name in zip(st.columns(3), names[start:start + 3]):
+            column.metric(t(f"number_{name}"), numbers[name].replace("$", r"\$"))
+
+
+def _period(a) -> None:
+    language = st.session_state.language
+    st.write(f"**{t('chart_period')}**")
+    local = a.period.frame.index.tz_convert(a.period.timezone)
+    first, last = local[0].date(), local[-1].date()
+    left, right = st.columns(2)
+    summer = min(max(dt.date(last.year, 6, 16), first), last)
+    day = left.date_input(t("first_day"), summer, min_value=first, max_value=last)
+    week = right.radio(t("chart_period"), [True, False], horizontal=True,
+                       format_func=label_of(lambda x: "one_week" if x else "one_day"),
+                       label_visibility="hidden")
+    figure, table = charts.period_chart(a, day, 7 if week else 1, language)
+    st.plotly_chart(figure, theme=None, width="stretch", config={"displayModeBar": False})
+    if t("cloud_cover") in table:
+        cover = table[t("cloud_cover")].mean()
+        st.caption(f"{t('cloud_cover')}: {cover:.0f}")
+    with st.expander(t("table")):
+        st.dataframe(table, width="stretch")
+
+
+def _hours(a) -> bytes:
+    def write(path):
+        write_hours(a, path)
+        return path.read_bytes()
+
+    return with_file(b"", "hours.csv", write)
+
+
+@st.fragment(run_every=0.5)
+def _progress() -> None:
+    s = st.session_state
+    if s.job is None or not s.job.running:
+        st.rerun()
+    step = s.job.step
+    st.progress(s.job.share, t(f"running_{step}" if step else "running_wait"))
+    st.button(t("cancel"), on_click=s.job.cancel)
+
+
+def _failure() -> None:
+    """Say what went wrong, and offer the ways around it."""
+    s = st.session_state
+    error = s.failure
+
+    def around(label, **changes):
+        def change():
+            for name, value in changes.items():
+                setattr(s.settings, name, value)
+            calculate()
+
+        st.button(t(label), on_click=change, type="primary")
+
+    if type(error).__name__ == "Cancelled":
+        st.info(t("cancelled"))
+        st.button(t("recalculate"), on_click=calculate, type="primary")
+        return
+    st.error(t("failed"))
+    key = error.args[0].key if error.args and isinstance(error.args[0], Message) else ""
+    if isinstance(error, WeatherGapError):
+        st.write(translate(Message("error_gaps"), s.language))
+        st.write(f"{t('gaps_longest')}:")
+        longest = sorted(error.gaps, key=lambda g: -g.hours)[:5]
+        starts = to_local(pd.DatetimeIndex([g.start for g in longest]), s.project.location)
+        for gap, start in zip(longest, starts):
+            st.write("- " + t("gap_line", hours=gap.hours, start=f"{start:%Y-%m-%d %H:%M}"))
+        around("fill_gaps", accept_gaps=True)
+    elif isinstance(error, HorizonError):
+        st.write(explain(error))
+        around("skip_terrain", terrain=False)
+    elif key == "error_pvgis" and s.settings.weather == "pvgis":
+        st.write(explain(error))
+        around("use_open_meteo", weather="open-meteo", terrain=False)  # both are from PVGIS
+    elif key == "error_open_meteo" and s.settings.weather != "open-meteo":
+        st.write(explain(error))
+        around("skip_recent", recent=False)
+    elif isinstance(error, (ValueError, RuntimeError)):
+        st.write(explain(error))
+    else:
+        st.write(t("unexpected", error=f"{type(error).__name__}: {error}"))
+    st.button(t("recalculate"), on_click=calculate)
+    with st.expander(t("data_sources")):
+        setting(st.checkbox, "terrain", t("use_terrain"))
+        setting(st.checkbox, "recent", t("use_recent"))

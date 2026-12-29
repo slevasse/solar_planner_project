@@ -1,0 +1,61 @@
+"""The key numbers of a result (VI-14) and its data sources, for the interface and the report."""
+
+from .analysis import Analysis
+from .words import Message, money, number, percent, text, translate
+
+GROUPS = {"tab_energy": ("production", "per_kwp", "shade", "self", "covered", "saving"),
+          "tab_money": ("cost", "npv", "payback", "payback_interest", "irr", "lcoe", "battery")}
+
+
+def key_numbers(a: Analysis, language: str = "en") -> dict[str, str]:
+    """Return every key number as text. The names follow "number_" in the text files."""
+    value, flow, f = a.value, a.flow, a.project.finance
+    produced, used = float(value.produced_kwh[0]), float(value.used_kwh[0])
+    own = float(value.self_used_kwh[0])
+
+    def amount(x, decimals=0):
+        return money(x, f.currency, language, decimals)
+
+    def years(x):
+        if x is None:
+            return text("no_payback", language, years=f.years)
+        return text("years_value", language, years=number(x, language, 1))
+
+    rate = flow.internal_rate_of_return()
+    numbers = {
+        "production": f"{number(produced, language)}\u00a0kWh",
+        "per_kwp": f"{number(produced / a.project.total_kwp, language)}\u00a0kWh",
+        "shade": percent(a.simulated.production.shade_loss, language, 1),
+        "self": percent(own / produced, language),
+        "covered": percent(own / used, language),
+        "saving": amount(flow.purchase_saving[0, 1] + flow.export_income[0, 1]),
+        "cost": amount(-flow.net[0, 0]),
+        "npv": amount(flow.net_present_value[0]),
+        "payback": years(flow.payback_years()),
+        "payback_interest": years(flow.payback_years(discounted=True)),
+        "irr": text("none", language) if rate is None else percent(rate, language, 1),
+        "lcoe": amount(a.solar_flow.cost_per_kwh[0], 2)}
+    if a.battery_flow is not None:
+        numbers["battery"] = amount(a.battery_flow.net_present_value[0])
+    return numbers
+
+
+def data_sources(a: Analysis, language: str = "en") -> list[str]:
+    """Name every source behind the result (DS-1)."""
+    done, (first, last) = a.simulated, a.simulated.years
+    missing = sum(g.hours for g in done.gaps)
+    lines = [
+        Message("source_weather", source=done.weather.source, database=done.weather.database,
+                first=first, last=last, date=done.weather.downloaded_at[:10]),
+        Message("source_gaps", hours=float(missing)) if missing else Message("source_no_gaps")]
+    if a.project.horizon_deg is None:
+        lines.append(Message("no_terrain"))
+    elif a.project.source_of("horizon_deg") == "data service":
+        lines.append(Message("source_terrain"))
+    if any(n.key == "note_typical_use" for n in a.period.notes if isinstance(n, Message)):
+        lines.append(Message("source_household"))
+    lines += a.period.sources
+    if a.rules is not None:
+        lines.append(Message("source_rule_file", country=a.rules.country,
+                             date=a.rules.last_checked, start=a.project.finance.start_date))
+    return [translate(line, language) for line in lines]

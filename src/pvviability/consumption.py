@@ -148,7 +148,7 @@ def _fill(series: pd.Series, step_hours: float, timezone: str,
         series = series.where(~is_long, average.fillna(series.mean()))
     total = missing.sum() * step_hours
     return (series.interpolate(limit_direction="both"),
-            [f"{total:g} missing hours in the meter file were filled."])
+            [Message("note_meter_filled", hours=float(total))])
 
 
 def covers_a_year(meter: MeterData) -> bool:

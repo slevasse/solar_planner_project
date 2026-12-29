@@ -3,8 +3,10 @@
 import argparse
 import calendar
 import datetime as dt
+import importlib.util
 import os
 import re
+import subprocess
 import sys
 from collections.abc import Mapping
 from dataclasses import fields, replace
@@ -75,6 +77,8 @@ def main(argv: list[str] | None = None, source: WeatherSource | None = None,
          recent: WeatherSource | None = None) -> int:
     """Run the command. source replaces PVGIS for weather and terrain, and recent Open-Meteo."""
     args = _parser().parse_args(argv)
+    if args.command == "app":
+        return _app(args)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")  # some Windows consoles lack some letters
     try:
@@ -92,6 +96,27 @@ def main(argv: list[str] | None = None, source: WeatherSource | None = None,
     except OSError as e:
         print(f"Error: could not write {e.filename}: {e.strerror}.", file=sys.stderr)
     return 1
+
+
+def _app(args: argparse.Namespace) -> int:
+    """Start the interface. It answers only this computer unless another address is given."""
+    if importlib.util.find_spec("streamlit") is None:
+        print('Error: the interface needs more packages. Install them with: '
+              'python -m pip install "pvviability[app]"', file=sys.stderr)
+        return 1
+    options = {
+        "server.address": args.address, "server.port": args.port,
+        "server.headless": str(args.no_browser).lower(), "server.showEmailPrompt": "false",
+        "browser.gatherUsageStats": "false", "theme.base": "light",
+        "theme.primaryColor": "#1757ac", "client.toolbarMode": "viewer",
+        "server.maxUploadSize": 50}
+    command = [sys.executable, "-m", "streamlit", "run",
+               str(Path(__file__).parent / "app" / "main.py"),
+               *(f"--{name}={value}" for name, value in options.items())]
+    try:
+        return subprocess.call(command)
+    except KeyboardInterrupt:
+        return 0
 
 
 def _run(project: Project, args: argparse.Namespace, source, recent) -> int:
@@ -177,7 +202,9 @@ def _scene(project: Project, args: argparse.Namespace, source: HorizonSource, re
 
 
 def default_cache_dir(platform: str, env: Mapping[str, str]) -> Path:
-    """Return the pvviability folder inside the user's standard cache folder."""
+    """Return the folder for downloads: the user's standard one, or PVVIABILITY_CACHE."""
+    if own := env.get("PVVIABILITY_CACHE"):
+        return Path(own)
     if platform == "win32":
         base = env.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
     elif platform == "darwin":
@@ -185,6 +212,19 @@ def default_cache_dir(platform: str, env: Mapping[str, str]) -> Path:
     else:
         base = env.get("XDG_CACHE_HOME") or Path.home() / ".cache"
     return Path(base) / "pvviability"
+
+
+def default_data_dir(platform: str, env: Mapping[str, str]) -> Path:
+    """Return the folder for saved projects: the user's standard one, or PVVIABILITY_DATA."""
+    if own := env.get("PVVIABILITY_DATA"):
+        return Path(own)
+    if platform == "win32":
+        base = env.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
+    elif platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = env.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
+    return Path(base) / "pvviability" / "projects"
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -195,6 +235,11 @@ def _parser() -> argparse.ArgumentParser:
     verdict = commands.add_parser("verdict", help="estimate whether a project is worth its cost")
     scene = commands.add_parser("scene", help="save a 3D view with moving shadows as a web page")
     meter = commands.add_parser("meter", help="read a meter file into a project")
+    app = commands.add_parser("app", help="open the interface in the browser")
+    app.add_argument("--port", type=int, default=8501)
+    app.add_argument("--address", default="localhost",
+                     help="who may connect: this computer only (default), or 0.0.0.0 for all")
+    app.add_argument("--no-browser", action="store_true", help="do not open a browser window")
     for command in (run, verdict, scene, meter):
         command.add_argument("project", type=Path, metavar="PROJECT.json")
     for command in (run, verdict, scene):
@@ -291,7 +336,7 @@ def _verdict_report(a: Analysis) -> str:
               "An average year with new panels",
               f"  {'Production':<34}{produced:>10,.0f} kWh"
               f" ({produced / project.total_kwp:,.0f} per kWp)",
-              f"  {'Sunlight lost to shade':<34}{percent(shade_loss(a), decimals=1):>10}",
+              f"  {'Sunlight lost to shade':<34}{percent(a.simulated.production.shade_loss, decimals=1):>10}",
               f"  {'Electricity use':<34}{used:>10,.0f} kWh",
               f"  {'Own use of the solar power':<34}{self_used:>10,.0f} kWh"
               f" ({percent(self_used / produced)} of the production)",
@@ -329,12 +374,6 @@ def _verdict_report(a: Analysis) -> str:
         lines += [f"  {name.replace('_', ' '):<40}{rule['value']:>8}  {rule['source']}"
                   for name, rule in a.rules.applied(date).items()]
     return "\n".join(lines)
-
-
-def shade_loss(a: Analysis) -> float:
-    """Return the share of the sunlight on the panels that shade takes away."""
-    stages = a.simulated.production.stages_kwh
-    return 1 - stages["shading"] / stages["sunlight"]
 
 
 def _source_lines(done: Simulated) -> list[str]:

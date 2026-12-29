@@ -24,6 +24,11 @@ class ProductionResult:
     stages_kwh: dict[str, float]   # average per year after each loss, in order
     panel_shading: tuple[np.ndarray, ...]  # share of sunlight lost, per surface and panel
 
+    @property
+    def shade_loss(self) -> float:
+        """Return the share of the sunlight on the panels that shade takes away."""
+        return 1 - self.stages_kwh["shading"] / self.stages_kwh["sunlight"]
+
     def monthly(self) -> pd.Series:
         """Return average kWh per calendar month, with index 1 to 12."""
         index = self.ac_kwh.index

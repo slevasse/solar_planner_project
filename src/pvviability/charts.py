@@ -126,7 +126,8 @@ def cash_chart(a: Analysis, language: str = "en") -> Chart:
             x=[payback], y=[0], mode="markers+text", showlegend=False,
             marker={"size": 11, "color": USED, "line": {"width": 2, "color": SURFACE}},
             text=[text("payback_after", language, years=number(payback, language, 1))],
-            textposition="bottom right", textfont={"color": INK, "size": 13}, hoverinfo="skip")
+            textposition="bottom right" if payback < years[-1] / 2 else "bottom left",
+            textfont={"color": INK, "size": 13}, hoverinfo="skip")
     figure.update_layout(hovermode="x unified", showlegend=False)
     figure.update_xaxes(title=text("year", language), dtick=5)
     figure.update_yaxes(title=a.project.finance.currency)

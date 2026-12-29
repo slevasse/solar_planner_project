@@ -1,0 +1,253 @@
+"""What one browser session remembers, and the widgets that change it.
+
+The project in the session is the only copy of its values. Every widget shows the value from
+there and writes changes back, so all pages always agree.
+"""
+
+import copy
+import os
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+import streamlit as st
+
+from ..analysis import Sources, analyse
+from ..cli import default_cache_dir, default_data_dir
+from ..jobs import Job
+from ..localtime import timezone_of
+from ..open_meteo import OpenMeteoSource
+from ..places import likely_zone
+from ..prices import EntsoePrices, read_prices
+from ..project import (
+    Finance, Household, Location, Project, Surface, value_of, with_value)
+from ..rules import RuleError, load_rules
+from ..storage import LocalStore
+from ..weather import PVGIS_YEARS, PvgisFile, PvgisSource
+from ..words import Message, text, texts, translate
+
+PAGES = ("setup", "result", "site", "compare", "advanced", "help")
+
+
+@dataclass
+class Settings:
+    """Choices about data sources. They belong to the session, not to the project."""
+
+    weather: str = "pvgis"  # or "open-meteo" or "file"
+    weather_file: bytes | None = None
+    first_year: int = PVGIS_YEARS[0]
+    last_year: int = PVGIS_YEARS[1]
+    accept_gaps: bool = False
+    terrain: bool = True
+    recent: bool = True
+    prices: str = "bill"  # or "entsoe" or "file"
+    price_file: bytes | None = None
+    price_unit: str = "SEK/kWh"
+    token: str = ""
+
+
+def start_session() -> None:
+    s = st.session_state
+    if "project" in s:
+        return
+    s.language = "sv" if (st.context.locale or "").startswith("sv") else "en"
+    s.page, s.step, s.opened = "setup", 0, 0
+    s.settings = Settings()
+    s.job = s.job_for = s.analysis = s.analysed_for = s.failure = None
+    s.compared = {}
+    s.project = new_project(t("my_home"))
+
+
+def t(key: str, **values) -> str:
+    return text(key, st.session_state.language, **values)
+
+
+def label_of(key_of=str):
+    """Return a function that names options in the language of this moment."""
+    language = st.session_state.language
+    return lambda option: text(key_of(option), language)
+
+
+def new_project(name: str) -> Project:
+    """Return a project where everything that the user must enter is still empty."""
+    project = Project(
+        name, Location(None, None), (Surface(t("house"), None, None),),
+        household=Household(), finance=Finance(None))
+    # Panels on a house are seldom on the ground, and the height matters for shade.
+    return with_value(project, "surfaces[0].z_m", 3.0, "default")
+
+
+def open_project(project: Project) -> None:
+    s = st.session_state
+    s.project, s.step = project, 0
+    s.opened += 1  # gives every widget a new key, so no old value survives
+    s.analysis = s.analysed_for = s.failure = None
+
+
+def store() -> LocalStore:
+    return LocalStore(default_data_dir(sys.platform, os.environ))
+
+
+def cache_dir() -> Path:
+    return default_cache_dir(sys.platform, os.environ)
+
+
+def bound(widget, key: str, label: str, current, change, **options):
+    """Show a widget for a value that is kept elsewhere. change(new) is called on a change."""
+    s = st.session_state
+    name = f"{s.opened}.{key}"
+    s[name] = current
+    if widget == st.number_input:
+        options["value"] = None  # lets the user empty the field
+    return widget(label, key=name, on_change=lambda: change(s[name]), **options)
+
+
+def edit(key: str, value, source: str = "user") -> None:
+    st.session_state.project = with_value(st.session_state.project, key, value, source)
+
+
+def project_input(widget, key: str, label: str, **options):
+    """Show a widget for one value of the project."""
+    value = value_of(st.session_state.project, key)
+    if options.pop("decimal", False) and value is not None:
+        value = float(value)
+    return bound(widget, key, label, value, lambda new: edit(key, new), **options)
+
+
+def setting(widget, name: str, label: str, **options):
+    settings = st.session_state.settings
+    return bound(widget, f"setting.{name}", label, getattr(settings, name),
+                 lambda new: setattr(settings, name, new), **options)
+
+
+def go_to(page: str) -> None:
+    st.session_state.page = page
+
+
+def choose_place(latitude: float, longitude: float) -> None:
+    edit("location.latitude", round(latitude, 5))
+    edit("location.longitude", round(longitude, 5))
+    place_changed()
+
+
+def place_changed() -> None:
+    """Follow the place with what depends on it: tax rules, price zone and terrain."""
+    project = st.session_state.project
+    place = project.location
+    if place.latitude is None or place.longitude is None:
+        return
+    in_sweden = timezone_of(place) == "Europe/Stockholm"
+    if project.source_of("country") != "user":
+        edit("country", "SE" if in_sweden else "other", "default")
+    if project.source_of("tariff.zone") != "user":
+        edit("tariff.zone", likely_zone(place.latitude) if in_sweden else None, "default")
+    if project.source_of("horizon_deg") != "user":
+        edit("horizon_deg", None, "default")
+
+
+def missing() -> list[str]:
+    """Name what the user still has to enter."""
+    project, settings = st.session_state.project, st.session_state.settings
+    place, use, money = project.location, project.household, project.finance
+    empty = {
+        "place": None in (place.latitude, place.longitude),
+        "azimuth": any(s.azimuth_deg is None for s in project.surfaces),
+        "tilt": any(s.tilt_deg is None for s in project.surfaces),
+        "size": any(s.panel_count is None and s.kwp is None for s in project.surfaces),
+        "use": use.yearly_kwh is None and use.meter is None,
+        "price": project.tariff.energy_price_per_kwh is None and settings.prices == "bill",
+        "vat": project.country == "other" and project.tariff.vat_pct is None,
+        "cost": money.installed_cost is None}
+    return [t(f"missing_{name}") for name, is_empty in empty.items() if is_empty]
+
+
+def rules_for(project: Project):
+    try:
+        return load_rules(project.country) if project.country != "other" else None
+    except RuleError:
+        return None
+
+
+def make_sources(project: Project, settings: Settings) -> Sources:
+    """Return the data sources that the settings ask for. Tests replace this function."""
+    cache = cache_dir()
+    pvgis = PvgisSource(cache)
+    recent = OpenMeteoSource(cache)
+    weather = {"pvgis": pvgis, "open-meteo": recent}.get(settings.weather, pvgis)
+    if settings.weather == "file" and settings.weather_file:
+        weather = with_file(settings.weather_file, "pvgis.csv", _keep_file)
+    market = prices = None
+    if settings.prices == "entsoe":
+        market = EntsoePrices(settings.token or None, cache, project.finance.currency)
+    elif settings.prices == "file" and settings.price_file:
+        prices = with_file(settings.price_file, "prices.csv", lambda path: read_prices(
+            path, timezone_of(project.location), settings.price_unit))
+    return Sources(weather, pvgis if settings.terrain else None,
+                   recent if settings.recent else None, market, prices)
+
+
+class _keep_file:
+    """A PVGIS file that is read again from memory each time."""
+
+    def __init__(self, path: Path):
+        self._content = path.read_bytes()
+
+    def fetch(self, location, start_year, end_year):
+        return with_file(self._content, "pvgis.csv", lambda path: PvgisFile(path).fetch(
+            location, start_year, end_year))
+
+
+def with_file(content: bytes, name: str, use):
+    """Call use(path) with the content in a temporary file, which is deleted afterwards."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / (Path(name).name or "file")
+        path.write_bytes(content)
+        return use(path)
+
+
+def calculate() -> None:
+    """Start the calculation in the background and show the result page."""
+    s = st.session_state
+    project, settings = s.project, copy.copy(s.settings)
+
+    def work(progress):
+        return analyse(project, make_sources(project, settings),
+                       (settings.first_year, settings.last_year), settings.accept_gaps,
+                       progress=progress)
+
+    s.failure = None
+    s.job, s.job_for = Job(work), (project, settings)
+    s.page = "result"
+
+
+def collect_job() -> None:
+    """Take over the result of a finished calculation."""
+    s = st.session_state
+    if s.job is None or s.job.running:
+        return
+    if s.job.error is None:
+        s.analysis, s.analysed_for = s.job.result, s.job_for
+    else:
+        s.failure = s.job.error
+    s.job = None
+
+
+def outdated() -> bool:
+    s = st.session_state
+    return s.analysis is not None and s.analysed_for != (s.project, s.settings)
+
+
+def explain(error: Exception) -> str:
+    """Return an error in the user's language, with the labels of the fields it names."""
+    language = st.session_state.language
+    message = error.args[0] if error.args else None
+    if isinstance(message, Message) and "name" in message.values:
+        name = message.values["name"]
+        known = texts(language)
+        label = known.get(f"field.{name}") or next(
+            (known[k] for k in known if k.startswith("field.") and k.endswith(f".{name}")), name)
+        return translate(Message(message.key, **message.values | {"name": label}), language)
+    return translate(error, language)
+
+

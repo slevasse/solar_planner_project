@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-app = ["plotly"]
+app = ["plotly", "streamlit", "streamlit-folium"]
 test = ["pytest", "openpyxl"]
 
 [project.scripts]

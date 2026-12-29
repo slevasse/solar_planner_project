@@ -91,6 +91,16 @@ def check_fit(project: Project, surface: Surface) -> Fit:
         * how_many(surface.roof_length_m, depth, step_up))
 
 
+def suggest_rows(project: Project, surface: Surface) -> int:
+    """Return how many rows to split the panels into, from the roof width if it is known."""
+    width, _ = _panel_size(project, surface)
+    columns = 10
+    if surface.roof_width_m is not None:
+        space = surface.roof_width_m - 2 * surface.edge_margin_m - width
+        columns = max(1, math.floor(space / (width + surface.gap_m) + 1e-9) + 1)
+    return math.ceil(panel_count(project, surface) / columns)
+
+
 def _panel_size(project: Project, surface: Surface) -> tuple[float, float]:
     """Return the size of a panel across and up the slope."""
     size = project.panel.width_m, project.panel.length_m

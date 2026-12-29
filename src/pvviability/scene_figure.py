@@ -77,8 +77,9 @@ def scene_figure(project: Project, day: dt.date, minutes: int = 15,
                      for i, label in enumerate(labels)]
     _add_controls(figure, labels, start, language)
     axis = {"visible": False}
+    title = f"{project.name}, {day.day} {month_names(language)[day.month - 1]} {day.year}"
     figure.update_layout(
-        title=f"{project.name}, {day.day} {month_names(language)[day.month - 1]} {day.year}", showlegend=False,
+        title=title, showlegend=False,
         margin={"l": 10, "r": 10, "t": 50, "b": 90},
         scene={"xaxis": axis | {"range": [centre[0] - reach, centre[0] + reach]},
                "yaxis": axis | {"range": [centre[1] - reach, centre[1] + reach]},
@@ -97,14 +98,16 @@ def _add_controls(figure: go.Figure, labels: list[str], start: int | None,
     jump = {"mode": "immediate", "frame": {"duration": 0, "redraw": True},
             "transition": {"duration": 0}}
     play = jump | {"frame": {"duration": STEP_MS, "redraw": True}, "fromcurrent": True}
-    figure.update_layout(
-        sliders=[{"active": start, "currentvalue": {"prefix": f"{text('time', language)}: "}, "x": 0.16, "len": 0.84,
-                  "ticklen": 0, "minorticklen": 0, "font": {"size": 14}, "steps": [
-            {"label": label, "method": "animate", "args": [[label], jump]} for label in labels]}],
-        updatemenus=[{"type": "buttons", "direction": "left", "x": 0, "y": 0,
-                      "xanchor": "left", "yanchor": "top", "pad": {"t": 20}, "buttons": [
-                          {"label": text("play", language), "method": "animate", "args": [None, play]},
-                          {"label": text("pause", language), "method": "animate", "args": [[None], jump]}]}])
+    slider = {
+        "active": start, "currentvalue": {"prefix": f"{text('time', language)}: "}, "x": 0.22,
+        "len": 0.78, "ticklen": 0, "minorticklen": 0, "font": {"size": 14},
+        "steps": [{"label": label, "method": "animate", "args": [[label], jump]}
+                  for label in labels]}
+    buttons = [{"label": text("play", language), "method": "animate", "args": [None, play]},
+               {"label": text("pause", language), "method": "animate", "args": [[None], jump]}]
+    figure.update_layout(sliders=[slider], updatemenus=[{
+        "type": "buttons", "direction": "left", "x": 0, "y": 0, "xanchor": "left",
+        "yanchor": "top", "pad": {"t": 20}, "buttons": buttons}])
 
 
 def _draw(mesh: Mesh, name: str, colour, opacity: float = 1.0, flat: bool = False, **more):

@@ -1,0 +1,173 @@
+"""The interface, run without a browser."""
+
+from pathlib import Path
+
+import pytest
+from test_verdict import Weather
+
+pytest.importorskip("streamlit")
+from streamlit.testing.v1 import AppTest  # noqa: E402
+
+import pvviability.app  # noqa: E402
+from pvviability.analysis import Sources  # noqa: E402
+from pvviability.app import state  # noqa: E402
+from pvviability.project import load_project  # noqa: E402
+from pvviability.words import text  # noqa: E402
+
+MAIN = Path(pvviability.app.__file__).parent / "main.py"
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    monkeypatch.setenv("PVVIABILITY_DATA", str(tmp_path / "projects"))
+    monkeypatch.setenv("PVVIABILITY_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(state, "make_sources", lambda project, settings: Sources(Weather()))
+    at = AppTest.from_file(str(MAIN), default_timeout=60).run()
+    at.session_state.settings.first_year, at.session_state.settings.last_year = 2021, 2022
+    return at
+
+
+def press(at, label):
+    [button] = [b for b in at.button if b.label == label]
+    return button.click().run()
+
+
+def field(at, label):
+    [found] = [x for kind in (at.number_input, at.text_input, at.checkbox, at.radio, at.selectbox)
+               for x in kind if x.label == label]
+    return found
+
+
+def visit(at, page):
+    return at.sidebar.radio[0].set_value(page).run()
+
+
+def fill_in(at, language="en"):
+    def t(key):
+        return text(key, language)
+
+    field(at, t("latitude")).set_value(59.33).run()
+    field(at, t("longitude")).set_value(18.07).run()
+    press(at, t("next"))
+    press(at, t("south"))
+    press(at, t("pitch_medium"))
+    press(at, t("next"))
+    field(at, t("size_panels")).set_value(20).run()
+    press(at, t("next"))
+    field(at, t("use_kwh")).set_value(15000.0).run()
+    field(at, t("heated_with_power")).check().run()
+    field(at, t("bill_price")).set_value(0.8).run()
+    press(at, t("next"))
+    field(at, f"{t('cost_solar')} (SEK)").set_value(120000.0).run()
+    return at
+
+
+def finish(at):
+    if at.session_state.job is not None:
+        at.session_state.job.wait(60)
+    return at.run()
+
+
+def shown(at):
+    return " ".join(str(x.value) for kind in (
+        at.markdown, at.success, at.warning, at.error, at.info, at.caption) for x in kind)
+
+
+@pytest.mark.parametrize("language", ("en", "sv"))
+def test_from_empty_to_verdict(app, language):
+    app.session_state.language = language
+    app.run()
+    assert [b for b in app.button if b.label == text("calculate", language)][0].disabled
+    fill_in(app, language)
+    assert not app.exception
+    project = app.session_state.project
+    assert project.surfaces[0].rows == 2 and project.household.heating_kwh == 10000
+    assert project.country == "SE" and project.tariff.zone == "SE3"
+    press(app, text("calculate", language))
+    finish(app)
+    assert not app.exception and app.session_state.failure is None
+    assert text(app.session_state.analysis.verdict.kind, language) in shown(app)
+    assert text("disclaimer", language) in shown(app)
+    assert text("fuse_unknown", language) in shown(app)
+    for page in state.PAGES:
+        visit(app, page)
+        assert not app.exception, page
+        assert text(f"page_{page}", language) in [h.value for h in app.header]
+
+
+def test_changing_a_value_marks_the_result_as_old(app):
+    fill_in(app)
+    press(app, "Calculate")
+    finish(app)
+    assert text("outdated") not in shown(app)
+    visit(app, "advanced")
+    field(app, "Years to count").set_value(20).run()
+    assert app.session_state.project.finance.years == 20
+    assert app.session_state.project.source_of("finance.years") == "user"
+    visit(app, "result")
+    assert text("outdated") in shown(app)
+
+
+def test_save_open_and_compare(app, tmp_path):
+    fill_in(app)
+    press(app, "Save")
+    press(app, "Duplicate")
+    assert app.session_state.project.name == "My home (copy)"
+    field(app, "Include a battery").check().run()
+    press(app, "Save")
+    assert len(list((tmp_path / "projects").glob("*.json"))) == 2
+    field(app, "Open a saved project").set_value("My home").run()
+    press(app, "Open")
+    assert app.session_state.project.battery is None
+
+    visit(app, "compare")
+    app.multiselect[0].set_value(["My home", "My home (copy)"]).run()
+    press(app, "Calculate")
+    app.session_state.compare_job.wait(60)
+    app.run()
+    assert not app.exception and set(app.session_state.compared) == {"My home", "My home (copy)"}
+    assert len(app.table) == 1
+
+
+def test_unfinished_projects_can_be_saved(app, tmp_path):
+    press(app, "Save")
+    [file] = (tmp_path / "projects").glob("*.json")
+    assert load_project(file).location.latitude is None
+
+
+def test_failures_offer_a_way_around(app, monkeypatch):
+    from pvviability.weather import WeatherError
+    from pvviability.words import Message
+
+    class Offline:
+        def fetch(self, *args):
+            raise WeatherError(Message("error_pvgis"))
+
+    monkeypatch.setattr(state, "make_sources", lambda project, settings: Sources(
+        Offline() if settings.weather == "pvgis" else Weather()))
+    fill_in(app)
+    press(app, "Calculate")
+    finish(app)
+    assert "PVGIS could not be reached" in shown(app)
+    press(app, text("use_open_meteo"))
+    finish(app)
+    assert app.session_state.analysis is not None and not app.exception
+
+
+def test_impossible_values_are_explained_with_their_label(app):
+    fill_in(app)
+    visit(app, "advanced")
+    [efficiency] = [x for x in app.number_input if x.label == "Inverter efficiency (%)"]
+    efficiency.set_value(150.0).run()
+    assert "Inverter efficiency is 150, but must be" in shown(app)
+
+
+def test_outside_sweden_asks_for_taxes(app):
+    fill_in(app)
+    visit(app, "setup")
+    app.session_state.step = 0
+    app.run()
+    field(app, "Latitude").set_value(52.52).run()
+    field(app, "Longitude").set_value(13.40).run()
+    assert app.session_state.project.country == "other"
+    assert text("missing_vat") in shown(app)

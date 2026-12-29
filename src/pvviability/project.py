@@ -301,9 +301,7 @@ class Project:
         if field in self.sources:
             return self.sources[field]
         *path, name = _split(field)
-        owner = self
-        for step in path:
-            owner = owner[step] if isinstance(step, int) else getattr(owner, step)
+        owner = _follow(self, path)
         default = next(f.default for f in fields(owner) if f.name == name)
         return "default" if default is not MISSING and getattr(owner, name) == default else "user"
 
@@ -312,6 +310,17 @@ class Project:
 _SECTIONS = {
     "panel": Panel, "inverter": Inverter, "losses": Losses, "household": Household,
     "battery": Battery, "tariff": Tariff, "finance": Finance, "uncertainty": Uncertainty}
+
+
+def _follow(owner, path: list[str | int]):
+    for step in path:
+        owner = owner[step] if isinstance(step, int) else getattr(owner, step)
+    return owner
+
+
+def value_of(project: Project, key: str):
+    """Return one value, for a key such as "surfaces[0].gap_m"."""
+    return _follow(project, _split(key))
 
 
 def with_value(project: Project, key: str, value, source: str = "user") -> Project:
@@ -391,9 +400,9 @@ def check_project(project: Project) -> list[str]:
 
     p = project.panel
     _check_number("power_w", p.power_w, above=0)
-    _check_number("length_m", p.length_m, above=0)
-    _check_number("width_m", p.width_m, above=0)
-    _check_number("efficiency_pct", p.efficiency_pct, high=100, above=0)
+    _check_number("panel.length_m", p.length_m, above=0)
+    _check_number("panel.width_m", p.width_m, above=0)
+    _check_number("panel.efficiency_pct", p.efficiency_pct, high=100, above=0)
     _check_number("temp_coeff_pct_per_c", p.temp_coeff_pct_per_c, -2, 0)
     _check_number("noct_c", p.noct_c, high=100, above=20)  # measured in air at 20 C
     _check_number("first_year_loss_pct", p.first_year_loss_pct, 0, 100)
@@ -401,7 +410,7 @@ def check_project(project: Project) -> list[str]:
 
     if project.inverter.ac_rating_kw is not None:
         _check_number("ac_rating_kw", project.inverter.ac_rating_kw, above=0)
-    _check_number("efficiency_pct", project.inverter.efficiency_pct, high=100, above=0)
+    _check_number("inverter.efficiency_pct", project.inverter.efficiency_pct, high=100, above=0)
     if not isinstance(project.inverter.per_panel, bool):
         raise ProjectError("per_panel must be true or false.")
 

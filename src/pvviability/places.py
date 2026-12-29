@@ -28,6 +28,12 @@ class Place:
     longitude: float
 
 
+def likely_zone(latitude: float) -> str:
+    """Guess the Swedish price zone. The real borders are not straight, so it can be wrong."""
+    return "SE1" if latitude > 65.1 else "SE2" if latitude > 61.1 else (
+        "SE3" if latitude > 57.0 else "SE4")
+
+
 def search(address: str, language: str = "en", get: Callable = requests.get) -> list[Place]:
     """Return up to five places that match an address."""
     global _last_search

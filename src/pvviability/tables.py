@@ -73,9 +73,7 @@ def utc_times(column: pd.Series, timezone: str) -> tuple[pd.DatetimeIndex, list[
     skipped = times.tz_localize(timezone, nonexistent="NaT", ambiguous=True).isna()
     if skipped.any():
         winter = pd.Timestamp(f"{times[0].year}-01-01", tz=timezone).utcoffset()
-        note = ("The file has times that do not exist in local time, so it is read as standard "
-                "time all year.")
-        return (times - winter).tz_localize("UTC"), [note]
+        return (times - winter).tz_localize("UTC"), [Message("note_standard_time")]
     # When the clock goes back, the first of two equal times is summer time.
     summer = ~times.duplicated(keep="first")
     return times.tz_localize(timezone, ambiguous=summer).tz_convert("UTC"), []

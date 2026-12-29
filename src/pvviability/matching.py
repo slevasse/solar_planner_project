@@ -75,8 +75,8 @@ def build_period(project: Project, long_term: pd.DataFrame, rules: Rules | None,
         start, end = _span(project, zone, price_file)
         data = recent.fetch(project.location, start.year, (end - pd.Timedelta(hours=1)).year)
         weather, _ = fill_period(data.frame, start, end)
-        sources = (f"Sunlight and weather for the price comparison: {data.source}, "
-                   f"{data.database}. Downloaded {data.downloaded_at[:10]}",)
+        sources = (Message("source_recent", source=data.source, database=data.database,
+                           date=data.downloaded_at[:10]),)
 
     production = simulate(project, weather).ac_kwh
     hours = production.index.floor("h")
@@ -106,7 +106,7 @@ def build_period(project: Project, long_term: pd.DataFrame, rules: Rules | None,
     if prices is None:
         frame["spot"] = typical_prices(frame.index, zone, average_spot(project, rules))
         notes.append(Message("note_typical_prices"))
-        sources += ("Price pattern: derived from Ember (CC BY 4.0), based on ENTSO-E",)
+        sources += (Message("source_pattern"),)
     else:
         frame["spot"] = _align_prices(prices, frame.index)
         sources += (price_source,)
@@ -149,7 +149,8 @@ def _market_prices(project, market, price_file, hours):
     if project.tariff.zone is None:
         raise ProjectError(Message("error_zone"))
     prices = market.fetch(project.tariff.zone, hours[0], hours[-1] + pd.Timedelta(hours=1))
-    return prices, f"Spot prices for {project.tariff.zone}: {market.name}"
+    return prices, Message(
+        "source_prices", zone=project.tariff.zone, source=market.name)
 
 
 def _finest_step(*series: pd.Series | None) -> int:
