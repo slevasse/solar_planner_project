@@ -1,0 +1,7 @@
+{
+  "name": "Stockholm example",
+  "location": {"latitude": 59.33, "longitude": 18.07},
+  "surfaces": [
+    {"name": "South roof", "tilt_deg": 35, "azimuth_deg": 180, "panel_count": 20}
+  ]
+}
