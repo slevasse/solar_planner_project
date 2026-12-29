@@ -1,0 +1,48 @@
+# Development logbook
+
+Every decision made while building the tool, with the reason for it. New entries go at the bottom of the list. A decision that changes later gets a new entry, and the old one is marked as replaced.
+
+**Decided by:** *Owner* means the project owner decided or explicitly approved it. *Developer* means it was chosen during development and can still be overruled.
+
+## Decisions
+
+### 28 December 2026
+
+The requirements specification and the step 1 plan were written on this date. The choices in them are explained there and are not repeated here.
+
+### 29 December 2026: step 1, production
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D1 | Use the Muneer sky model instead of Hay-Davies | PVGIS uses Muneer. In a trial the models differed by 2.4% facing east at 35° and 3.6% on an east wall, against a pass limit of 2% | Owner |
+| D2 | Write the Muneer formula in this project, with the constants from the open GRASS r.sun code | pvlib does not include it. The formula was rewritten, not copied | Developer |
+| D3 | Validate against PVGIS's hourly tool for 2021–2023, plus four cases from its grid-connected tool for 2005–2023 | The spec names the grid-connected tool, but that tool has no setting for years | Owner |
+| D4 | Use every weather timestamp exactly as given | PVGIS satellite values are instantaneous, and ERA5 averages are stamped at the middle of the hour. Rounding to the hour changed an east-facing result by over 5% | Owner |
+| D5 | A saved project holds every value, plus a list of those the user did not enter | Later changes to the defaults cannot alter old projects, and the tool can always show where a value came from (IN-16) | Owner |
+| D6 | Interpolate weather gaps of up to 3 hours. Longer ones need `--accept-gaps`, and then get the average of the same hour in other years | Follows DS-5. Interpolating sunlight over a longer gap could draw a straight line through a whole day | Owner |
+| D7 | Refuse long gaps that no other year can fill | Any filled value would be invented | Developer |
+| D8 | Licence "AGPL version 3 only", not "or later" | It is the literal reading of OS-1. Changing it is easiest before others contribute | Developer |
+| D9 | Add `requests` as a direct dependency | The weather code uses it to recognise network errors. pvlib already installs it, and its Apache 2.0 licence is compatible | Developer |
+| D10 | Reject panel temperature coefficients above 0 and nominal operating temperatures of 20 °C or less | The first does not occur in real panels, and the second makes the temperature formula divide by zero | Developer |
+| D11 | Warn about north-facing surfaces only from a tilt of 10° | Direction hardly matters on a nearly flat surface | Owner |
+| D12 | Send coordinates to PVGIS rounded to 4 decimals (about 10 m) | It matches the name of the cache file, so one cache file always holds one place | Developer |
+| D13 | Use only the first two low-light constants of the PVGIS panel model, with the user's own temperature coefficient | It lets the user enter a figure from the datasheet. The constants left out change the result by at most about 1% in weak light | Owner |
+| D14 | Commit no invented reference data. Validation tests are skipped until PVGIS has been recorded | Invented data would make the tests pass without proving anything | Developer |
+| D15 | Commit straight to `main` and push nothing | The owner has not asked for a push or for branches | Developer |
+
+### 29 December 2026: planning the rest
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D16 | Start step 2 before step 1 has been validated against PVGIS | The owner asked for the rest to begin. The risk is limited, because shading is calculated separately from the production formulas. No result may be called validated until VA-1 and VA-2 pass | Owner |
+| D17 | Keep this logbook, and record every decision in it | Requested by the owner | Owner |
+
+## Waiting for the owner
+
+These choices affect the verdict. The plan uses the proposed answer until the owner decides.
+
+| No. | Question | Proposed answer |
+| --- | --- | --- |
+| Q1 | Which low and high values does the Monte Carlo simulation use, and how are they spread (EC-7, EC-9)? | Installed cost ±10%, price growth ±2 percentage points, consumption ±15%, production model ±5%, each spread as a triangle around the base value and drawn independently. Weather years are drawn from the PVGIS record |
+| Q2 | Do the 4% discount rate and 2% price growth include inflation? | Yes, both do. Maintenance and replacement costs then need a growth rate as well, proposed at 2% |
+| Q3 | Should peak-power fees become a **Must** (EC-8)? | Yes. Where a grid company charges them, leaving them out misstates savings |
