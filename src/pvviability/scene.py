@@ -32,6 +32,9 @@ LOWEST_M = -1e6      # stands for no land at all
 LEAST_STEEP = 0.05   # of the sun against the ground, about 3 degrees
 SPLIT_M = 10         # longest edge of what throws a shadow on uneven ground
 RAY_STEPS = 48
+BULGE_M, BULGE = 0.02, 0.0008  # how far a drawn shadow stays above the ground, and more far away
+# Shares of the three corners, for points spread over a triangle.
+WITHIN = np.array([(a, b, 4 - a - b) for a in range(5) for b in range(5 - a)]) / 4
 
 
 @dataclass(frozen=True)
@@ -70,6 +73,8 @@ def forest_mesh(forest: Forest, ground: Ground, levels: int = 1) -> Mesh:
     levels is the number of pieces from the bottom to the top of a side.
     """
     area = forest_area(forest)
+    if area.is_empty:
+        return Mesh(np.empty((0, 3)), np.empty((0, 3), dtype=int))
     if ground.heights is None:
         pieces = area
     else:
@@ -191,6 +196,22 @@ def _shadow_on_hills(points: np.ndarray, sun: np.ndarray, ground: Ground,
     return found
 
 
+def above_ground(points: np.ndarray, triangles: np.ndarray, ground: Ground) -> np.ndarray:
+    """Raise the points of a shadow where the ground bulges through the flat pieces between them.
+
+    Only the height for the drawing changes, not the place.
+    """
+    if ground.heights is None or not len(triangles):
+        return points
+    corners = points[triangles]
+    inside = np.einsum("sk,tkc->stc", WITHIN, corners)
+    deep = (ground.at(inside[..., 0], inside[..., 1]) - inside[..., 2]).max(axis=0)
+    clear = BULGE_M + BULGE * np.hypot(*corners[:, 0, :2].T)  # the drawn ground has flat pieces too
+    raised = np.zeros(len(points))
+    np.maximum.at(raised, triangles, (deep + clear).clip(0)[:, None])
+    return points + raised[:, None] * [0, 0, 1]
+
+
 def split(mesh: Mesh, longest_m: float = SPLIT_M) -> Mesh:
     """Return the same shape with short edges, whose shadow can bend over uneven ground."""
     points, triangles = mesh.vertices, mesh.triangles
@@ -209,17 +230,30 @@ def split(mesh: Mesh, longest_m: float = SPLIT_M) -> Mesh:
 
 
 def ground_mesh(ground: Ground, centre: np.ndarray, reach_m: float, across: int = 60) -> Mesh:
-    """Return the ground around a point: one square, or a net where it is uneven."""
-    count = 1 if ground.heights is None else across
-    line = np.linspace(-reach_m, reach_m, count + 1)
-    x, y = (v.ravel() for v in np.meshgrid(centre[0] + line, centre[1] + line))
-    return Mesh(np.column_stack([x, y, ground.at(x, y)]), _net(count + 1))
+    """Return the ground around a point: one square, or a net where it is uneven.
+
+    The net has a line wherever the heights are known, so it cannot cut off a ridge.
+    """
+    lines = []
+    for middle in centre:
+        low, high = middle - reach_m, middle + reach_m
+        if ground.heights is None:
+            lines.append(np.array([low, high]))
+            continue
+        known = ground.heights.line_m
+        step = known[1] - known[0]
+        step /= max(2, round(across * step / (2 * reach_m)))
+        first = np.floor((low - known[0]) / step) + 1
+        between = known[0] + step * np.arange(first, np.ceil((high - known[0]) / step))
+        lines.append(np.array([low, *between, high]))
+    x, y = (v.ravel() for v in np.meshgrid(*lines))
+    return Mesh(np.column_stack([x, y, ground.at(x, y)]), _net(len(lines[0]), len(lines[1])))
 
 
-def _net(count: int) -> np.ndarray:
-    """Return the triangles between the points of a square net."""
-    first = (np.arange(count - 1)[:, None] * count + np.arange(count - 1)).reshape(-1, 1)
-    return np.concatenate([first + [0, 1, count + 1], first + [0, count + 1, count]])
+def _net(across: int, up: int) -> np.ndarray:
+    """Return the triangles between the points of a net."""
+    first = (np.arange(up - 1)[:, None] * across + np.arange(across - 1)).reshape(-1, 1)
+    return np.concatenate([first + [0, 1, across + 1], first + [0, across + 1, across]])
 
 
 def footed(mesh: Mesh, ground: Ground) -> Mesh:

@@ -64,7 +64,7 @@ def start_session() -> None:
     s.spread = "range"  # how plots show it. It belongs to no project, and changes no result
     s.selected = s.map_note = s.name_note = None  # on the map
     s.land = s.old_heights = s.outlines = None
-    s.around_m, s.created, s.created_note = 100, {}, None  # from OpenStreetMap
+    s.around_m, s.created, s.created_note = 100, {}, None  # from OpenStreetMap. For each kind, places and objects
     s.shade_day, s.shade_time = dt.date(dt.date.today().year, 6, 21), dt.time(12)
     s.project = new_project(t("my_home"))
 
@@ -103,6 +103,7 @@ def open_project(project: Project, file: Path | None = None) -> None:
     project = replace(project, household=project.household or Household(),
                       finance=project.finance or Finance(None))
     s.project, s.step, s.selected, s.old_heights = project, 0, None, None
+    s.created, s.created_note = {}, None
     s.opened += 1  # gives every widget a new key, so no old value survives
     s.analysis = s.analysed_for = s.failure = None
 

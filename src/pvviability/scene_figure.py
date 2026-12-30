@@ -8,10 +8,10 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from .elevation import Ground, Heights
-from .house import drawable_parts, drawable_surfaces, part_mesh, with_house
+from .house import drawable_parts, drawable_surfaces, part_mesh, with_clearings, with_house
 from .project import Forest, Project, Tree, monthly_transparency
 from .scene import (
-    SPLIT_M, Land, Mesh, cast_levels, contour_step, footed, forest_mesh, ground_mesh, house_mesh, joined,
+    SPLIT_M, Land, Mesh, above_ground, cast_levels, contour_step, footed, forest_mesh, ground_mesh, house_mesh, joined,
     land_in_sun, obstacle_mesh, panel_cells, shadow, split, sun_path, sun_position, without_bottom)
 from .shading import behind_terrain, free_standing_rows
 from .words import month_names, text
@@ -168,7 +168,7 @@ class _Scene:
     """What is drawn: fixed holds what never changes, and moving() what follows the sun."""
 
     def __init__(self, project, surfaces, house, sun, month, language, ground):
-        project = replace(project, surfaces=surfaces, house=house)
+        project = with_clearings(replace(project, surfaces=surfaces, house=house))
         self.surfaces, self.sun, self.language, self.ground = surfaces, sun, language, ground
         plain = [obstacle_mesh(o, ground) for o in project.obstacles]
         meshes = [m if isinstance(o, Forest) else footed(m, ground)
@@ -244,6 +244,8 @@ class _Scene:
             points = shadow(mesh, azimuth, max(elevation, LOWEST_SHADOW_DEG), self.ground, lift)
             if self.hidden[i]:  # everything is in shade, so nothing throws a shadow of its own
                 points = np.repeat(points[:1], len(points), axis=0)
+            else:
+                points = above_ground(points, mesh.triangles, self.ground)
             colour = _rgb(GROUND * share + SHADE * (1 - share))
             if complete:
                 traces.append(_draw(Mesh(points, mesh.triangles), text("shadow", language),

@@ -13,6 +13,7 @@ import shapely
 
 from .elevation import Ground
 from .geo import metres_per_degree, to_map, to_site
+from .house import CLEARING_M
 from .places import AGENT, PlaceError
 from .project import (
     Forest, Location, Obstacle, Project, RoofPart, Shape, Tree, _tuples, free_name, without)
@@ -33,7 +34,8 @@ MOST_BUILDINGS = 300  # created in one step
 MOST_FORESTS = 100
 LEAST_FOREST_M2 = 100.0
 STRAIGHT_M = 2.0      # corners this close to a straight line are left out
-CLEARING_M, SITE_CLEARING_M = 5.0, 15.0  # around the house, or the site if there is no house
+SITE_CLEARING_M = 15.0  # around the site, if there is no house
+LEAST_OVERLAP_M = 1.0   # a narrower one with the house comes from drawing it by hand
 OWN_M = 20.0          # a building this near the centre may be the user's own
 
 
@@ -224,12 +226,15 @@ def as_house(project: Project, outline: Outline, name: str) -> tuple[Project, fl
 
 def as_neighbour(project: Project, outline: Outline, name: str) -> Project:
     """Add an outline as an obstacle with its exact form."""
-    points = _on_site(project, outline).round(2)
     known = ["x_m", "y_m", "outline"] + (["height_m"] if outline.height_m is not None else [])
-    shape = Shape(outline.name or name, tuple(
+    return _with(project, "obstacles", _shape(project, outline, name), known)
+
+
+def _shape(project: Project, outline: Outline, name: str) -> Shape:
+    points = _on_site(project, outline).round(2)
+    return Shape(outline.name or name, tuple(
         (round(float(x), 2), round(float(y), 2)) for x, y in points - points[0]),
         outline.height_m or NEIGHBOUR_M, x_m=float(points[0, 0]), y_m=float(points[0, 1]))
-    return _with(project, "obstacles", shape, known)
 
 
 @dataclass(frozen=True)
@@ -240,18 +245,30 @@ class Created:
     skipped: int   # drawn already
     left_out: int  # too many. These are the farthest
     unsure: int = 0  # of the forests, how many have an unknown kind of tree
+    on_house: int = 0  # not added, because they would cover the user's own house
 
 
 def create_buildings(project: Project, outlines: list[Outline | None], ground: Ground,
-                     name: str) -> Created:
-    """Add all outlines as obstacles that stand on the ground, the nearest first (UX-13)."""
+                     name: str, before: tuple[Obstacle, ...] = ()) -> Created:
+    """Add all outlines as obstacles that stand on the ground, the nearest first (UX-13).
+
+    before has what was created earlier, as it was then. It is not created again, also if the
+    user has moved or removed it since. The house of the user is never covered: OpenStreetMap
+    often has one outline for a whole row of houses.
+    """
     outlines = [o for o in outlines if o is not None]
     shapes = [shapely.Polygon(_on_site(project, o)) for o in outlines]
-    taken = _drawn(project)
-    added = unknown = skipped = left_out = 0
+    taken = _drawn(project) + _areas(before)
+    moved = {o.outline for i, o in enumerate(project.obstacles) if isinstance(o, Shape)
+             and project.source_of(f"obstacles[{i}].outline") == "data service"
+             and "user" in (project.source_of(f"obstacles[{i}].{a}_m") for a in "xy")}
+    house = shapely.union_all([shapely.Polygon(base_of(part)) for part in project.house])
+    added = unknown = skipped = left_out = on_house = 0
     for i in np.argsort(shapely.distance(shapes, shapely.Point(0, 0)), kind="stable"):
-        if _covered(shapes[i], taken):
+        if _covered(shapes[i], taken) or (moved and _shape(project, outlines[i], name).outline in moved):
             skipped += 1
+        elif not house.intersection(shapes[i]).buffer(-LEAST_OVERLAP_M / 2).is_empty:
+            on_house += 1
         elif added == MOST_BUILDINGS:
             left_out += 1
         else:
@@ -260,15 +277,16 @@ def create_buildings(project: Project, outlines: list[Outline | None], ground: G
             taken.append(shapes[i])
             added += 1
             unknown += outlines[i].height_m is None
-    return Created(project, added, unknown, skipped, left_out)
+    return Created(project, added, unknown, skipped, left_out, on_house=on_house)
 
 
-def create_forests(project: Project, woods: list[Wood], name: str) -> Created:
+def create_forests(project: Project, woods: list[Wood], name: str,
+                   before: tuple[Obstacle, ...] = ()) -> Created:
     """Add all forests as obstacles, the nearest first, with a clearing around the house (UX-14).
 
-    Where a forest stands already, no second one is added.
+    Where a forest stands already, no second one is added, nor where one was created before.
     """
-    taken = [forest_area(o) for o in project.obstacles if isinstance(o, Forest)]
+    taken = _areas(o for o in (*project.obstacles, *before) if isinstance(o, Forest))
     house = [shapely.Polygon(base_of(part)).buffer(CLEARING_M) for part in project.house]
     taken += house or [shapely.Point(0, 0).buffer(SITE_CLEARING_M)]
     areas = [shapely.make_valid(shapely.Polygon(
@@ -323,14 +341,24 @@ def own_building(project: Project, outlines: list[Outline | None]) -> int | None
 
 
 def without_created(project: Project, created: tuple[Obstacle, ...]) -> Project:
-    """Remove what was created in one step, also if it got another name or height since."""
-    places = {_place(o) for o in created}
+    """Remove what was created in one step, also if it got another height, name or place since.
+
+    If the user gave it another outline, it is left alone.
+    """
+    known = {mark for o in created for mark in _marks(o)}
     return without(project, "obstacles", *(
-        i for i, o in enumerate(project.obstacles) if _place(o) in places))
+        i for i, o in enumerate(project.obstacles) if known.intersection(_marks(o))))
 
 
-def _place(obstacle: Obstacle) -> tuple:
-    return type(obstacle), obstacle.x_m, obstacle.y_m, getattr(obstacle, "outline", None)
+def _marks(obstacle: Obstacle) -> tuple:
+    """Return the two signs of a created object: its outline with its name, and with its place."""
+    form = type(obstacle), getattr(obstacle, "outline", None)
+    return (*form, obstacle.name), (*form, obstacle.x_m, obstacle.y_m)
+
+
+def _areas(obstacles) -> list[shapely.Geometry]:
+    return [forest_area(o) if isinstance(o, Forest) else shapely.Polygon(base_of(o))
+            for o in obstacles]
 
 
 def _drawn(project: Project) -> list[shapely.Polygon]:

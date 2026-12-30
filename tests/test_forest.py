@@ -18,7 +18,8 @@ from pvviability.production import simulate
 from pvviability.project import (
     Building, Forest, Location, Project, ProjectError, Surface, check_project, load_project,
     monthly_transparency, save_project)
-from pvviability.scene import forest_shadow, obstacle_mesh
+from pvviability.scene import forest_mesh, forest_shadow, obstacle_mesh
+from pvviability.scene_figure import preview_figure
 from pvviability.shading import (
     blocked_sky, direct_share, forest_area, forest_height, sky_share)
 from pvviability.weather import HorizonData, HorizonError
@@ -307,3 +308,13 @@ def test_forests_in_the_live_view_and_over_a_day():
     day = scene_figure(project, moment.date(), ground=ground)
     assert time.perf_counter() - started < 6
     assert len(day.to_json()) < 12_000_000
+
+
+@pytest.mark.parametrize("ground", [Ground(), ground_near(valley()[0])])
+def test_a_forest_without_any_trees_left_is_refused_and_breaks_nothing(ground):
+    bare = Forest("Bare", ((0, 0), (50, 0), (50, 40), (0, 40)),
+                  holes=(((-1, -1), (60, -1), (60, 60), (-1, 60)),))
+    with pytest.raises(ProjectError, match="Bare"):
+        check_project(site(bare))
+    assert len(forest_mesh(bare, ground).triangles) == 0
+    preview_figure(site(bare), pd.Timestamp("2026-06-21 12:00", tz="Europe/Paris"), ground=ground)

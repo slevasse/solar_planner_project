@@ -498,6 +498,7 @@ def check_project(project: Project) -> list[str]:
     """Raise ProjectError for impossible values, and return warnings for unusual ones."""
     from .house import panels_inside, with_house  # these need the classes above
     from .layout import check_fit
+    from .shading import panels_in_obstacles
 
     _check_number("latitude", project.location.latitude, -90, 90)
     _check_number("longitude", project.location.longitude, -180, 180)
@@ -546,6 +547,7 @@ def check_project(project: Project) -> list[str]:
                 length=float(s.roof_length_m), most=fit.most_panels))
     for obstacle in project.obstacles:
         _check_obstacle(obstacle)
+    warnings += panels_in_obstacles(project)
     if project.horizon_deg is not None:
         if not isinstance(project.horizon_deg, tuple) or not project.horizon_deg:
             raise ProjectError("horizon_deg must be a list of heights in degrees.")
@@ -719,6 +721,10 @@ def _check_obstacle(o: Obstacle) -> None:
             raise ProjectError(f"holes{where} must be a list of outlines.")
         for hole in o.holes:
             _check_outline(hole, where)
+        from .shading import forest_area  # it needs the classes above
+
+        if forest_area(o).area < 0.01:
+            raise ProjectError(Message("error_no_trees", where=where))
     pct = o.transparency_pct
     if isinstance(pct, tuple):
         if len(pct) != 12:

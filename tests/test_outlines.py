@@ -11,15 +11,16 @@ import requests
 import shapely
 
 from pvviability.geo import to_map, to_site
-from pvviability.house import faces
+from pvviability.house import faces, with_house
 from pvviability.elevation import Ground
 from pvviability.outlines import (
     AGENT, MOST_BUILDINGS, Outline, Wood, as_house, as_neighbour, buildings_near, create_buildings,
     create_forests, forests_near, own_building, without_created)
 from pvviability.places import PlaceError
 from pvviability.project import (
-    Building, Forest, Location, Project, Shape, Surface, Tree, check_project, with_value)
+    Building, Forest, Location, Project, Shape, Surface, Tree, check_project, with_value, without)
 from pvviability.shading import forest_area
+from pvviability.standing import base_of
 from pvviability.words import translate
 
 PLACE = Location(59.33, 18.07)
@@ -353,3 +354,75 @@ def test_failures_with_forests_are_explained(tmp_path):
         forests_near(PLACE, tmp_path, 100, get=server(status=504))
     assert "OpenStreetMap" in translate(error.value, "en")
     assert forests_near(PLACE, tmp_path, 100, get=server()) == []
+
+
+# What one step creates must never cover the user's own house, and never come twice
+
+
+def test_a_forest_never_covers_the_house_whatever_comes_first():
+    """The house is drawn after the forest, then enlarged and moved."""
+    here = Wood(tuple(corners(*square(-80, -80, 80, 80))), (), None, None, "")
+    project = create_forests(PROJECT, [here], "Forest").project
+    drawn, _ = as_house(project, Outline(tuple(corners(*square(2, 2, 26, 12))), None, ""), "House")
+    for changed in (drawn, with_value(drawn, "house[0].length_m", 40.0),
+                    with_value(drawn, "house[0].x_m", -45.0)):
+        roof = shapely.Polygon(base_of(changed.house[0]))
+        assert area_of(changed).intersects(roof)  # what the user drew or fetched is kept
+        open_ = area_of(with_house(changed))
+        assert open_.distance(roof) == pytest.approx(5, abs=0.05)
+        assert open_.area > 160 * 160 - 15**2 * math.pi - 50 * 20 - 100
+        assert with_house(with_house(changed)) == with_house(changed)
+
+
+def test_a_forest_that_is_smaller_than_the_clearing_gives_no_shade():
+    drawn = as_house(PROJECT, box(0, 0), "House")[0]
+    small = replace(drawn, surfaces=(replace(PROJECT.surfaces[0], x_m=60.0),), obstacles=(Forest("F", tuple(square(-2, -2, 6, 6))),))
+    assert with_house(small).obstacles == () and check_project(small) == []
+
+
+def test_a_row_of_houses_is_not_created_over_the_users_own():
+    """OpenStreetMap often has one outline for a whole row."""
+    drawn = as_house(PROJECT, box(0, 0), "House")[0]
+    row = Outline(tuple(corners(*square(-10, 0, 20, 8))), None, "")
+    beside = Outline(tuple(corners(*square(7.6, 0, 16, 8))), None, "")  # drawn 0.4 m too near
+    made = create_buildings(drawn, [row], Ground(), "Building")
+    assert (made.added, made.skipped, made.on_house) == (0, 0, 1)
+    made = create_buildings(drawn, [beside], Ground(), "Building")
+    assert (made.added, made.on_house) == (1, 0)
+
+
+def test_what_was_moved_or_removed_by_hand_does_not_come_back():
+    outlines = [box(20, 0), box(40, 0), box(60, 0)]
+    made = create_buildings(PROJECT, outlines, Ground(), "Building").project
+    first = made.obstacles
+    moved = with_value(made, "obstacles[0].x_m", first[0].x_m + 6)
+    changed = without(moved, "obstacles", 2)
+    again = create_buildings(changed, outlines, Ground(), "Building", before=first)
+    assert again.project == changed and (again.added, again.skipped) == (0, 3)
+    # After the project was opened again, nothing is known but the project itself.
+    later = create_buildings(moved, outlines, Ground(), "Building")
+    assert later.project == moved
+    # And one step removes them, the moved one too, but not what the user drew under an old name.
+    own = replace(changed, obstacles=(*changed.obstacles, Building(first[2].name, 0, 30, 4, 4, 3)))
+    assert [o.y_m for o in without_created(own, first).obstacles] == [30]
+
+
+def test_a_moved_forest_leaves_no_slivers_behind():
+    here = [Wood(tuple(corners(*square(30, -50, 90, 50))), (), None, None, "")]
+    made = create_forests(PROJECT, here, "Forest").project
+    moved = with_value(made, "obstacles[0].x_m", made.obstacles[0].x_m + 10)
+    again = create_forests(moved, here, "Forest", before=made.obstacles)
+    assert again.project == moved and (again.added, again.skipped) == (0, 1)
+
+
+@pytest.mark.parametrize("obstacle", [
+    Shape("Row", tuple(square(-10, -10, 20, 10)), 9), Building("Box", 0, 0, 30, 30, 9),
+    Forest("Wood", tuple(square(-10, -10, 20, 10)))])
+def test_panels_inside_an_obstacle_are_reported(obstacle):
+    inside = replace(PROJECT, surfaces=(replace(PROJECT.surfaces[0], z_m=3.0),), obstacles=(obstacle,))
+    [warning] = check_project(inside)
+    assert obstacle.name in translate(warning, "en") and "4" in translate(warning, "en")
+    above = replace(inside, surfaces=(replace(inside.surfaces[0], z_m=30.0),))
+    assert check_project(above) == []
+    beside = replace(inside, obstacles=(replace(obstacle, x_m=60.0),))
+    assert check_project(beside) == []

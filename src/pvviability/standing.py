@@ -7,11 +7,13 @@ import numpy as np
 import shapely
 
 from .elevation import Ground
+from .house import drawable_surfaces
 from .project import Building, Forest, Obstacle, Project, RoofPart, Tree, with_value
 from .shading import outline_corners
 
 CLEAR_M = 3.0        # a building of unknown height rises at least this far above all ground
 CLEAR_WALL_M = 2.0   # the same for the walls of a house
+BESIDE_M = 1.0       # what stands this close to the panels on a roof stands on the roof
 TOUCH_M = 0.1        # house parts closer than this belong together
 
 Old = dict  # for each object, the value and the source of each changed field, and the new value
@@ -37,14 +39,24 @@ def set_heights(project: Project, ground: Ground, before: Old | None = None
     names = _names(project)
     for key, name in names.items():
         after = stand(project, key, ground)
-        for changed in {k for k in after.sources if k.startswith(f"{key}.")}:
-            field = changed.rpartition(".")[2]
-            was, now = (getattr(_item(p, key), field) for p in (project, after))
-            if was != now or project.sources.get(changed) != after.sources[changed]:
-                first = old.get(name, {}).get(field, (was, project.sources.get(changed)))[:2]
-                old[name] = old.get(name, {}) | {field: (*first, now)}
+        for at in {k.rpartition(".")[0] for k, source in after.sources.items()
+                   if k.endswith(("z_m", "height_m")) and k.rpartition(".")[0] in names}:
+            _remember(old.setdefault(names[at], {}), project, after, at)
         project = after
+    old = {name: changes for name, changes in old.items() if changes}
     return project, old
+
+
+def _remember(changes: dict, project: Project, after: Project, key: str) -> None:
+    """Note for one object which heights are new, and what they were at first."""
+    for field in ("z_m", "height_m", "wall_height_m"):
+        at = f"{key}.{field}"
+        if not hasattr(_item(project, key), field):
+            continue
+        was, now = (getattr(_item(p, key), field) for p in (project, after))
+        if was != now or project.sources.get(at) != after.sources.get(at):
+            first = changes.get(field, (was, project.sources.get(at)))[:2]
+            changes[field] = (*first, now)
 
 
 def restore_heights(project: Project, old: Old) -> Project:
@@ -66,7 +78,8 @@ def stand(project: Project, key: str, ground: Ground) -> Project:
     """Return the project with one object, such as "obstacles[2]", on the lowest ground under it.
 
     A height counts from there, as in OpenStreetMap. If it is only a default, it grows until the
-    object also shows above the highest ground under it.
+    object also shows above the highest ground under it. What stands on a house part moves up
+    and down with it.
     """
     item = _item(project, key)
     if isinstance(item, Forest):
@@ -78,6 +91,11 @@ def stand(project: Project, key: str, ground: Ground) -> Project:
     else:
         corners = base_of(item)
     lowest = math.floor(10 * ground.lowest(corners) + 1e-6) / 10 + 0.0
+    if key.startswith("house") and lowest != item.z_m:
+        for i, obstacle in enumerate(project.obstacles):
+            if not isinstance(obstacle, Forest) and _part_under(project, obstacle) == item:
+                project = with_value(project, f"obstacles[{i}].z_m", round(
+                    obstacle.z_m + lowest - item.z_m, 2), "data service")
     project = with_value(project, f"{key}.z_m", lowest, "data service")
     if isinstance(item, Tree):
         return project
@@ -132,6 +150,21 @@ def _touching(project: Project, part: RoofPart) -> np.ndarray:
 
 
 def _on_house(project: Project, obstacle: Obstacle) -> bool:
-    """Return whether an object stands on a house part, such as a chimney."""
+    """Return whether an object stands on the house, such as a chimney."""
+    if _part_under(project, obstacle) is not None:
+        return True
+    if obstacle.z_m <= 0:
+        return False
+    # A roof that was only chosen from the pictures has no house part, only panels.
+    from .scene import house_mesh  # it needs a drawable roof
+
     middle = shapely.Point(base_of(obstacle).mean(axis=0))
-    return any(shapely.Polygon(base_of(p)).contains(middle) for p in project.house)
+    roofs = [house_mesh(project, s) for s in drawable_surfaces(project).values()]
+    return any(shapely.convex_hull(shapely.multipoints(roof.vertices[:, :2])).distance(middle)
+               < BESIDE_M for roof in roofs if roof is not None)
+
+
+def _part_under(project: Project, obstacle: Obstacle) -> RoofPart | None:
+    """Return the first house part that the middle of an object lies on."""
+    middle = shapely.Point(base_of(obstacle).mean(axis=0))
+    return next((p for p in project.house if shapely.Polygon(base_of(p)).contains(middle)), None)

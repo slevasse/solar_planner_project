@@ -18,7 +18,9 @@ import streamlit as st
 
 from ...elevation import Ground
 from ...geo import metres_per_degree, rectangle_from, to_map, to_site
-from ...house import drawable_parts, drawable_surfaces, faces, part_mesh, start_on_face, without_surface
+from ...house import (
+    clear_of_house, drawable_parts, drawable_surfaces, faces, part_mesh, start_on_face,
+    without_surface)
 from ...layout import Mesh, axes, field_corners
 from ...outlines import Outline
 from ...project import (
@@ -52,7 +54,7 @@ def shapes(project: Project) -> list[dict]:
     def on_map(points):
         return [list(to_map(project.location, x, y)) for x, y, *_ in points]
 
-    found = []
+    found, possible = [], drawable_parts(project)
     for i, obstacle in enumerate(project.obstacles):
         if isinstance(obstacle, Tree):
             x, y = obstacle.x_m, obstacle.y_m
@@ -63,11 +65,11 @@ def shapes(project: Project) -> list[dict]:
                       "name": obstacle.name, "corners": on_map(corners),
                       "edit": {Tree: "circle", Shape: "polygon", Forest: "polygon"}.get(
                           type(obstacle), "box")})
-        if isinstance(obstacle, Forest):
+        if isinstance(obstacle, Forest):  # with the clearing around the house
+            shown = clear_of_house(obstacle, tuple(possible.values())) or obstacle
             found[-1]["holes"] = [on_map(np.array(hole) + [obstacle.x_m, obstacle.y_m])
-                                  for hole in obstacle.holes]
+                                  for hole in shown.holes]
     found.sort(key=lambda s: s["kind"] != "forest")  # below what stands in it
-    possible = drawable_parts(project)
     for i, part in enumerate(project.house):
         found.append({"id": f"house[{i}]", "kind": "house", "name": part.name,
                       "corners": on_map(_outline(part)), "edit": "box",
@@ -113,13 +115,14 @@ def shadows(project: Project, moment: pd.Timestamp, ground: Ground = Ground()) -
         if strength > 0:
             found.append((id, strength, solids, None))
 
+    house = tuple(drawable_parts(project).values())
     for i, obstacle in enumerate(project.obstacles):
         strength = 1 - monthly_transparency(obstacle)[moment.month - 1]
         if not isinstance(obstacle, Forest):
             add(f"obstacles[{i}]", strength, *_solids(obstacle))
-        elif strength > 0:
+        elif strength > 0 and (forest := clear_of_house(obstacle, house)) is not None:
             found.append((f"obstacles[{i}]", strength, (), _rings(forest_shadow(
-                obstacle, ground, azimuth, max(elevation, LOWEST_SUN_DEG)))))
+                forest, ground, azimuth, max(elevation, LOWEST_SUN_DEG)))))
     for i, part in drawable_parts(project).items():
         add(f"house[{i}]", 1.0, part_mesh(part).vertices)
     for i, surface in drawable_surfaces(project).items():

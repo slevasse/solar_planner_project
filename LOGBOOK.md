@@ -347,6 +347,12 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | F17 | On real ground, 206 buildings and 15 forests made the views slow | The map took 4.2 seconds to prepare, and the day view 7.5 seconds and 20 MB. Now 0.5 seconds, and about 4 seconds and 14.5 MB. One time of the day in 3D takes 0.25 seconds, and one weather year about 5 seconds, against 0.8 for the house alone | Fixed in Task 46, except that the day view is still large |
 | F18 | On a slow computer, quick changes on the map were lost | With an answer after 0.6 seconds, 12 quick steps with the arrow keys moved a house 8 m instead of 12. After moving three buildings in a row, the middle one jumped back. Already so in step 5 | Fixed in Task 47 |
 | F19 | The map in the step Roof was built anew when the terrain arrived, about 2 seconds after opening | The line about the hours of sun, new in step 6, pushed it aside. A chosen tool, corners drawn so far and the zoom were lost | Fixed in Task 47 |
+| F20 | A house drawn after the forests were created stood inside the trees | In the order that the page itself leads to, half of the roof lay in the forest, and the yearly energy fell from 638 to 302 kWh. Found by the independent review | Fixed in Task 47 |
+| F21 | "Create all buildings" could cover the user's own house | OpenStreetMap often has one outline for a whole row of houses. The energy fell from 1792 to 16 kWh. Found by the independent review | Fixed in Task 47 |
+| F22 | On real ground, a part of the shadows in 3D lay under the drawn ground | 10% of the shaded points with buildings out to 120 m, and 53% out to 450 m, up to 1.15 m deep. The calculation and the map were right. Found by the independent review | Fixed in Task 47: under 1% |
+| F23 | A forest that is created in two steps with different distances counts as two where the pieces meet | 476 instead of 510 kWh a year in one example, 7% less. Remove the created forests before choosing a larger distance. Found by the independent review | Open |
+| F24 | Pressing "Apply" under the table of obstacles marks all values as the user's own | Guessed heights then look known, and objects no longer follow the terrain when they are moved. Older than this step. Found by the independent review | Open |
+| F25 | After the place is changed, objects keep the ground heights of the old place | Until "Set heights from the terrain" is pressed. Found by the independent review | Open |
 
 ### 30 December 2026: planning step 6
 
@@ -457,6 +463,19 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D231 | The walk through the owner's points was done at the exact place on the development computer, in Chromium and Firefox. Only the rounded place is published | The owner chose rounded coordinates. The outcome was the same in both browsers: 206 buildings and 15 forests in under 2 seconds each with outlines already on the computer, and no errors | Developer |
 | D232 | Changes made on the map before the last one is answered wait in a queue, and are drawn at once. Several moves of the same object in a row count as one. Opening another site empties the queue | There was room for one change only, and the next step counted from an old place (F18). This replaces the last sentence of D173 for changes. A click that only selects still waits | Developer |
 | D233 | Browser tests that fail under load are looked into, and not only repeated | Three such failures looked like an overloaded computer, and two causes were faults in the tool (F18, F19) | Developer |
+
+### 30 December 2026: after the independent review of step 6
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D234 | Around every drawn house part, 5 m are kept free of forest in the calculation, the map and the 3D view, whatever was drawn first. The forest in the project itself stays as it was | The order of the steps must not decide the result (F20). If the house moves, the forest closes again behind it. This adds to D225 | Developer |
+| D235 | A building from OpenStreetMap that overlaps the user's house by more than 1 m is not created, and the page says so | Cutting the house out would need a guess about the height of the rest, right beside the panels (F21). This adds to D209 | Developer |
+| D236 | What was created is remembered as it was then, until another project is opened. It is not created again after it was moved or removed by hand, and the button removes moved objects too. In a project that was opened again, moved buildings are recognised by their exact outline | The help text promises that nothing is created twice | Developer |
+| D237 | What stands on a house part moves up and down with it. What stands on a roof without a drawn house keeps its height | Otherwise a chimney hung in the air or fell to the ground when heights were set. This corrects D196 | Developer |
+| D238 | Panels inside a building or forest give a warning beside the map, in the result and on the command line | No sun reaches them, which is nearly always a mistake in the drawing. It catches what the other rules do not | Developer |
+| D239 | While a removal on the map waits for its answer, other changes are ignored, except additions | The numbers of the objects change with the answer, so a change could hit the wrong one. This adds to D232 | Developer |
+| D240 | In 3D, shadows are raised where the drawn ground would hide them. Their place does not change | The ground is drawn with flat pieces (F22) | Developer |
+| D241 | With the terrain left out, the pages say that the ground is flat and mountains are missing. A forest whose clearings leave no trees is refused | The views must never look like a place without mountains, and an empty forest broke the page | Developer |
 
 ## Waiting for the owner
 

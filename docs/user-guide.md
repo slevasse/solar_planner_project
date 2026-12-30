@@ -50,15 +50,15 @@ With the keyboard: Tab goes from object to object, Enter selects one, the arrow 
 Beside the map, choose a distance from 50 to 500 m. The outlines come from OpenStreetMap.
 
 - **Create all buildings** makes every building within the distance give shade. Many have no known height and get 5 m, so check the ones nearest to your panels. If you have not drawn your house, the building at the centre is left for you: say below the map whether it is your house or a neighbour's.
-- **Create forests** does the same for forests, with a clearing around the house. OpenStreetMap rarely knows how tall the trees are, so most forests get 20 m. If it does not know the kind of tree either, the forest counts as one that loses its leaves in winter. Correct this for the nearest forests.
+- **Create forests** does the same for forests. OpenStreetMap rarely knows how tall the trees are, so most forests get 20 m. If it does not know the kind of tree either, the forest counts as one that loses its leaves in winter. Correct this for the nearest forests.
 
-What you have drawn already is not created twice. If you do not like the outcome, one button removes all created buildings, and another all created forests.
+What you have drawn already is not created twice, and a building or forest that you moved does not come back at its old place. A building that would cover your house is not created. This happens when OpenStreetMap has one outline for a whole row of houses. If a part beside yours is higher than your roof, draw that part. If you do not like the outcome, one button removes all created buildings, and another all created forests.
 
-A forest is one object: an outline, a height above the ground that its top follows, and how much light it lets through. Without a value of your own, that is 4% with leaves, 36% without, and 1% for evergreens. Draw single trees where one tree matters.
+A forest is one object: an outline, a height above the ground that its top follows, and how much light it lets through. Without a value of your own, that is 4% with leaves, 36% without, and 1% for evergreens. Draw single trees where one tree matters. Around the house that you drew, 5 m always stay free of forest, also when you draw or move the house later. If panels end up inside a building or a forest, the page says so.
 
 ### The ground
 
-The ground follows the terrain, which is known in cells of 30 m. Close to the house, it is drawn as an even slope. New objects stand on the ground, at the lowest point under them, so that their walls reach it on every side. A height that you type yourself stays. For projects from an older version, press **Set heights from the terrain** once. This can change the shade.
+The ground follows the terrain, which is known in cells of 30 m. Close to the house, it is drawn as an even slope. New objects stand on the ground, at the lowest point under them, so that their walls reach it on every side. A height that you type yourself stays. For projects from an older version, press **Set heights from the terrain** once. What stands on the roof, such as a chimney, moves with the house. This can change the shade.
 
 ## Read the result
 

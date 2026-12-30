@@ -236,6 +236,34 @@ def test_changes_to_several_objects_all_arrive_while_python_is_slow(editor):
     assert len(editor.obstacles) == 3
 
 
+@pytest.mark.parametrize("second", ["remove", "move"])
+def test_after_a_waiting_removal_no_other_object_is_hit(editor, second):
+    """An addition and a removal give the old count again, but not the old numbers."""
+    page = editor.page
+    for x in (-14, 14, 26):
+        page.locator("[data-tool=building]").click()
+        house = editor.shape(HOUSE).bounding_box()
+        scale = house["width"] / 12
+        editor.does(lambda: page.mouse.click(
+            house["x"] + house["width"] / 2 + x * scale / 2, house["y"] - 40))
+    before = editor.obstacles
+    page.get_by_text("Slow", exact=True).click()
+    page.wait_for_timeout(1500)
+    free = editor.on_map(0.1, 0.9)
+    page.locator("[data-tool=tree]").click()
+    page.mouse.click(*free)
+    for name, keys in (("obstacles[0]", ["Delete"]),
+                       ("obstacles[1]", ["Delete"] if second == "remove" else ["Shift+ArrowDown"] * 2)):
+        editor.shape(name).focus()
+        page.keyboard.press("Enter")
+        for key in keys:
+            page.keyboard.press(key)
+    page.wait_for_timeout(5000)
+    left = editor.obstacles
+    assert before[2] in left  # it was never touched
+    assert before[0] not in left and len(left) in (2, 3)
+
+
 def test_a_refused_change_goes_back_and_the_map_still_answers(editor):
     editor.page.locator("[data-tool=shape]").click()
     corners = [editor.on_map(*at) for at in ((0.75, 0.05), (0.95, 0.05), (0.95, 0.3), (0.75, 0.3))]

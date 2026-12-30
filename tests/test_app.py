@@ -16,7 +16,7 @@ import pvviability.app  # noqa: E402
 from pvviability.analysis import Sources  # noqa: E402
 from pvviability.app import folders, state  # noqa: E402
 from pvviability.elevation import Ground  # noqa: E402
-from pvviability.project import Forest, load_project, with_value  # noqa: E402
+from pvviability.project import Building, Forest, load_project, with_value  # noqa: E402
 from pvviability.words import text  # noqa: E402
 
 MAIN = Path(pvviability.app.__file__).parent / "main.py"
@@ -823,6 +823,84 @@ def test_forests_are_created_in_one_step_and_removed_again(app, monkeypatch):
     assert "nothing of this kind" in shown(app)
     press(app, text("remove_created_forests", count=1))
     assert app.session_state.project == before and not app.exception
+
+
+def test_a_forest_made_before_the_house_leaves_the_roof_free(app, monkeypatch):
+    """The order that the page itself leads to: buildings, forests, and then "My house"."""
+    from pvviability.app import roof
+    from pvviability.geo import to_map
+    from pvviability.outlines import Outline, Wood
+
+    def corners(place, x1, y1, x2, y2):
+        return tuple(to_map(place, x, y) for x, y in ((x1, y1), (x2, y1), (x2, y2), (x1, y2)))
+
+    monkeypatch.setattr(roof, "buildings_near", lambda place, *_: [
+        Outline(corners(place, 2, 2, 26, 12), None, ""), Outline(corners(place, 60, 0, 70, 9), 6.0, "")])
+    monkeypatch.setattr(roof, "forests_near", lambda place, *_: [
+        Wood(corners(place, -90, -90, 90, 90), (), None, None, "")])
+    with_house_drawn(app)
+    press(app, text("remove_selected"))
+    press(app, text("create_buildings"))
+    press(app, text("create_forests"))
+    # The own building is still selected, or can be chosen again.
+    field(app, text("selected")).set_value("outline[0]").run()
+    press(app, text("outline_house"))
+    from pvviability.house import with_house
+    from pvviability.shading import forest_area
+    from pvviability.standing import base_of
+    import shapely
+
+    project = with_house(app.session_state.project)
+    [wood] = [o for o in project.obstacles if isinstance(o, Forest)]
+    assert forest_area(wood).distance(shapely.Polygon(base_of(project.house[0]))) > 4.9
+    # Moved by hand, removed by hand, and created again.
+    building = next(i for i, o in enumerate(project.obstacles) if not isinstance(o, Forest))
+    field(app, text("selected")).set_value(f"obstacles[{building}]").run()
+    field(app, text("field.obstacles.x_m") + " (m)").set_value(75.0).run()
+    before = app.session_state.project
+    press(app, text("create_buildings"))
+    assert app.session_state.project == before and not app.exception
+    field(app, text("selected")).set_value(f"obstacles[{building}]").run()
+    press(app, text("remove_selected"))
+    before = app.session_state.project
+    press(app, text("create_buildings"))
+    assert app.session_state.project == before and not app.exception
+
+
+def test_the_page_says_when_panels_are_inside_an_obstacle(app):
+    with_house_drawn(app)
+    press(app, "Next")
+    [b for b in app.button if b.label == text("fill")][0].click().run()
+    assert "Big barn" not in shown(app)
+    s = app.session_state
+    s.project = replace(s.project, obstacles=(Building("Big barn", 0, 0, 40, 40, 15),))
+    app.run()
+    assert "Big barn" in shown(app) and not app.exception
+
+
+def test_left_out_mountains_are_mentioned_beside_the_views(app):
+    with_house_drawn(app)
+    app.session_state.settings.terrain = "none"
+    app.run()
+    assert text("terrain_left_out") in shown(app)
+    press(app, "Next")
+    [b for b in app.button if b.label == text("fill")][0].click().run()
+    visit(app, "site")
+    assert text("terrain_left_out") in shown(app) and not app.exception
+
+
+def test_clearings_that_leave_no_forest_are_refused(app):
+    with_house_drawn(app)
+    s = app.session_state
+    s.project = replace(s.project, obstacles=(
+        Forest("Wood", ((30.0, 0.0), (80.0, 0.0), (80.0, 40.0), (30.0, 40.0))),))
+    s.selected = "obstacles[0]"
+    app.run()
+    before = app.session_state.project
+    label = text("field.obstacles.holes")
+    [x for x in app.text_input if x.label.startswith(label)][0].set_value(
+        "29,-1 90,-1 90,60 29,60").run()
+    assert app.session_state.project == before and app.error and not app.exception
 
 
 def test_help_credits_everyone_whose_work_is_used(app):

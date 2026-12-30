@@ -16,6 +16,7 @@ from .house import part_mesh, planes
 from .layout import panel_corners, panel_points
 from .project import (
     Building, Forest, Obstacle, Project, RoofPart, Shape, Tree, monthly_transparency)
+from .words import Message
 
 SKY_STEP_AZIMUTH_DEG = 3
 SKY_STEP_ELEVATION_DEG = 2
@@ -286,6 +287,30 @@ def outline_corners(obstacle: Building | Shape | Forest) -> np.ndarray:
     turn = np.radians(getattr(obstacle, "rotation_deg", 0))  # a forest has none
     clockwise = np.array([[np.cos(turn), np.sin(turn)], [-np.sin(turn), np.cos(turn)]])
     return outline @ clockwise.T
+
+
+def panels_in_obstacles(project: Project) -> list[Message]:
+    """Return a warning for every building or forest that has panels inside it.
+
+    No sun reaches them there, which is nearly always a mistake in the drawing. The surfaces must
+    have their place already.
+    """
+    found = []
+    for surface in project.surfaces:
+        middles = panel_corners(project, surface).mean(axis=1)
+        for o in project.obstacles:
+            if isinstance(o, Tree):
+                continue
+            area = forest_area(o) if isinstance(o, Forest) else shapely.Polygon(
+                outline_corners(o) + [o.x_m, o.y_m])
+            low = -np.inf if isinstance(o, Forest) else o.z_m
+            high = o.height_m + (0 if isinstance(o, Forest) else o.z_m)
+            inside = (shapely.contains_xy(area, *middles[:, :2].T)
+                      & (middles[:, 2] > low) & (middles[:, 2] < high))
+            if inside.any():
+                found.append(Message("warn_in_obstacle", count=int(inside.sum()),
+                                     name=surface.name, obstacle=o.name))
+    return found
 
 
 def _hits(project: Project, points, directions, ground, also_hidden=False):

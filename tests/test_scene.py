@@ -5,9 +5,10 @@ import pandas as pd
 import pytest
 from conftest import VALLEY, valley
 
-from pvviability.elevation import Elevation, Ground, horizon_from
+from pvviability.elevation import Elevation, Ground, ground_near, horizon_from
 from pvviability.localtime import timezone_of, to_local
-from pvviability.project import Building, Location, Project, Shape, Surface, Tree
+from pvviability.project import (
+    Building, Forest, Location, Project, RoofPart, Shape, Surface, Tree)
 from pvviability.scene import (
     contour_step, footed, land_in_sun, landscape, obstacle_mesh, panel_cells, shadow, sun_path,
     triangulate)
@@ -202,3 +203,46 @@ def test_the_landscape_agrees_with_the_horizon_at_the_house():
     (500, 2500, (100, 500)), (3, 43, (5, 20)), (10, 10, (5, 20)), (0, 8000, (500, 2000))])
 def test_contour_lines(low, high, steps):
     assert contour_step(low, high) == steps
+
+
+@pytest.mark.parametrize("far", [120, 250, 450])
+def test_shadows_lie_on_the_drawn_ground_and_not_under_it(far):
+    """The drawn ground is flat between its points, so it can stand higher than the real one."""
+    import shapely
+
+    from pvviability.scene_figure import preview_figure
+    from pvviability.standing import set_heights
+
+    ground, random = ground_near(valley()[0]), np.random.default_rng(2)
+    turn, away = random.uniform(0, 2 * np.pi, 60), np.sqrt(random.uniform(25**2, far**2, 60))
+    many = tuple(Building(f"B{i}", float(d * np.sin(t)), float(d * np.cos(t)), 12, 9, 7,
+                          rotation_deg=float(20 * i % 180)) for i, (t, d) in enumerate(zip(turn, away)))
+    forest = Forest("Wood", ((0, 0), (90, 10), (80, 90), (10, 70)), x_m=0.3 * far, y_m=0.3 * far)
+    project = Project("Valley", VALLEY, (), house=(RoofPart("House", 0, 0, 12, 9, 5),),
+                      obstacles=(*many, forest))
+    figure = preview_figure(set_heights(project, ground)[0],
+                            pd.Timestamp("2026-06-21 16:00", tz="Europe/Paris"), ground=ground)
+    points = random.uniform(-far - 40, far + 40, (30_000, 2))
+
+    def highest(traces):
+        found = np.full(len(points), -np.inf)
+        for trace in traces:
+            corners = np.column_stack([trace.x, trace.y, trace.z]).astype(float)[
+                np.column_stack([trace.i, trace.j, trace.k])]
+            at, which = shapely.STRtree(shapely.polygons(corners[..., :2])).query(
+                shapely.points(points), predicate="intersects")
+            a, b, c = corners[which].transpose(1, 0, 2)
+            twice = np.cross(b - a, c - a)
+            fine = np.abs(twice[:, 2]) > 1e-6
+            at, a, normal = at[fine], a[fine], twice[fine]
+            away = points[at] - a[:, :2]
+            z = a[:, 2] - (away * normal[:, :2]).sum(axis=1) / normal[:, 2]
+            np.maximum.at(found, at, z)
+        return found
+
+    shaded = highest(t for t in figure.data if t.name == "Shadow")
+    drawn = highest(t for t in figure.data if t.name == "Ground")
+    seen = np.isfinite(shaded) & np.isfinite(drawn)  # a long shadow may leave the picture
+    assert seen.sum() > 300
+    assert (drawn > shaded)[seen].mean() < 0.01
+    assert (shaded[seen] - drawn[seen]).max() < 0.02 * far  # and they do not float

@@ -7,16 +7,18 @@ import math
 from dataclasses import dataclass, replace
 
 import numpy as np
+import shapely
 
 from .layout import Mesh, axes, panel_corners, panel_count, panel_size
 from .project import (
-    ROOFS, Project, ProjectError, RoofPart, Surface, _check_number, with_value, without)
+    ROOFS, Forest, Project, ProjectError, RoofPart, Surface, _check_number, with_value, without)
 from .words import Message
 
 LIFT_M = 0.05       # panels stand this far out from the roof
 TOLERANCE_M = 1e-3
 INSIDE_M = 0.1      # panels less deep than this in the house may just be lying on its roof
 TOUCH_M = 0.01      # parts that only touch are not in each other's way
+CLEARING_M = 5.0    # no forest stands closer to the house than this
 OFFSETS = 8         # starting heights to try within one row, when a face is filled
 
 # The direction that each face looks in, clockwise from the length of its part.
@@ -104,7 +106,8 @@ def _polygon(corners, normal, right, up) -> np.ndarray:
 def with_house(project: Project) -> Project:
     """Return the project with the place and size of every surface that belongs to a house part.
 
-    Panels in rows of their own on a flat roof keep their pitch and direction.
+    Panels in rows of their own on a flat roof keep their pitch and direction. Forests get a
+    clearing around the house.
     """
     if not project.house and all(s.part is None for s in project.surfaces):
         return project
@@ -112,8 +115,47 @@ def with_house(project: Project) -> Project:
     sources = {f"surfaces[{i}].{name}": "house"
                for i, s in enumerate(project.surfaces) if s.part is not None
                for name in DERIVED if name not in ("tilt_deg", "azimuth_deg") or not _own_rows(s)}
-    return replace(project, surfaces=tuple(_placed(project, s) for s in project.surfaces),
-                   sources=project.sources | sources)
+    return with_clearings(replace(
+        project, surfaces=tuple(_placed(project, s) for s in project.surfaces),
+        sources=project.sources | sources))
+
+
+def with_clearings(project: Project) -> Project:
+    """Return the project with a clearing around the house in every forest.
+
+    So it does not matter whether the house or the forest was drawn first. The forest that the
+    user drew is kept in the project itself, and closes again when the house is moved. A forest
+    without any trees left is taken out.
+    """
+    for i in reversed(range(len(project.obstacles))):
+        old = project.obstacles[i]
+        if not isinstance(old, Forest):
+            continue
+        new = clear_of_house(old, project.house)
+        if new is None:
+            project = without(project, "obstacles", i)
+        elif new != old:
+            project = with_value(project, f"obstacles[{i}].holes", new.holes, "house")
+    return project
+
+
+def clear_of_house(forest: Forest, house: tuple[RoofPart, ...]) -> Forest | None:
+    """Return a forest with a clearing around every house part that it reaches, or None if no
+    trees are left."""
+    from .shading import forest_area  # it needs this module
+
+    for part in house:
+        around = replace(part, length_m=part.length_m + 2 * CLEARING_M,
+                         width_m=part.width_m + 2 * CLEARING_M)
+        turn = math.radians(part.rotation_deg)
+        along = np.array([math.sin(turn), math.cos(turn)]) * around.length_m / 2
+        across = np.array([math.cos(turn), -math.sin(turn)]) * around.width_m / 2
+        corners = np.array([part.x_m, part.y_m]) + [
+            -across - along, across - along, across + along, along - across]
+        if forest_area(forest).intersection(shapely.Polygon(corners)).area > 0.01:
+            hole = tuple((float(x), float(y)) for x, y in corners - [forest.x_m, forest.y_m])
+            forest = replace(forest, holes=(*forest.holes, hole))
+    return None if forest_area(forest).area < 0.01 else forest
 
 
 def panels_that_fit(project: Project, surface: Surface) -> np.ndarray:

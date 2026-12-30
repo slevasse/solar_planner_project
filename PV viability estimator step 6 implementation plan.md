@@ -229,10 +229,10 @@ create_forests(project, woods, radius_m, name) -> Created
 
 ### Task 47: Guides, checks and review
 
-- [ ] User guide, calculations page (ground, horizon distance, forests, F15), README, Help page, CONTRIBUTING, release checklist, an example with a forest.
-- [ ] Browser tests in Chromium and Firefox, the accessibility check, licence check, and the speeds with 200 buildings.
-- [ ] Walk through the owner's points at the test site in a browser.
-- [ ] One independent review of the whole step, one round of fixes, and the full test suite.
+- [x] User guide, calculations page (ground, horizon distance, forests, F15), README, Help page, CONTRIBUTING, release checklist, an example with a forest.
+- [x] Browser tests in Chromium and Firefox, the accessibility check, licence check, and the speeds with 200 buildings.
+- [x] Walk through the owner's points at the test site in a browser.
+- [x] One independent review of the whole step, one round of fixes, and the full test suite.
 
 ## Answers from the owner
 

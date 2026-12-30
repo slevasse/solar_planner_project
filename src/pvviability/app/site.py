@@ -101,6 +101,8 @@ def terrain_note() -> None:
     s = st.session_state
     found = land()
     if found is None:
+        if None not in (s.project.location.latitude, s.project.location.longitude):
+            st.caption(t("terrain_left_out" if s.project.horizon_deg is None else "ground_left_out"))
         return
     if found.job.running:
         _wait_for_land()

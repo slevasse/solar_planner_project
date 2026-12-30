@@ -134,6 +134,7 @@ class Editor {
   change(what, seen = this.data.counts) {
     what = { ...what, seen }
     if (this.waiting) {
+      if (what.do !== "add" && this.removing()) return this.draw() // its number will mean another object
       const last = this.queue.at(-1)
       if (what.do === "move" && last?.do === "move" && last.id === what.id) this.queue.pop()
       this.queue.push(what)
@@ -144,6 +145,10 @@ class Editor {
     if (what.do !== "move") this.expected = undefined
     const corners = (what.corners || []).map(p => this.onMap(p))
     this.send({ change: { ...what, corners, revision: this.data.revision }, selected: this.selected, seen })
+  }
+
+  removing() {
+    return [this.sent, ...this.queue].some(what => what?.do === "remove")
   }
 
   /* Draw a move that Python does not know yet, so that the next step starts from there. */
@@ -157,7 +162,7 @@ class Editor {
   }
 
   select(id, seen = this.data.counts) {
-    if (id === this.selected) return
+    if (id === this.selected || this.removing()) return
     this.selected = this.expected = id
     this.expectedIn = seen
     this.draw()

@@ -108,7 +108,8 @@ def test_a_height_that_is_only_a_default_never_buries_the_building():
 def test_what_stands_on_the_roof_stays_there():
     chimney = Building("Chimney", 1, 1, 0.6, 0.6, 1.5, z_m=6)
     project = site(chimney, house=(RoofPart("House", 0, 0, 12, 8, 4),))
-    assert set_heights(project, Ground(0, -0.3))[0].obstacles == (chimney,)
+    moved = set_heights(project, Ground(0, -0.3))[0]
+    assert moved.obstacles[0].z_m - moved.house[0].z_m == pytest.approx(6)
 
 
 def test_parts_of_one_house_stay_level_with_each_other():
@@ -137,3 +138,25 @@ def test_the_valley_has_no_floating_buildings():
     for o in moved.obstacles:
         corners = base_of(o)
         assert o.z_m <= ground.at(*corners.T).min() + 1e-6
+
+
+def test_a_chimney_moves_with_its_house():
+    chimney = Building("Chimney", 1, 1, 0.6, 0.6, 1.5, z_m=6)
+    project = site(chimney, house=(RoofPart("House", 0, 0, 12, 8, 4),))
+    moved, old = set_heights(project, Ground(0, -0.3))
+    assert moved.house[0].z_m == -1.8 and moved.obstacles[0].z_m == pytest.approx(4.2)
+    assert set_heights(moved, Ground(0, -0.3), old)[0] == moved  # a second time changes nothing
+    assert restore_heights(moved, old) == project
+    # It also follows when the house alone changes its height.
+    away = with_value(moved, "house[0].y_m", 0.5)
+    after = follow(away, "house[0]", Ground(0, -0.3))
+    assert after.obstacles[0].z_m - after.house[0].z_m == pytest.approx(6)
+
+
+def test_a_chimney_on_a_roof_without_a_drawn_house_stays():
+    chimney = Building("Chimney", 0, 1, 0.6, 0.6, 1.5, z_m=5)
+    shed = Building("Shed", 30, 0, 4, 4, 3, z_m=5)
+    project = replace(site(chimney), obstacles=(chimney, shed), surfaces=(
+        Surface("Roof", 30, 180, panel_count=10, rows=2, z_m=3.0),))
+    moved, _ = set_heights(project, Ground(0.1, 0))
+    assert moved.obstacles[0] == chimney and moved.obstacles[1].z_m == pytest.approx(2.8)

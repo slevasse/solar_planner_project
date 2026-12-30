@@ -14,6 +14,7 @@ from folium.plugins import Draw
 from streamlit_folium import st_folium
 
 from .. import house
+from ..house import with_clearings
 from ..standing import follow, restore_heights, set_heights, stand
 from ..inputs import unit_of
 from ..layout import check_fit, roof_from_corners, suggest_rows
@@ -26,8 +27,8 @@ from ..project import (
     ROOFS, Building, Forest, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle)
 from ..scene import sun_position
 from ..scene_figure import preview_figure
-from ..shading import behind_terrain
-from ..words import number
+from ..shading import behind_terrain, panels_in_obstacles
+from ..words import number, translate
 from . import pictures
 from .site import (
     corners_from, direction, holes_from, shadow_ruler, sunlight, terrain_note, written_corners,
@@ -111,6 +112,11 @@ def _views() -> bool:
             st.caption(t("scene_note"))
         terrain_note()
         _heights()
+    clear = with_clearings(replace(
+        s.project, surfaces=tuple(house.drawable_surfaces(s.project).values()),
+        house=tuple(house.drawable_parts(s.project).values())))
+    for warning in panels_in_obstacles(clear):
+        st.warning(harmless(translate(warning, s.language)))
     if s.map_note:
         st.warning(s.map_note)
         s.map_note = None
@@ -148,11 +154,19 @@ def _from_openstreetmap() -> None:
         if s.created_note:
             st.success(s.created_note)
             s.created_note = None
-        for kind, created in s.created.items():
-            there = len(s.project.obstacles) - len(without_created(s.project, created).obstacles)
+        for kind in s.created:
+            left = without_created(s.project, _created(kind)).obstacles
+            there = len(s.project.obstacles) - len(left)
             if there:
                 st.button(t(f"remove_created_{kind}", count=there), icon=":material/undo:",
                           on_click=_remove_created, args=(kind,))
+
+
+def _created(kind: str, here: bool = False) -> tuple:
+    """Return what was created of one kind, as it was then. here leaves out other places."""
+    s = st.session_state
+    return tuple(o for place, o in s.created.get(kind, ())
+                 if not here or place == s.project.location)
 
 
 def _set_around(distance: int) -> None:
@@ -180,8 +194,9 @@ def _create_buildings(outlines: list[Outline]) -> None:
     own = own_building(s.project, outlines)
     mine = [] if own is None else [outlines[own]]
     others = [o for i, o in enumerate(outlines) if i != own]
-    made = create_buildings(s.project, others, ground(), t("map_building"))
-    _take_over("buildings", made, [("unknown", made.unknown)])
+    made = create_buildings(s.project, others, ground(), t("map_building"),
+                            _created("buildings", here=True))
+    _take_over("buildings", made, [("unknown", made.unknown), ("on_house", made.on_house)])
     s.outlines = (s.project.location, mine) if mine else None
     if mine:
         s.selected = "outline[0]"
@@ -189,7 +204,8 @@ def _create_buildings(outlines: list[Outline]) -> None:
 
 
 def _create_forests(woods: list[Wood]) -> None:
-    made = create_forests(st.session_state.project, woods, t("map_forest"))
+    made = create_forests(st.session_state.project, woods, t("map_forest"),
+                          _created("forests", here=True))
     _take_over("forests", made, [("height", made.unknown), ("unsure", made.unsure)])
 
 
@@ -197,7 +213,7 @@ def _take_over(kind: str, made: Created, notes: list[tuple[str, int]]) -> None:
     """Keep what was created, and say what the user should know about it."""
     s = st.session_state
     new = made.project.obstacles[len(s.project.obstacles):]
-    s.created[kind] = new + s.created.get(kind, ())
+    s.created[kind] = (*s.created.get(kind, ()), *((s.project.location, o) for o in new))
     s.project, s.selected = made.project, None
     notes = [*notes, ("skipped", made.skipped), ("left_out", made.left_out)]
     s.created_note = " ".join([t(f"created_{kind}", count=made.added), *(
@@ -206,7 +222,8 @@ def _take_over(kind: str, made: Created, notes: list[tuple[str, int]]) -> None:
 
 def _remove_created(kind: str) -> None:
     s = st.session_state
-    s.project, s.selected = without_created(s.project, s.created.pop(kind)), None
+    s.project, s.selected = without_created(s.project, _created(kind)), None
+    del s.created[kind]
 
 
 def _use_outline(as_mine: bool) -> None:
