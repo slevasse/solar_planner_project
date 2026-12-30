@@ -92,6 +92,13 @@ def footed(mesh: Mesh, ground: Ground) -> Mesh:
     return Mesh(points, mesh.triangles)
 
 
+def joined(meshes: list[Mesh]) -> Mesh:
+    """Return several meshes as one."""
+    first = np.cumsum([0, *(len(m.vertices) for m in meshes[:-1])])
+    return Mesh(np.concatenate([m.vertices for m in meshes]),
+                np.concatenate([m.triangles + n for m, n in zip(meshes, first)]))
+
+
 def landscape_mesh(near: Elevation, reach_m: float = 5000) -> Mesh:
     """Return the land around the site, with heights from the ground at the site itself."""
     count = 2 * round(reach_m / LANDSCAPE_CELL_M) + 1

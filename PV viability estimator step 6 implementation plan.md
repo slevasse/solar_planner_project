@@ -59,12 +59,12 @@ hidden_by_terrain(project, obstacle, points) -> bool   # the whole object lies b
 _merged(meshes, names, colour, opacity) -> go.Mesh3d   # one trace, with the name of each object on hover
 ```
 
-- [ ] Test: with 5 random obstacles of every kind, with and without horizon, `direct_share` and `sky_share` return exactly the same numbers as a copy of today's code kept in the test.
-- [ ] Test: an obstacle that lies at least one sky step (2°) below the horizon in all its directions is skipped. One that rises above it anywhere is not.
-- [ ] Implement. An obstacle is also skipped if its top is not above the lowest point.
-- [ ] Test: with more than 30 obstacles, the 3D view has one trace for each colour and transparency, and hovering still names each object. Shadows of equal strength are one trace.
-- [ ] Map: with more than 30 objects, names show only on hover, on focus and for the selected object. The first view fits the house and what lies within 60 m of it.
-- [ ] Measure with the 212 buildings of the test site, and record it in the logbook. Goal: under 2 seconds for a weather year, and under 0.5 seconds for a change.
+- [x] Test: with 5 random obstacles of every kind, with and without horizon, `direct_share` and `sky_share` return exactly the same numbers as a copy of today's code kept in the test.
+- [x] Test: an obstacle that lies at least one sky step (2°) below the horizon in all its directions is skipped. One that rises above it anywhere is not.
+- [x] Implement. An obstacle is also skipped if its top is not above the lowest point.
+- [x] Test: with more than 30 obstacles, the 3D view has one trace for each colour and transparency, and hovering still names each object. Shadows of equal strength are one trace.
+- [x] Map: with more than 30 objects, names show only on hover, on focus and for the selected object. The first view fits the house and what lies within 60 m of it.
+- [x] Measure with the 212 buildings of the test site, and record it in the logbook. Goal: under 2 seconds for a weather year, and under 0.5 seconds for a change.
 
 ### Task 39: Horizon distance
 

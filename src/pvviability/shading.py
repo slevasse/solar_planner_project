@@ -35,8 +35,8 @@ def direct_share(project: Project, points: np.ndarray, sun: pd.DataFrame) -> np.
     month = sun.index.month.to_numpy()[up] - 1
     directions = sun_directions(azimuth, elevation)
     seen = np.ones((len(points), len(up)))
-    for hit, transparency in _hits(project, points, directions):
-        seen *= np.where(hit, np.asarray(transparency)[month], 1)
+    for near, hit, transparency in _hits(project, points, directions):
+        seen[:, near] *= np.where(hit, np.asarray(transparency)[month[near]], 1)
     if project.horizon_deg is not None:
         seen *= elevation >= _horizon_height(project, azimuth)
     share[:, up] = seen
@@ -66,11 +66,11 @@ def sky_share(project: Project, points: np.ndarray, normal: np.ndarray) -> np.nd
     result = np.empty((len(points), 12))
     known = {}  # months with the same transparencies share one calculation
     for month in range(12):
-        key = tuple(transparency[month] for _, transparency in hits)
+        key = tuple(transparency[month] for *_, transparency in hits)
         if key not in known:
             seen = np.ones((len(points), len(weight)))
-            for (hit, _), value in zip(hits, key):
-                seen[hit] *= value
+            for (near, hit, _), value in zip(hits, key):
+                seen[:, near] *= np.where(hit, value, 1)
             known[key] = seen @ (weight * open_sky) / weight.sum()
         result[:, month] = known[key]
     return result
@@ -90,8 +90,9 @@ def blocked_sky(project: Project, azimuth_deg: np.ndarray, elevation_deg: np.nda
     above_level = np.maximum(elevation_deg, 0.01)  # crosses() needs rays that climb
     azimuth, elevation = (grid.ravel() for grid in np.meshgrid(azimuth_deg, above_level))
     seen = np.ones((len(points), len(azimuth)))
-    for hit, transparency in _hits(project, points, sun_directions(azimuth, elevation)):
-        seen *= np.where(hit, transparency[month - 1], 1)
+    for near, hit, transparency in _hits(project, points, sun_directions(azimuth, elevation),
+                                         also_hidden=True):
+        seen[:, near] *= np.where(hit, transparency[month - 1], 1)
     return 1 - seen.mean(axis=0).reshape(len(elevation_deg), len(azimuth_deg))
 
 
@@ -118,6 +119,23 @@ def crosses(obstacle: Obstacle, points: np.ndarray, directions: np.ndarray) -> n
 
     Every direction must point above the horizontal.
     """
+    return _whole(_crossing(obstacle, points, directions), points, directions)
+
+
+def crosses_part(part: RoofPart, points: np.ndarray, directions: np.ndarray) -> np.ndarray:
+    """Return whether each ray crosses a part of the house."""
+    return _whole(_crossing_part(part, points, directions), points, directions)
+
+
+def _whole(crossing, points, directions) -> np.ndarray:
+    near, hit = crossing
+    every = np.zeros((len(points), len(directions)), dtype=bool)
+    every[:, near] = hit
+    return every
+
+
+def _crossing(obstacle: Obstacle, points, directions) -> tuple[np.ndarray, np.ndarray]:
+    """Return the numbers of the directions that pass near, and which of those rays cross."""
     base = np.array([obstacle.x_m, obstacle.y_m, obstacle.z_m])
     middle = base + [0, 0, obstacle.height_m / 2]
     if isinstance(obstacle, Tree):
@@ -131,8 +149,7 @@ def crosses(obstacle: Obstacle, points: np.ndarray, directions: np.ndarray) -> n
                  lambda d: _crosses_prism(corners + base[:2], obstacle, points, d))
 
 
-def crosses_part(part: RoofPart, points: np.ndarray, directions: np.ndarray) -> np.ndarray:
-    """Return whether each ray crosses a part of the house."""
+def _crossing_part(part: RoofPart, points, directions) -> tuple[np.ndarray, np.ndarray]:
     corners = part_mesh(part).vertices
     middle = (corners.min(axis=0) + corners.max(axis=0)) / 2
     reach = np.linalg.norm(corners - middle, axis=1).max()
@@ -166,14 +183,49 @@ def outline_corners(obstacle: Building | Shape) -> np.ndarray:
     return outline @ clockwise.T
 
 
-def _hits(project: Project, points, directions):
-    """Yield which rays each obstacle and panel row blocks, with its monthly transparency."""
+def _hits(project: Project, points, directions, also_hidden=False):
+    """Yield the directions that each obstacle and panel row can block, which rays it does block,
+    and its monthly transparency. What the terrain hides is left out, unless it is asked for."""
     for obstacle in project.obstacles:
-        yield crosses(obstacle, points, directions), monthly_transparency(obstacle)
+        if also_hidden or not hidden_by_terrain(project, obstacle, points):
+            yield *_crossing(obstacle, points, directions), monthly_transparency(obstacle)
     for part in project.house:
-        yield crosses_part(part, points, directions), (0.0,) * 12
+        yield *_crossing_part(part, points, directions), (0.0,) * 12
+    every = np.arange(len(directions))
     for corners in free_standing_rows(project):
-        yield _crosses_rectangle(corners, points, directions), (0.0,) * 12
+        yield every, _crosses_rectangle(corners, points, directions), (0.0,) * 12
+
+
+def hidden_by_terrain(project: Project, obstacle: Obstacle, points: np.ndarray) -> bool:
+    """Return whether an obstacle lies wholly behind the horizon, seen from all points.
+
+    Then it changes nothing. One sky step is kept as a margin, because the calculation also
+    counts parts of a step.
+    """
+    if isinstance(obstacle, Tree):
+        reach = (obstacle.crown_diameter_m + obstacle.trunk_diameter_m) / 2
+    else:
+        reach = np.hypot(*outline_corners(obstacle).T).max()
+    above = obstacle.z_m + obstacle.height_m - points[:, 2].min()
+    if above <= 0:
+        return True  # every ray climbs from the points
+    if project.horizon_deg is None:
+        return False
+    middle = points[:, :2].mean(axis=0)
+    reach += np.hypot(*(points[:, :2] - middle).T).max()
+    way = np.array([obstacle.x_m, obstacle.y_m]) - middle
+    distance = np.hypot(*way)
+    if distance <= reach + 0.01:
+        return False
+    half = np.degrees(np.arcsin(reach / distance))
+    azimuth = np.degrees(np.arctan2(*way)) + np.linspace(-half, half, 2 + int(2 * half))
+    # Between the listed directions the horizon is a straight line, so its lowest point is at one.
+    steps = np.arange(len(project.horizon_deg)) * 360 / len(project.horizon_deg)
+    turned = np.abs((steps - azimuth.mean() + 180) % 360 - 180)
+    lowest = min(_horizon_height(project, azimuth % 360).min(),
+                 min((h for h, t in zip(project.horizon_deg, turned) if t <= half), default=90))
+    highest = np.degrees(np.arctan(above / (distance - reach)))
+    return bool(highest + SKY_STEP_ELEVATION_DEG < lowest)
 
 
 def _horizon_height(project: Project, azimuth_deg):
@@ -182,18 +234,15 @@ def _horizon_height(project: Project, azimuth_deg):
                      period=360)
 
 
-def _near(middle, radius, points, directions, test) -> np.ndarray:
+def _near(middle, radius, points, directions, test) -> tuple[np.ndarray, np.ndarray]:
     """Run a test only for directions that pass near a sphere around the obstacle."""
     centre = points.mean(axis=0)
     spread = np.linalg.norm(points - centre, axis=1).max()
     offset = middle - centre
     along = (directions @ offset).clip(0)
     distance = np.linalg.norm(offset - along[:, None] * directions, axis=1)
-    near = distance <= radius + spread + 1e-6
-    hit = np.zeros((len(points), len(directions)), dtype=bool)
-    if near.any():
-        hit[:, near] = test(directions[near])
-    return hit
+    near = np.flatnonzero(distance <= radius + spread + 1e-6)
+    return near, (test(directions[near]) if len(near) else np.zeros((len(points), 0), dtype=bool))
 
 
 def _inside_heights(points, directions, bottom, top):

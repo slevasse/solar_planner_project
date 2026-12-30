@@ -11,7 +11,7 @@ from .elevation import Elevation, Ground
 from .house import drawable_parts, drawable_surfaces, part_mesh, with_house
 from .project import Project, Tree, monthly_transparency
 from .scene import (
-    Mesh, footed, house_mesh, landscape_mesh, obstacle_mesh, panel_cells, shadow, sun_path,
+    Mesh, footed, house_mesh, joined, landscape_mesh, obstacle_mesh, panel_cells, shadow, sun_path,
     sun_position)
 from .shading import free_standing_rows
 from .words import month_names, text
@@ -24,6 +24,7 @@ GROUND = np.array([226, 232, 214])
 SHADE = np.array([120, 128, 118])
 LIT = np.array([46, 110, 190])
 DARK = np.array([18, 26, 46])
+MANY = 30                   # objects. More are drawn as a few traces, or the view gets slow
 LANDSCAPE_M = 5000
 LAND = [[0, "#c9dcb8"], [0.35, "#9dbb86"], [0.7, "#b8a483"], [1, "#efece6"]]
 
@@ -124,9 +125,17 @@ class _Scene:
 
         self.fixed = [_ground(self.centre, self.reach, ground, text("ground", language)),
                       _north(self.centre, self.reach, ground, text("north", language))]
-        self.fixed += [_draw(m, o.name, "#5d8a4a" if isinstance(o, Tree) else "#b9a48c",
-                             opacity=max(0.1, 1 - c))
-                       for m, o, c in zip(meshes, project.obstacles, clear)]
+        looks = [("#5d8a4a" if isinstance(o, Tree) else "#b9a48c", max(0.1, 1 - c))
+                 for o, c in zip(project.obstacles, clear)]
+        names = [o.name for o in project.obstacles]
+        if len(meshes) <= MANY:
+            self.fixed += [_draw(m, name, colour, opacity=opacity)
+                           for m, name, (colour, opacity) in zip(meshes, names, looks)]
+        else:
+            for look in dict.fromkeys(looks):
+                same = [i for i, other in enumerate(looks) if other == look]
+                self.fixed.append(_merged([meshes[i] for i in same], [names[i] for i in same],
+                                          *look))
         self.fixed += [_draw(m, text("house", language), "#d9cbb8") for m in houses if m]
         self.fixed += [_draw(m, part.name, "#d9cbb8") for m, part in zip(parts, house)]
         if project.horizon_deg is not None:
@@ -139,6 +148,8 @@ class _Scene:
         # shade there. Plotly cuts long shadows off at the edge of the view.
         rows = list(free_standing_rows(project))
         self.casts += [(_cell_mesh(np.array(rows)), 0.0)] if rows else []
+        self.casts = [(joined([m for m, c in self.casts if c == share]), share)
+                      for share in dict.fromkeys(c for _, c in self.casts)]
 
     def moving(self, i, complete=True):
         """Return what changes with time. Playback steps leave out what stays the same."""
@@ -207,6 +218,14 @@ def _draw(mesh: Mesh, name: str, colour, opacity: float = 1.0, flat: bool = Fals
     light = {"ambient": 1, "diffuse": 0, "specular": 0} if flat else {"ambient": 0.6}
     return go.Mesh3d(x=x, y=y, z=z, i=i, j=j, k=k, name=name, color=colour, opacity=opacity,
                      flatshading=True, lighting=light, hoverinfo="name", **more)
+
+
+def _merged(meshes: list[Mesh], names: list[str], colour, opacity: float) -> go.Mesh3d:
+    """Draw many objects as one, with the name of each where the user points."""
+    trace = _draw(joined(meshes), names[0], colour, opacity)
+    trace.text = [name for m, name in zip(meshes, names) for _ in m.vertices]
+    trace.hoverinfo = "text"
+    return trace
 
 
 def _cell_mesh(corners: np.ndarray) -> Mesh:

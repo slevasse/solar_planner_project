@@ -355,6 +355,14 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D183 | Add shapely (BSD-3-Clause) for cutting and joining outlines | Forests in OpenStreetMap come in pieces, with clearings, and reach for kilometres. Own code for this would be long and easy to get wrong | Developer |
 | D184 | Step 6 is built on its own branch on top of step 5, in one session, with an independent review at the end | The same way of working as the owner chose for step 5 | Developer |
 
+### 30 December 2026: step 6, many buildings
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D185 | An obstacle that lies wholly behind the mountains, or below the panels, is left out of the shade calculation, with a margin of 2° | It changes nothing there. Tests compare the result with the plain calculation, and every number is the same. With 212 buildings at the mountain site, a weather year takes 2.2 seconds instead of 9.3, and 19 years take 9. On flat land with the same buildings it is 5.3 and 26 seconds | Developer |
+| D186 | With more than 30 objects, those that look the same are drawn as one in 3D, and names on the map show only on hover or when selected. Shadows of equal strength are always drawn as one | 200 separate drawings make the browser slow, and 200 names hide the map. Pointing at an object still shows its name | Developer |
+| D187 | The map opens at the house and what lies within 60 m of it | With buildings out to 500 m, the house would be a dot | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

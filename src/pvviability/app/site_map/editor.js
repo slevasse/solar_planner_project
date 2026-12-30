@@ -7,6 +7,8 @@ const TILE_ZOOM = 19 // OpenStreetMap has no pictures beyond this, so they are e
 const LEAST_M = 0.3
 const TURN_PX = 34
 const STEP_M = 0.1
+const MANY = 30 // objects. With more, their names would cover the map
+const AROUND_M = 60 // the first view shows the house and what is this near
 
 const LOOK = {
   outline: { color: "#5c5c5c", fillColor: "#8d8d8d", fillOpacity: 0.25, weight: 2, dashArray: "5 4" },
@@ -93,7 +95,9 @@ class Editor {
     this.frame.style.height = `${data.height}px`
     if (!old || String(old.origin) !== String(data.origin)) {
       this.map.invalidateSize({ animate: false })
-      const corners = data.shapes.flatMap(s => s.corners)
+      const mine = data.shapes.filter(s => s.kind === "house" || s.kind === "surface")
+      const close = s => s.corners.some(([lat, lng]) => long(this.metres({ lat, lng })) < AROUND_M)
+      const corners = (mine.length ? [...mine, ...data.shapes.filter(close)] : data.shapes).flatMap(s => s.kind === "outline" && mine.length ? [] : s.corners)
       if (corners.length) this.map.fitBounds(L.latLngBounds(corners).pad(0.4), { maxZoom: 21, animate: false })
       else this.map.setView(data.origin, 20, { animate: false })
     }
@@ -267,7 +271,7 @@ class Editor {
     shape.layer.addTo(this.drawn)
     shape.details.forEach(d => d.layer.addTo(this.drawn))
     // The names of panels are long, and would cover each other.
-    const always = (shape.kind !== "surface" && shape.kind !== "outline") || chosen
+    const always = (shape.kind !== "surface" && shape.kind !== "outline" && this.shapes.length <= MANY) || chosen
     shape.layer.bindTooltip(element("span", "", shape.name), { permanent: always, direction: "center", className: "name", interactive: false })
     const node = shape.layer.getElement()
     node.shape = shape
