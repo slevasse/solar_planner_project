@@ -270,8 +270,11 @@ def _moment() -> pd.Timestamp:
     if behind_terrain(project, sun_position(s.project.location, moment))[0]:
         where += " " + t("sun_hidden")
     right.caption(where)
-    if project.horizon_deg is not None:
-        st.caption(sunlight(project, s.shade_day))
+    # The line comes with the terrain. Without a place of its own, it would push the map aside,
+    # and Streamlit would build a new one.
+    with st.container():
+        if project.horizon_deg is not None:
+            st.caption(sunlight(project, s.shade_day))
     return moment
 
 

@@ -47,6 +47,7 @@ def page(browser, address):
         page.wait_for_timeout(500)
     page.get_by_role("button", name="Next").click()
     page.locator(".site-map .map").wait_for()
+    page.first_map = page.locator(".site-map .map").element_handle()
     page.wait_for_timeout(1000)
     yield page
     assert errors == []
@@ -67,6 +68,13 @@ def test_the_ground_follows_the_stored_terrain(page):
     assert page.evaluate(TOP, "Ground") > 1
 
 
+def test_the_map_stays_when_the_terrain_arrives(page):
+    """A new map would forget the tool, the corners drawn so far, and the zoom."""
+    page.get_by_text("the sun reaches the house").wait_for()
+    page.wait_for_timeout(500)
+    assert page.first_map.evaluate("map => map.isConnected")
+
+
 def seconds_until_new_picture(page, act):
     before = page.evaluate(TOP, "House")
     act()
@@ -85,6 +93,17 @@ def test_from_a_drawn_house_to_panels_in_3d(page):
         i => i.getAttribute('aria-label') === 'House, east side' && i.value === '16')""")
 
 
+def resting_camera(page):
+    """Return the camera once it stood still for a second. It glides on after the hand lets go."""
+    seen = []
+    for _ in range(40):
+        seen.append(page.evaluate(CAMERA)["x"])
+        if len(seen) > 4 and max(seen[-5:]) - min(seen[-5:]) < 0.001:
+            break
+        page.wait_for_timeout(250)
+    return seen[-1]
+
+
 def test_a_change_is_seen_within_a_second_and_the_camera_stays(page):
     draw_house(page)
     page.wait_for_timeout(500)
@@ -94,15 +113,12 @@ def test_a_change_is_seen_within_a_second_and_the_camera_stays(page):
     page.mouse.down()
     page.mouse.move(middle[0] + 150, middle[1] + 20, steps=5)
     page.mouse.up()
-    page.wait_for_timeout(300)
-    turned = page.evaluate(CAMERA)["x"]
+    turned = resting_camera(page)
     assert turned < -0.5  # it was 0.8
     pitch = page.get_by_label("Pitch (°)", exact=True)
     pitch.fill("45")
     assert seconds_until_new_picture(page, lambda: pitch.press("Enter")) < 1
-    page.wait_for_timeout(300)
-    # On a slow computer, the view may still glide a little after the hand lets go.
-    assert page.evaluate(CAMERA)["x"] == pytest.approx(turned, abs=0.4)
+    assert resting_camera(page) == pytest.approx(turned, abs=0.4)
 
     box = page.locator(HOUSE).bounding_box()  # and a handle on the map
     handle = page.locator(".handle.size").nth(2).bounding_box()

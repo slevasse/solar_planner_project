@@ -1,6 +1,6 @@
 # PV viability estimator: requirements status
 
-30 December 2026, at the start of step 6. Two steps of Task 36 wait for the owner: the walk through the six requests, and the tests on GitHub. This compares the [requirements specification](PV%20viability%20estimator%20requirements%20specification.md) with what the tool does today. Tasks up to 25 are in the [plan for steps 2 to 4](PV%20viability%20estimator%20steps%202%20to%204%20implementation%20plan.md), up to 37 in the [plan for step 5](PV%20viability%20estimator%20step%205%20implementation%20plan.md), and later ones in the [plan for step 6](PV%20viability%20estimator%20step%206%20implementation%20plan.md).
+30 December 2026, at the end of step 6. Two steps of Task 36 wait for the owner: the walk through the requests, now also those of step 6, and the tests on GitHub. This compares the [requirements specification](PV%20viability%20estimator%20requirements%20specification.md) with what the tool does today. Tasks up to 25 are in the [plan for steps 2 to 4](PV%20viability%20estimator%20steps%202%20to%204%20implementation%20plan.md), up to 37 in the [plan for step 5](PV%20viability%20estimator%20step%205%20implementation%20plan.md), and later ones in the [plan for step 6](PV%20viability%20estimator%20step%206%20implementation%20plan.md).
 
 ## Summary
 
@@ -13,7 +13,7 @@
 | Validation | 4 | 0 | 5 | 0 | 9 |
 | **All** | 125 | 4 | 12 | 2 | 143 |
 
-The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. After them, what remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
+The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. Later that day the owner asked for shade from the mountains in every view, contour lines, buildings that always reach the ground, and all buildings and forests around in one step. That added seven more, and all are done. What remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
 - **Done:** works and is tested, for everything the tool covers so far. New parts must keep to it.
 - **Partly:** some of it works. The last column says what is missing.

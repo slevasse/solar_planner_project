@@ -196,6 +196,46 @@ def test_quick_changes_after_each_other_all_arrive(editor):
     assert editor.house["y_m"] == pytest.approx(10, abs=0.05)
 
 
+def test_no_step_is_lost_while_python_is_slow(editor):
+    """Steps are pressed while an earlier one is still on its way, over several answers."""
+    editor.shape(HOUSE).focus()
+    editor.does(lambda: editor.page.keyboard.press("Enter"))
+    editor.page.get_by_text("Slow", exact=True).click()
+    editor.page.wait_for_timeout(1500)
+    editor.shape(HOUSE).focus()
+    for _ in range(12):
+        editor.page.keyboard.press("Shift+ArrowUp")
+        editor.page.wait_for_timeout(150)
+    editor.page.wait_for_timeout(2500)
+    assert editor.house["y_m"] == pytest.approx(12, abs=0.05)
+
+
+def test_changes_to_several_objects_all_arrive_while_python_is_slow(editor):
+    """Three objects are moved, one of them twice, and one is added, before the first answers."""
+    page = editor.page
+    for x in (-14, 14):
+        page.locator("[data-tool=building]").click()
+        house = editor.shape(HOUSE).bounding_box()
+        scale = house["width"] / 12
+        editor.does(lambda: page.mouse.click(
+            house["x"] + house["width"] / 2 + x * scale / 2, house["y"] - 40))
+    before = editor.obstacles
+    page.get_by_text("Slow", exact=True).click()
+    page.wait_for_timeout(1500)
+    for name in (HOUSE, "obstacles[0]", "obstacles[1]", HOUSE):
+        editor.shape(name).focus()
+        page.keyboard.press("Enter")
+        page.keyboard.press("Shift+ArrowDown")
+    free = editor.on_map(0.1, 0.9)
+    page.locator("[data-tool=tree]").click()
+    page.mouse.click(*free)
+    page.wait_for_timeout(5000)
+    assert editor.house["y_m"] == pytest.approx(-2, abs=0.05)
+    assert [o["y_m"] for o in editor.obstacles[:2]] == pytest.approx(
+        [o["y_m"] - 1 for o in before], abs=0.05)
+    assert len(editor.obstacles) == 3
+
+
 def test_a_refused_change_goes_back_and_the_map_still_answers(editor):
     editor.page.locator("[data-tool=shape]").click()
     corners = [editor.on_map(*at) for at in ((0.75, 0.05), (0.95, 0.05), (0.95, 0.3), (0.75, 0.3))]

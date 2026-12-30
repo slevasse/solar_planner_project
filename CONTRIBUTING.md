@@ -35,7 +35,8 @@ python -m pytest tests/browser   # PVVIABILITY_BROWSER=firefox uses another brow
 | --- | --- |
 | Project file and its checks | `project.py`, `storage.py` |
 | Sunlight, shade and production | `weather.py`, `open_meteo.py`, `irradiance.py`, `layout.py`, `shading.py`, `production.py` |
-| House parts, terrain and building outlines | `house.py`, `elevation.py`, `geo.py`, `outlines.py` |
+| House parts, terrain and ground | `house.py`, `elevation.py`, `standing.py`, `geo.py` |
+| Buildings and forests from OpenStreetMap | `outlines.py` |
 | Use, battery and prices | `consumption.py`, `balance.py`, `prices.py`, `matching.py`, `value.py` |
 | Money and verdict | `rules.py`, `economics.py`, `verdict.py` |
 | All of it together | `analysis.py` |
@@ -49,4 +50,5 @@ python -m pytest tests/browser   # PVVIABILITY_BROWSER=firefox uses another brow
 - **Texts:** edit `data/texts_en.json` and `data/texts_sv.json`. A test checks that they match.
 - **A new language:** add a file with the same keys, and its name to `LANGUAGES` in `words.py`.
 - **A new country:** add a `rules_XX.json` file, and the country to `COUNTRIES` in `project.py`.
+- **A new kind of obstacle:** add a class to `project.py`, its shade to `shading.py`, its form to `scene.py` and its drawing to `app/site_map/`. The test `compare_shade` in `tests/test_site_map.py` checks that the map, the 3D view and the calculation agree.
 - **A new data source:** write a class with the same methods as `WeatherSource`, `HorizonSource` or `PriceSource`.

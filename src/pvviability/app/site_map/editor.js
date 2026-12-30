@@ -76,7 +76,8 @@ class Editor {
     this.watch = new ResizeObserver(() => this.map.invalidateSize({ animate: false }))
     this.watch.observe(this.frame)
     this.waiting = false // for the answer to the last change
-    this.later = null // a change made in the meantime
+    this.sent = null // that change
+    this.queue = [] // changes made in the meantime, sent one by one
   }
 
   remove() {
@@ -99,6 +100,7 @@ class Editor {
     this.data = data
     this.frame.style.height = `${data.height}px`
     if (!old || String(old.origin) !== String(data.origin)) {
+      this.queue = [] // they were meant for another site
       this.map.invalidateSize({ animate: false })
       const mine = data.shapes.filter(s => s.kind === "house" || s.kind === "surface")
       const close = s => s.corners.some(([lat, lng]) => long(this.metres({ lat, lng })) < AROUND_M)
@@ -114,13 +116,12 @@ class Editor {
     }
     this.toolbar()
     this.waiting = false
-    if (this.gesture) return // draws when the hand lets go
-    this.draw()
-    if (this.later) {
-      const next = this.later
-      this.later = null
+    this.sent = null
+    if (!this.gesture) this.draw() // else it draws when the hand lets go
+    if (this.queue.length) {
+      const next = this.queue.shift()
       this.change(next, next.seen)
-    } else if (this.unsent) {
+    } else if (this.unsent && !this.gesture) {
       this.unsent = false
       this.send({ selected: this.selected, seen: this.expectedIn })
     }
@@ -133,13 +134,26 @@ class Editor {
   change(what, seen = this.data.counts) {
     what = { ...what, seen }
     if (this.waiting) {
-      this.later = what.do === "move" && !(this.later && this.later.do !== "move") ? what : this.later
+      const last = this.queue.at(-1)
+      if (what.do === "move" && last?.do === "move" && last.id === what.id) this.queue.pop()
+      this.queue.push(what)
       return
     }
     this.waiting = true
+    this.sent = what
     if (what.do !== "move") this.expected = undefined
     const corners = (what.corners || []).map(p => this.onMap(p))
     this.send({ change: { ...what, corners, revision: this.data.revision }, selected: this.selected, seen })
+  }
+
+  /* Draw a move that Python does not know yet, so that the next step starts from there. */
+  ahead({ do: act, id, corners, seen }) {
+    const shape = act === "move" && this.shapes.find(s => s.id === id)
+    if (!shape || Object.keys(seen).some(group => this.data.counts[group] < seen[group])) return
+    const way = add(corners[0], shape.at[0], -1)
+    const whole = corners.length === shape.at.length && corners.every((p, k) => long(add(add(p, shape.at[k], -1), way, -1)) < 0.001)
+    if (whole) shape.moved = way
+    this.place(shape, corners, whole ? p => add(p, way) : null)
   }
 
   select(id, seen = this.data.counts) {
@@ -248,6 +262,7 @@ class Editor {
     }
     this.shapes = shapes.map(s => ({ ...s, seen: this.data.counts, at: s.corners.map(([lat, lng]) => this.metres({ lat, lng })) }))
     for (const shape of this.shapes) this.drawShape(shape)
+    for (const what of [this.sent, ...this.queue]) if (what) this.ahead(what)
     this.patterns()
     const chosen = this.shapes.find(s => s.id === this.selected)
     if (chosen) this.handles(chosen)

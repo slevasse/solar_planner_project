@@ -1,0 +1,21 @@
+{
+  "name": "Mountain house beside a forest",
+  "goal": "energy",
+  "location": {"latitude": 45.51, "longitude": 6.92},
+  "horizon_km": 30,
+  "house": [
+    {"name": "House", "x_m": 0, "y_m": 0, "length_m": 12, "width_m": 9,
+     "wall_height_m": 5, "roof": "gable", "pitch_deg": 30, "rotation_deg": 90}
+  ],
+  "surfaces": [
+    {"name": "South roof", "tilt_deg": null, "azimuth_deg": null, "panel_count": 14,
+     "rows": 2, "part": "House", "face": "right"}
+  ],
+  "obstacles": [
+    {"kind": "forest", "name": "Spruce forest", "x_m": 0, "y_m": 0, "height_m": 22, "evergreen": true,
+     "outline": [[-60, -110], [70, -120], [95, -40], [25, -30], [-15, -35], [-70, -25]],
+     "holes": [[[30, -80], [55, -80], [55, -60], [30, -60]]]},
+    {"kind": "building", "name": "Barn", "x_m": 22, "y_m": 4,
+     "length_m": 10, "width_m": 7, "height_m": 6}
+  ]
+}

@@ -345,6 +345,8 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | F15 | The satellite heights contain only a part of the trees | At 555 forest edges here, the ground rises by 1.7 m in the middle case, and at 106 edges in a Swedish forest by 2.1 m, with a wide spread. So a forest may stand up to a few metres too high | Accepted, and explained in the guide |
 | F16 | Plotly leaves out thin triangles, so roofs and shadows of buildings with many corners had holes | Seen on 4 of 5 buildings at this site | Fixed in Task 41 |
 | F17 | On real ground, 206 buildings and 15 forests made the views slow | The map took 4.2 seconds to prepare, and the day view 7.5 seconds and 20 MB. Now 0.5 seconds, and about 4 seconds and 14.5 MB. One time of the day in 3D takes 0.25 seconds, and one weather year about 5 seconds, against 0.8 for the house alone | Fixed in Task 46, except that the day view is still large |
+| F18 | On a slow computer, quick changes on the map were lost | With an answer after 0.6 seconds, 12 quick steps with the arrow keys moved a house 8 m instead of 12. After moving three buildings in a row, the middle one jumped back. Already so in step 5 | Fixed in Task 47 |
+| F19 | The map in the step Roof was built anew when the terrain arrived, about 2 seconds after opening | The line about the hours of sun, new in step 6, pushed it aside. A chosen tool, corners drawn so far and the zoom were lost | Fixed in Task 47 |
 
 ### 30 December 2026: planning step 6
 
@@ -446,6 +448,15 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D227 | A forest of unknown kind counts as one that drops its leaves, and gets 20 m if no height is known. The page says how many are guessed | Most forests here have neither. In winter this lets in more light than evergreens would, so the page asks the user to check | Developer |
 | D228 | Buildings and forests each have their own button to remove what was created | Someone may want to keep the buildings and draw the forest by hand | Developer |
 | D229 | On the map, all shadows are computed in one go. In 3D, the shadow of what stands more than 150 m away follows the ground in larger pieces | Eight times faster with 200 buildings (F17). The comparison of map, 3D and calculation still holds | Developer |
+
+### 30 December 2026: guides and checks (Task 47)
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D230 | A new example, a mountain house beside a forest, at the rounded coordinates of the test site | It shows a forest with a clearing, the distance for the horizon and a run for energy only. A test opens every example on every page | Developer |
+| D231 | The walk through the owner's points was done at the exact place on the development computer, in Chromium and Firefox. Only the rounded place is published | The owner chose rounded coordinates. The outcome was the same in both browsers: 206 buildings and 15 forests in under 2 seconds each with outlines already on the computer, and no errors | Developer |
+| D232 | Changes made on the map before the last one is answered wait in a queue, and are drawn at once. Several moves of the same object in a row count as one. Opening another site empties the queue | There was room for one change only, and the next step counted from an old place (F18). This replaces the last sentence of D173 for changes. A click that only selects still waits | Developer |
+| D233 | Browser tests that fail under load are looked into, and not only repeated | Three such failures looked like an overloaded computer, and two causes were faults in the tool (F18, F19) | Developer |
 
 ## Waiting for the owner
 
