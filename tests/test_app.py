@@ -1,9 +1,10 @@
 """The interface, run without a browser."""
 
+import datetime as dt
+import threading
 from dataclasses import replace
 from pathlib import Path
 
-import datetime as dt
 import numpy as np
 import pytest
 from test_verdict import Weather
@@ -600,8 +601,16 @@ def land_loaded(at):
 
 
 def test_the_ground_follows_the_terrain_and_heights_only_when_asked(app, monkeypatch):
-    monkeypatch.setattr(state, "elevation_source", Slope)
+    drawn = threading.Event()
+
+    class Slow(Slope):
+        def fetch(self, *asked):
+            drawn.wait(30)
+            return super().fetch(*asked)
+
+    monkeypatch.setattr(state, "elevation_source", Slow)
     with_house_drawn(app)
+    drawn.set()
     land_loaded(app)
     assert "10% towards the south" in shown(app)
     assert app.session_state.project.house[0].z_m == 0  # it was drawn before the terrain came
@@ -709,7 +718,7 @@ def test_buildings_from_openstreetmap(app, monkeypatch):
     monkeypatch.setattr(roof, "buildings_near", busy)
     press(app, text("show_outlines"))
     assert text("error_outlines_busy") in shown(app)
-    monkeypatch.setattr(roof, "buildings_near", lambda place, cache: [
+    monkeypatch.setattr(roof, "buildings_near", lambda place, cache, distance: [
         box(place, 0, 0, None), box(place, 30, 0, 9.0)])
     press(app, text("show_outlines"))
     assert not app.exception and app.session_state.project.house == ()
@@ -729,6 +738,43 @@ def test_buildings_from_openstreetmap(app, monkeypatch):
     app.session_state.project = with_value(app.session_state.project, "location.latitude", 59.34)
     app.run()
     assert text("show_outlines") in [b.label for b in app.button] and not app.exception
+
+
+def test_all_buildings_are_created_in_one_step_and_removed_again(app, monkeypatch):
+    from pvviability.app import roof
+    from pvviability.geo import to_map
+    from pvviability.outlines import Outline
+
+    asked = []
+
+    def near(place, cache, distance):
+        asked.append(distance)
+        return [Outline(tuple(to_map(place, x + a, a * (b - 3) / 5 + b) for a, b in (
+            (0, 0), (9, 0), (9, 8), (0, 8))), height, "") for x, height in (
+            (30, None), (-4, None), (60, 7.0))]
+
+    monkeypatch.setattr(state, "elevation_source", Slope)
+    monkeypatch.setattr(roof, "buildings_near", near)
+    with_house_drawn(app)
+    press(app, text("remove_selected"))
+    before = app.session_state.project
+    app.slider(key=f"{app.session_state.opened}.around_m").set_value(300).run()
+    press(app, text("create_buildings"))
+    assert not app.exception and asked == [300]
+    s = app.session_state
+    assert [o.height_m for o in s.project.obstacles][1] == 7 and s.project.house == ()
+    assert all(o.z_m < 0 or o.y_m > 0 for o in s.project.obstacles)
+    # The building at the centre may be the user's own house.
+    assert s.selected == "outline[0]" and text("outline_house") in [b.label for b in app.button]
+    assert text("created_own") in shown(app) and "Buildings created: 2." in shown(app)
+    assert "1 have no known height" in shown(app)
+    press(app, text("outline_house"))
+    press(app, text("create_buildings"))
+    assert len(app.session_state.project.obstacles) == 2 and "Drawn already: 3." in shown(app)
+    press(app, text("remove_created", count=2))
+    assert app.session_state.project.obstacles == before.obstacles
+    assert len(app.session_state.project.house) == 1 and not app.exception
+    assert not [b for b in app.button if b.label.startswith("Remove what was created")]
 
 
 def test_help_credits_everyone_whose_work_is_used(app):

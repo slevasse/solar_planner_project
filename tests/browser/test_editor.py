@@ -170,7 +170,11 @@ def test_quick_changes_after_each_other_all_arrive(editor):
     editor.does(lambda: editor.page.keyboard.press("Enter"))
     for _ in range(10):
         editor.page.keyboard.press("Shift+ArrowUp")
-    editor.page.wait_for_timeout(1500)
+    for _ in range(40):  # on a busy computer, the last ones take a while
+        editor.page.wait_for_timeout(250)
+        if editor.house["y_m"] > 9.9:
+            break
+    editor.page.wait_for_timeout(500)
     assert editor.house["y_m"] == pytest.approx(10, abs=0.05)
 
 

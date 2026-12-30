@@ -9,10 +9,14 @@ from pathlib import Path
 
 import numpy as np
 import requests
+import shapely
 
-from .geo import to_site
+from .elevation import Ground
+from .geo import metres_per_degree, to_site
 from .places import AGENT, PlaceError
-from .project import Location, Project, RoofPart, Shape, free_name
+from .project import (
+    Location, Obstacle, Project, RoofPart, Shape, Tree, free_name, without)
+from .standing import base_of, stand
 from .weather import WeatherCache
 from .words import Message
 
@@ -23,6 +27,9 @@ FLOOR_M = 3.0
 MOST_M = 500.0
 WALL_M, NEIGHBOUR_M = 3.0, 5.0  # when the height is not known
 LEAST_WALL_M = 2.0
+LEAST_AREA_M2 = 1.0
+MOST_BUILDINGS = 300  # created in one step
+OWN_M = 20.0          # a building this near the centre may be the user's own
 
 
 @dataclass(frozen=True)
@@ -38,7 +45,7 @@ def buildings_near(location: Location, cache_dir: Path, radius_m: int = 100,
     """Return the buildings around a place. Only the coordinates are sent."""
     latitude, longitude = round(location.latitude, 5), round(location.longitude, 5)
     cache = WeatherCache(cache_dir)
-    name = f"openstreetmap_{latitude:.5f}_{longitude:.5f}_{radius_m}.json"
+    name = f"openstreetmap-full_{latitude:.5f}_{longitude:.5f}_{radius_m}.json"
     try:
         saved = json.loads((cache.folder / name).read_text(encoding="utf-8"))
         return [Outline(**o | {"corners": tuple(map(tuple, o["corners"]))}) for o in saved]
@@ -46,7 +53,7 @@ def buildings_near(location: Location, cache_dir: Path, radius_m: int = 100,
         pass  # missing or damaged
     around = f"(around:{radius_m},{latitude:.5f},{longitude:.5f})"
     query = (f"[out:json][timeout:20];(way[building]{around};relation[building]{around};);"
-             "out geom tags;")
+             "out geom;")  # a shorter form leaves out the pieces of relations
     try:
         reply = get(URL, params={"data": query}, headers={"User-Agent": AGENT}, timeout=TIMEOUT_S)
         if reply.status_code in BUSY:
@@ -70,14 +77,35 @@ def _outlines(element: dict) -> list[Outline]:
     rings = [element] if element.get("type") == "way" else [
         m for m in element.get("members") or () if m.get("role") == "outer"]
     height, from_levels = _height(tags)
-    found = []
-    for ring in rings:
-        points = ring.get("geometry") or []
-        if len(points) < 4 or None in points or points[0] != points[-1]:
+    return [Outline(corners, height, str(tags.get("name", "")), from_levels)
+            for corners in _closed([ring.get("geometry") or [] for ring in rings])]
+
+
+def _closed(lines: list[list]) -> list[tuple]:
+    """Return the corners of closed outlines, and join pieces that only close together."""
+    found, open_ = [], []
+    for line in lines:
+        if len(line) < 2 or None in line:
             continue
-        corners = tuple((float(p["lat"]), float(p["lon"])) for p in points[:-1])
-        found.append(Outline(corners, height, str(tags.get("name", "")), from_levels))
-    return found
+        points = [(float(p["lat"]), float(p["lon"])) for p in line]
+        if points[0] != points[-1]:
+            open_.append(shapely.LineString(points))
+        elif len(points) > 3:
+            found.append(shapely.Polygon(points))
+    found += shapely.polygonize(open_).geoms
+    return [corners for shape in found if (corners := _corners(shape))]
+
+
+def _corners(shape: shapely.Polygon) -> tuple | None:
+    """Return the corners of an outline, or none if there is no area in it."""
+    if not shape.is_valid:  # it crosses itself. The largest part is the building
+        parts = [p for p in shapely.get_parts(shapely.make_valid(shape)) if p.geom_type == "Polygon"]
+        if not parts:
+            return None
+        shape = max(parts, key=lambda p: p.area)
+    corners = tuple(shape.exterior.coords)[:-1]
+    north, east = metres_per_degree(Location(*corners[0]))
+    return corners if shape.area * north * east >= LEAST_AREA_M2 else None
 
 
 def _height(tags: dict) -> tuple[float | None, bool]:
@@ -130,6 +158,76 @@ def as_neighbour(project: Project, outline: Outline, name: str) -> Project:
         (round(float(x), 2), round(float(y), 2)) for x, y in points - points[0]),
         outline.height_m or NEIGHBOUR_M, x_m=float(points[0, 0]), y_m=float(points[0, 1]))
     return _with(project, "obstacles", shape, known)
+
+
+@dataclass(frozen=True)
+class Created:
+    project: Project
+    added: int
+    unknown: int   # of those added, how many have no known height
+    skipped: int   # drawn already
+    left_out: int  # too many. These are the farthest
+
+
+def create_buildings(project: Project, outlines: list[Outline | None], ground: Ground,
+                     name: str) -> Created:
+    """Add all outlines as obstacles that stand on the ground, the nearest first (UX-13)."""
+    outlines = [o for o in outlines if o is not None]
+    shapes = [shapely.Polygon(_on_site(project, o)) for o in outlines]
+    taken = _drawn(project)
+    added = unknown = skipped = left_out = 0
+    for i in np.argsort(shapely.distance(shapes, shapely.Point(0, 0)), kind="stable"):
+        if _covered(shapes[i], taken):
+            skipped += 1
+        elif added == MOST_BUILDINGS:
+            left_out += 1
+        else:
+            project = as_neighbour(project, outlines[i], name)
+            project = stand(project, f"obstacles[{len(project.obstacles) - 1}]", ground)
+            taken.append(shapes[i])
+            added += 1
+            unknown += outlines[i].height_m is None
+    return Created(project, added, unknown, skipped, left_out)
+
+
+def own_building(project: Project, outlines: list[Outline | None]) -> int | None:
+    """Return the number of the outline that is probably the user's own house.
+
+    It is the one at the site origin, or else the nearest. None if a house is drawn, if the
+    building is drawn as something else, or if there is none close by.
+    """
+    if project.house:
+        return None
+    apart = {i: shapely.Polygon(_on_site(project, o)).distance(shapely.Point(0, 0))
+             for i, o in enumerate(outlines) if o is not None}
+    nearest = min(apart, key=apart.get, default=None)
+    if nearest is None or apart[nearest] > OWN_M or _covered(
+            shapely.Polygon(_on_site(project, outlines[nearest])), _drawn(project)):
+        return None
+    return nearest
+
+
+def without_created(project: Project, created: tuple[Obstacle, ...]) -> Project:
+    """Remove what was created in one step, also if it got another name or height since."""
+    places = {_place(o) for o in created}
+    return without(project, "obstacles", *(
+        i for i, o in enumerate(project.obstacles) if _place(o) in places))
+
+
+def _place(obstacle: Obstacle) -> tuple:
+    return type(obstacle), obstacle.x_m, obstacle.y_m, getattr(obstacle, "outline", None)
+
+
+def _drawn(project: Project) -> list[shapely.Polygon]:
+    """Return the buildings on the site, seen from above."""
+    return [shapely.Polygon(base_of(item)) for item in (*project.house, *project.obstacles)
+            if not isinstance(item, Tree)]
+
+
+def _covered(shape: shapely.Polygon, taken: list[shapely.Polygon]) -> bool:
+    """Return whether more than half of a shape lies on what is drawn already."""
+    near = [other for other in taken if other.intersects(shape)]
+    return bool(near) and shapely.union_all(near).intersection(shape).area > shape.area / 2
 
 
 def _on_site(project: Project, outline: Outline) -> np.ndarray:

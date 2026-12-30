@@ -168,12 +168,12 @@ Created(project, added: int, skipped: int, left_out: int)
 create_buildings(project, outlines, ground, name) -> Created   # nearest first
 ```
 
-- [ ] Test: a building stored in pieces with a courtyard gives its outer outline. An outline without an area is left out.
-- [ ] Test: an outline is skipped if more than half of it lies on a house part or an existing obstacle. Creating twice adds nothing.
-- [ ] Test: new buildings stand on the ground (`stand`), with "data service" as source for what OpenStreetMap knows and "default" for the rest.
-- [ ] Interface beside the map: distance (50 to 500 m, in steps of 50), "Create all buildings", and a message such as "84 buildings created. 71 have no known height and got 5 m." Then "Undo", until something else is changed.
-- [ ] Test: without a drawn house, the building at the centre, or the nearest within 20 m, is not created. It stays an outline and is selected, with "My house" and "A neighbour" beside it.
-- [ ] Add shapely to `pyproject.toml`, the pinned versions and the licence check.
+- [x] Test: a building stored in pieces with a courtyard gives its outer outline. An outline without an area is left out.
+- [x] Test: an outline is skipped if more than half of it lies on a house part or an existing obstacle. Creating twice adds nothing.
+- [x] Test: new buildings stand on the ground (`stand`), with "data service" as source for what OpenStreetMap knows and "default" for the rest.
+- [x] Interface beside the map: distance (50 to 500 m, in steps of 50), "Create all buildings", and a message such as "84 buildings created. 71 have no known height and got 5 m." Then "Undo", until something else is changed.
+- [x] Test: without a drawn house, the building at the centre, or the nearest within 20 m, is not created. It stays an outline and is selected, with "My house" and "A neighbour" beside it.
+- [x] Add shapely to `pyproject.toml`, the pinned versions and the licence check.
 
 ### Task 44: Forests in the project and the calculation
 

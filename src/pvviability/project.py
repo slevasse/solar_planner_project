@@ -385,22 +385,25 @@ def with_value(project: Project, key: str, value, source: str = "user") -> Proje
     return replace(changed, sources=project.sources | {key: source})
 
 
-def without(project: Project, group: str, number: int) -> Project:
-    """Return the project without one surface, obstacle or house part.
+def without(project: Project, group: str, *numbers: int) -> Project:
+    """Return the project without some surfaces, obstacles or house parts.
 
-    The sources are stored by number, so those of later ones move one step down.
+    The sources are stored by number, so those of later ones move down.
     """
-    items = getattr(project, group)
+    new, kept = {}, []
+    for i, item in enumerate(getattr(project, group)):
+        if i not in numbers:
+            new[i] = len(kept)
+            kept.append(item)
     sources = {}
     for key, source in project.sources.items():
         if key.startswith(f"{group}["):
             i, _, rest = key[len(group) + 1:].partition("]")
-            if int(i) == number:
+            if int(i) not in new:
                 continue
-            key = f"{group}[{int(i) - (int(i) > number)}]{rest}"
+            key = f"{group}[{new[int(i)]}]{rest}"
         sources[key] = source
-    return replace(project, sources=sources, **{
-        group: tuple(x for i, x in enumerate(items) if i != number)})
+    return replace(project, sources=sources, **{group: tuple(kept)})
 
 
 def free_name(names: list[str], name: str) -> str:

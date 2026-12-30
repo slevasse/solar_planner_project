@@ -64,6 +64,7 @@ def start_session() -> None:
     s.spread = "range"  # how plots show it. It belongs to no project, and changes no result
     s.selected = s.map_note = s.name_note = None  # on the map
     s.land = s.old_heights = s.outlines = None
+    s.around_m, s.created, s.created_note = 100, None, None  # from OpenStreetMap
     s.shade_day, s.shade_time = dt.date(dt.date.today().year, 6, 21), dt.time(12)
     s.project = new_project(t("my_home"))
 

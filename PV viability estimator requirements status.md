@@ -6,12 +6,12 @@
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 90 | 2 | 7 | 3 | 102 |
+| Must | 91 | 1 | 7 | 3 | 102 |
 | Should | 12 | 3 | 0 | 0 | 15 |
 | Could | 2 | 0 | 0 | 1 | 3 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
 | Validation | 4 | 0 | 5 | 0 | 9 |
-| **All** | 122 | 5 | 12 | 4 | 143 |
+| **All** | 123 | 4 | 12 | 4 | 143 |
 
 The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. After them, what remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
@@ -63,7 +63,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | UX-10 | Done | A test compares the shadows on the map with the calculation | |
 | UX-11 | Done | Tried once with the real service: 14 outlines in 1 second | |
 | UX-12 | Done | Link, four steps, waiting time and a check. The steps come from other projects' instructions, because the official page could not be read automatically. The check has not met a real token |  |
-| UX-13 | Partly | Outlines can be turned into buildings one at a time | 43 |
+| UX-13 | Done | Up to 300 buildings within 50 to 500 m in one step, standing on the ground, and one button to remove them. Tried with the live service at the mountain test site: 206 buildings in 6 seconds | 43 |
 | UX-14 | Missing | No forests yet | 46 |
 
 ## Data

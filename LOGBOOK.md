@@ -324,8 +324,8 @@ These were reported to the owner at the end of step 5. Findings that were fixed 
 | F1 | Undoing **Set heights from the terrain** misses objects that were added between two presses | Their old height does not come back | Fixed in Task 41 |
 | F2 | Damaged or hand-edited project files can still stop the step Roof, or the list of projects, with an error | An error text instead of an explanation | Open |
 | F3 | Very large roofs are slow. 100 × 100 m sends 23 MB for each change. 400 × 400 m, typed by mistake, takes 8 seconds and 2.8 GB of memory | The page seems to hang | Open |
-| F4 | Outlines from OpenStreetMap without an area give an error, or a house 0 m wide | Rare. The user has to draw the house | Task 43 |
-| F5 | Outlines of buildings that consist of several pieces are skipped without a message | A few large buildings are missing | Task 43, see F9 |
+| F4 | Outlines from OpenStreetMap without an area give an error, or a house 0 m wide | Rare. The user has to draw the house | Fixed in Task 43 |
+| F5 | Outlines of buildings that consist of several pieces are skipped without a message | A few large buildings are missing | Fixed in Task 43 |
 | F6 | Missing terrain just across a border counts as sea | Hills there are not seen | Open |
 | F7 | The height of the ground at the house may include the house or trees, because the cells are 30 m wide | Hills look slightly lower | Open |
 | F8 | If two browser tabs save the same project, the last one wins | Changes in the first tab are lost | Open |
@@ -336,7 +336,7 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 
 | No. | Finding | Measured | What happens with it |
 | --- | --- | --- | --- |
-| F9 | The question to OpenStreetMap asks for a short form that never holds the pieces of a building. So F5 concerns every such building, not only unusual ones | None of the 212 buildings at this site is stored that way | Task 43 |
+| F9 | The question to OpenStreetMap asks for a short form that never holds the pieces of a building. So F5 concerns every such building, not only unusual ones | None of the 212 buildings at this site is stored that way | Fixed in Task 43 |
 | F10 | Shadows are drawn while the sun is behind the mountains. The calculation is right: it gives no direct light then. The views only know the horizon after a calculation, and even then draw the shadows of objects | On 21 June the sun rises at 6:00, but clears the mountains at 8:45. It is behind them again from 18:15, three hours before sunset | Fixed in Task 40 |
 | F11 | The horizon already reaches 60 km. Only the picture of the landscape stops at 5 km | Here, the land beyond 5 km changes the horizon by at most 0.35°, and the land beyond 20 km by nothing | The distance is a setting since Task 39 |
 | F12 | Buildings float, for two reasons. The height is taken at one corner of the outline, and the drawing lengthens the walls only where the ground lies below the ground at the house | 4.7 m of air under one corner of a building | Fixed in Task 41 |
@@ -402,6 +402,18 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D204 | The shadows of the mountains are found by following rays over the land, not from the horizon of the house. At the house, both agree for every quarter of an hour of three days, except when the sun is within 1.5° of the ridge | The horizon only holds at the house. Mountains outside the picture count too, out to the distance that the user chose for the horizon | Developer |
 | D205 | The curve of the earth is counted from the house. Far from it, the sun stands up to 0.2° differently, which is not counted | At 20 km this moves a shadow by a few metres at noon, much less than one cell | Developer |
 | D206 | One day of the landscape is about 1.1 MB, and it is drawn in 0.3 s. Only the colours of the land and the place of the sun change during playback | The limit was 4 MB | Developer |
+
+### 30 December 2026: all buildings within a distance (Task 43)
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D207 | One distance, 50 to 500 m, holds for showing the buildings and for creating them. The start value is 100 m, as before | Two distances side by side would be hard to tell apart | Developer |
+| D208 | At most 300 buildings are created in one step, the nearest first, and the page says how many were left out | The views stay fast with 200 and usable with 300. The farthest give the least shade | Developer |
+| D209 | An outline is skipped if more than half of it lies on what is drawn already | Pressing the button twice, or with a larger distance, then only adds what is missing | Developer |
+| D210 | Instead of an undo that ends with the next change, a button removes everything that was created, also after other changes | The plan said undo until something else changes. But the next step is to say which building is the own house, and after that nobody wants to remove 200 buildings by hand | Developer |
+| D211 | Without a drawn house, the building at the centre, or the nearest within 20 m, is not created. It stays an outline that is already selected, with the question what it is | The owner chose this. Panels on a roof that also counts as an obstacle would lie in its shade | Developer |
+| D212 | Creating waits up to a minute for the terrain, if it is still loading | Otherwise the buildings would stand on flat ground, which is what the owner complained about | Developer |
+| D213 | An outline that crosses itself becomes its largest part, and one under 1 m² is left out | Both gave an error or a house 0 m wide (F4) | Developer |
 
 ## Waiting for the owner
 

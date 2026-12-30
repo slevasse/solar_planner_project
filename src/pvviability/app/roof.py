@@ -18,7 +18,9 @@ from ..standing import follow, restore_heights, set_heights, stand
 from ..inputs import unit_of
 from ..layout import check_fit, roof_from_corners, suggest_rows
 from ..localtime import timezone_of
-from ..outlines import Outline, as_house, as_neighbour, buildings_near
+from ..outlines import (
+    Outline, as_house, as_neighbour, buildings_near, create_buildings, own_building,
+    without_created)
 from ..places import PlaceError
 from ..project import (
     ROOFS, Building, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle)
@@ -31,7 +33,7 @@ from .site import corners_from, direction, shadow_ruler, sunlight, terrain_note,
 from .site_map import KINDS, answer, outline_shapes, remove, site_map
 from .site_map.live import live_scene
 from .state import (
-    bound, cache_dir, edit, energy_only, explain, ground, harmless, label_of, project_input,
+    bound, cache_dir, edit, energy_only, explain, ground, harmless, label_of, land, project_input,
     read_numbers, t, with_horizon)
 
 DIRECTIONS = {  # in the places of a compass, with the picture in the middle
@@ -40,6 +42,7 @@ DIRECTIONS = {  # in the places of a compass, with the picture in the middle
 PITCHES = {"flat": 0, "low": 15, "medium": 27, "steep": 38, "very_steep": 50, "wall": 90}
 HEIGHT = 520
 NARROW = 736                # pixels, for what does not need the full page
+LONGEST_WAIT_S = 60         # for the terrain, before new objects are created without it
 WHOLE_ENOUGH = 0.9          # share of a rectangle, below which the user is told
 RACK_PITCH, RACK_SPACING_M = 15.0, 2.5
 MAP_TEXTS = ("tools", "house", "building", "tree", "shape", "surface", "remove", "hint",
@@ -95,7 +98,7 @@ def _views() -> bool:
         site_map(with_horizon(s.project), moment, s.selected, "site_map", _on_map,
                  {name: t(f"map_{name}") for name in MAP_TEXTS}, s.language, HEIGHT, ground(),
                  outline_shapes(_outlines(), t("map_outline")))
-        _outline_buttons()
+        _from_openstreetmap()
     with right:
         try:
             figure = preview_figure(with_horizon(s.project), moment, s.language, ground())
@@ -118,22 +121,77 @@ def _outlines() -> list:
     return s.outlines[1] if s.outlines and s.outlines[0] == s.project.location else []
 
 
-def _outline_buttons() -> None:
+def _from_openstreetmap() -> None:
+    """Show what OpenStreetMap knows within a distance, or create all of it in one step."""
     s = st.session_state
-    if _outlines():
-        st.button(t("hide_outlines"), on_click=lambda: s.update(outlines=None))
-    elif st.button(t("show_outlines"), help=t("show_outlines_help")):
-        try:
-            with st.spinner(t("outlines_loading")):
-                found = buildings_near(s.project.location, cache_dir())
-        except PlaceError as e:
-            st.error(explain(e))
-            return
-        if not found:
-            st.info(t("outlines_none"))
-            return
-        s.outlines = s.project.location, found
-        st.rerun()
+    with st.container(border=True):
+        bound(st.slider, "around_m", t("around_m"), s.around_m, _set_around, min_value=50,
+              max_value=500, step=50, format="%d m", help=t("around_help"))
+        left, right = st.columns(2)
+        if _outlines():
+            left.button(t("hide_outlines"), on_click=lambda: s.update(outlines=None),
+                        width="stretch")
+        elif left.button(t("show_outlines"), width="stretch"):
+            if found := _ask(buildings_near):
+                s.outlines = s.project.location, found
+                st.rerun()
+        if right.button(t("create_buildings"), help=t("create_buildings_help"), width="stretch"):
+            if found := _ask(buildings_near):
+                _create_buildings(found)
+                st.rerun()
+        if s.created_note:
+            st.success(s.created_note)
+            s.created_note = None
+        there = len(s.project.obstacles) - len(
+            without_created(s.project, s.created).obstacles) if s.created else 0
+        if there:
+            st.button(t("remove_created", count=there), icon=":material/undo:",
+                      on_click=_remove_created)
+
+
+def _set_around(distance: int) -> None:
+    st.session_state.update(around_m=distance, outlines=None)
+
+
+def _ask(source) -> list | None:
+    """Load what lies around the site, or say why there is nothing."""
+    s = st.session_state
+    try:
+        with st.spinner(t("outlines_loading")):
+            found = source(s.project.location, cache_dir(), s.around_m)
+            if (terrain := land()) is not None:  # new objects stand on the ground
+                terrain.job.wait(LONGEST_WAIT_S)
+    except PlaceError as e:
+        st.error(explain(e))
+        return None
+    if not found:
+        st.info(t("outlines_none", distance=s.around_m))
+    return found
+
+
+def _create_buildings(outlines: list[Outline]) -> None:
+    s = st.session_state
+    own = own_building(s.project, outlines)
+    mine = [] if own is None else [outlines[own]]
+    others = [o for i, o in enumerate(outlines) if i != own]
+    made = create_buildings(s.project, others, ground(), t("map_building"))
+    s.created = made.project.obstacles[len(s.project.obstacles):] + (s.created or ())
+    s.project = made.project
+    s.outlines, s.selected = (s.project.location, mine) if mine else None, None
+    notes = [t("created_buildings", count=made.added)]
+    for name, count in (("unknown", made.unknown), ("skipped", made.skipped),
+                        ("left_out", made.left_out)):
+        if count:
+            notes.append(t(f"created_{name}", count=count))
+    if mine:
+        s.selected = "outline[0]"
+        notes.append(t("created_own"))
+    s.created_note = " ".join(notes)
+
+
+def _remove_created() -> None:
+    s = st.session_state
+    s.project, s.created, s.selected = without_created(s.project, s.created), None, None
 
 
 def _use_outline(as_mine: bool) -> None:
