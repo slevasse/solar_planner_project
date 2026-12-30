@@ -1,7 +1,9 @@
 """The interface, run without a browser."""
 
+from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 from test_verdict import Weather
 
@@ -17,11 +19,21 @@ from pvviability.words import text  # noqa: E402
 MAIN = Path(pvviability.app.__file__).parent / "main.py"
 
 
+class Flat:
+    def fetch(self, location, reach_m, cell_m):
+        from pvviability.elevation import Elevation
+
+        line = np.arange(-5490, 5500, 90.0)
+        x, y = (v.ravel() for v in np.meshgrid(line, line))
+        return Elevation(x, y, 0 * x, 90, "test", "")
+
+
 @pytest.fixture
 def app(tmp_path, monkeypatch):
     monkeypatch.setenv("PVVIABILITY_DATA", str(tmp_path / "projects"))
     monkeypatch.setenv("PVVIABILITY_CACHE", str(tmp_path / "cache"))
     monkeypatch.setattr(state, "make_sources", lambda project, settings: Sources(Weather()))
+    monkeypatch.setattr(state, "elevation_source", Flat)  # nothing is downloaded
     monkeypatch.setattr(folders, "own_computer", lambda: True)
     at = AppTest.from_file(str(MAIN), default_timeout=60).run()
     at.session_state.settings.first_year, at.session_state.settings.last_year = 2021, 2022
@@ -560,3 +572,61 @@ def test_the_day_view_works_for_a_drawn_house(app):
     assert not app.exception and len(app.get("plotly_chart")) == 2
     press(app, text("change_on_map"))
     assert app.session_state.page == "setup" and app.session_state.step == 1
+
+
+# Terrain in the drawings (VI-19)
+
+
+class Slope:
+    """Land that falls 10% to the south."""
+
+    def __init__(self, error=None):
+        self.error = error
+
+    def fetch(self, location, reach_m, cell_m):
+        if self.error:
+            raise self.error
+        flat = Flat().fetch(location, reach_m, cell_m)
+        return replace(flat, height_m=50 + 0.1 * flat.y_m)
+
+
+def land_loaded(at):
+    at.session_state.land.job.wait(30)
+    return at.run()
+
+
+def test_the_ground_follows_the_terrain_and_heights_only_when_asked(app, monkeypatch):
+    monkeypatch.setattr(state, "elevation_source", Slope)
+    with_house_drawn(app)
+    land_loaded(app)
+    assert "10% towards the south" in shown(app)
+    assert app.session_state.project.house[0].z_m == 0
+    draw(app, "tree", 0, -20)
+    press(app, text("set_heights"))
+    assert app.session_state.project.obstacles[0].z_m == -2.0 and not app.exception
+    press(app, text("undo_heights"))
+    assert app.session_state.project.obstacles[0].z_m == 0
+    assert text("undo_heights") not in [b.label for b in app.button]
+    press(app, "Next")
+    [b for b in app.button if b.label == text("fill")][0].click().run()
+    visit(app, "site")
+    assert text("scene_note") in shown(app)
+    [view] = app.segmented_control
+    view.set_value("landscape").run()
+    assert not app.exception and text("landscape_note") in shown(app)
+    assert len(app.get("plotly_chart")) == 2
+
+
+def test_the_drawing_works_without_terrain(app, monkeypatch):
+    from pvviability.weather import HorizonError
+    from pvviability.words import Message
+
+    monkeypatch.setattr(state, "elevation_source",
+                        lambda: Slope(HorizonError(Message("error_elevation"))))
+    with_house_drawn(app)
+    land_loaded(app)
+    assert not app.exception and text("terrain_not_loaded") in shown(app)
+    assert "Ground" in [x["name"] for x in preview(app)["data"]]
+    app.session_state.settings.terrain = "none"
+    app.run()
+    assert text("terrain_not_loaded") not in shown(app)

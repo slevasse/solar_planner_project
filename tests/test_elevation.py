@@ -1,5 +1,6 @@
 """Terrain from elevation data (DS-7, VA-9), without network."""
 
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,8 +10,10 @@ import requests
 
 from pvviability.analysis import terrain_of
 from pvviability.elevation import (
-    CopernicusSource, Elevation, horizon_from, read_tile)
-from pvviability.project import Location
+    CopernicusSource, Elevation, Ground, horizon_from, read_tile, restore_heights, set_heights,
+    slope_near)
+from pvviability.project import (
+    Building, Location, Project, RoofPart, Surface, Tree, with_value, without)
 from pvviability.weather import HorizonError
 from pvviability.words import translate
 
@@ -236,3 +239,42 @@ def test_the_comparison_with_pvgis_is_ready(tmp_path):
     assert tool == pytest.approx(pvgis)
     tool, pvgis = terrain_production("Chamonix", tmp_path)
     assert pvgis < 0.99 * tool
+
+
+# The ground near the house, and the landscape (VI-19)
+
+
+def test_the_slope_near_the_house_is_found_also_with_roofs_and_trees_on_it():
+    cells = land(lambda x, y: 200 - 0.10 * y + 0.03 * x, 1000, 30)
+    found = slope_near(cells)
+    assert (found.east, found.north) == pytest.approx((0.03, -0.10), abs=1e-6)
+    distance = np.hypot(cells.x_m, cells.y_m)
+    near = np.flatnonzero((distance > 30) & (distance < 150))
+    height = cells.height_m.copy()
+    height[near[::7]] += 10
+    found = slope_near(replace(cells, height_m=height))
+    assert (found.east, found.north) == pytest.approx((0.03, -0.10), abs=0.005)
+
+
+def test_ground():
+    ground = Ground(east=0.0, north=-0.1)
+    assert ground.at(5, 20) == pytest.approx(-2) and ground.at(0, 0) == 0
+    assert Ground(0, 0).at(np.array([1, 2]), np.array([3, 4])).tolist() == [0, 0]
+
+
+def test_heights_follow_the_ground_only_when_asked_and_can_be_put_back():
+    project = Project("Test", STOCKHOLM, (Surface("Roof", 30, 180, panel_count=4),),
+                      house=(RoofPart("House", 0, -10, 10, 8, 3),),
+                      obstacles=(Building("Shed", 0, 20, 3, 3, 3), Tree("Oak", 10, 0, 9, 5, 2, z_m=1)))
+    project = with_value(project, "obstacles[1].z_m", 1.0)
+    moved, old = set_heights(project, Ground(0, -0.1))
+    assert moved.house[0].z_m == 1.0 and moved.obstacles[0].z_m == -2.0
+    assert moved.obstacles[1].z_m == 0 and moved.source_of("house[0].z_m") == "data service"
+    assert moved.surfaces == project.surfaces
+    assert restore_heights(moved, old) == project
+    twins = replace(project, obstacles=(project.obstacles[0], replace(project.obstacles[0], z_m=2)))
+    assert restore_heights(*set_heights(twins, Ground(0, -0.1))).obstacles == twins.obstacles
+    # What the user has changed or removed since then is left alone.
+    later = without(with_value(moved, "obstacles[1].z_m", 5.0), "obstacles", 0)
+    back = restore_heights(later, old)
+    assert back.house[0].z_m == 0 and back.obstacles[0].z_m == 5.0

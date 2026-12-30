@@ -266,6 +266,16 @@ The owner asked for changes after trying the tool. They are in the specification
 | D153 | Impossible values in the fields of a drawn object are refused, and the old ones stay | The map and the 3D view can then always be drawn | Developer |
 | D154 | A project file without electricity use or cost gets empty ones when it is opened in the interface, and the day view in 3D no longer needs them | The interface stopped with an error on such files, among them two of the shipped examples | Developer |
 
+### 30 December 2026: step 5, terrain in 3D
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D155 | The slope near the house comes from the heights between 30 and 150 m away. Heights far off the slope count for little | The heights include roofs and trees. In a test with a seventh of the cells 10 m too high, the slope is still right within half a percent | Developer |
+| D156 | Shadows on the map also follow the slope. This replaces what D146 says about flat ground | The map and the 3D view must show the same | Developer |
+| D157 | The landscape is a view of its own under Site and shade, and not in the steps Roof and Size | There the user works within metres of the house, where the slope is what can be seen | Developer |
+| D158 | The heights for the drawing always come from Copernicus, also when the horizon comes from PVGIS. With terrain switched off, nothing is loaded and the ground is flat | PVGIS gives only a horizon, no heights | Developer |
+| D159 | Heights that were set from the terrain can be put back as long as the project is open. Those that the user has changed since then stay | The button may change many objects at once | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

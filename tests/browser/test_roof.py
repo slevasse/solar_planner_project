@@ -3,9 +3,12 @@
 import time
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import pvviability
+from pvviability.elevation import NEAR_CELL_M, NEAR_M, CopernicusSource
+from pvviability.project import Location
 
 MAIN = Path(pvviability.__file__).parent / "app" / "main.py"
 HOUSE = '[data-id="house[0]"]'
@@ -21,6 +24,10 @@ CAMERA = "() => document.querySelector('.live-scene')._fullLayout.scene._scene.g
 @pytest.fixture(scope="module")
 def address(serve, tmp_path_factory):
     folder = tmp_path_factory.mktemp("roof")
+    # Stored terrain that falls 10% to the south, so that nothing is downloaded.
+    CopernicusSource(folder / "cache", lambda south, west, bounds, shape: np.linspace(
+        1100, 0, shape[0])[:, None] * np.ones(shape)).fetch(
+            Location(59.33, 18.07), NEAR_M, NEAR_CELL_M)
     with serve(MAIN, PVVIABILITY_DATA=str(folder / "projects"),
                PVVIABILITY_CACHE=str(folder / "cache")) as found:
         yield found
@@ -52,6 +59,12 @@ def draw_house(page):
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.locator(HOUSE).wait_for()
     page.wait_for_function(f"({TOP})('House') !== null")
+
+
+def test_the_ground_follows_the_stored_terrain(page):
+    page.get_by_text("falls 10% towards the south").wait_for()
+    draw_house(page)
+    assert page.evaluate(TOP, "Ground") > 1
 
 
 def seconds_until_new_picture(page, act):

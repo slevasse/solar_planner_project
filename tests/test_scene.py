@@ -4,9 +4,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from pvviability.elevation import Elevation, Ground
 from pvviability.localtime import timezone_of, to_local
 from pvviability.project import Building, Location, Project, Shape, Surface, Tree
-from pvviability.scene import obstacle_mesh, panel_cells, shadow, sun_path, triangulate
+from pvviability.scene import (
+    footed, landscape_mesh, obstacle_mesh, panel_cells, shadow, sun_path, triangulate)
+from pvviability.shading import sun_directions
 
 STOCKHOLM = Location(59.33, 18.07)
 BOX = Building("Box", 0, 0, length_m=2, width_m=4, height_m=3)
@@ -94,3 +97,48 @@ def test_figure():
     box_trace = next(t for t in fig.data if t.name == "Box")
     assert shed_trace.opacity < box_trace.opacity
     assert len(fig.frames) == len(fig.layout.sliders[0].steps) > 60
+
+
+# On sloping ground (VI-19)
+
+
+def test_shadows_lie_on_the_sloping_ground():
+    ground, mesh = Ground(0.05, -0.1), obstacle_mesh(BOX)
+    points = shadow(mesh, 200, 35, ground)
+    assert points[:, 2] == pytest.approx(ground.at(points[:, 0], points[:, 1]))
+    assert shadow(mesh, 200, 35, ground, 0.02)[:, 2] == pytest.approx(
+        ground.at(*shadow(mesh, 200, 35, ground, 0.02)[:, :2].T) + 0.02)
+    # Every point moved along the ray to the sun, or stayed because it is not above the ground.
+    way = mesh.vertices - points
+    above = mesh.vertices[:, 2] > ground.at(*mesh.vertices[:, :2].T) + 1e-9
+    sun = sun_directions(200, 35)[0]
+    assert np.cross(way[above], sun) == pytest.approx(0, abs=1e-9)
+    # Uphill shadows are shorter: the ground rises 10% to the north.
+    flat = shadow(mesh, 180, 30)[:, 1].max()
+    assert shadow(mesh, 180, 30, Ground(0, 0.1))[:, 1].max() < flat < shadow(
+        mesh, 180, 30, Ground(0, -0.1))[:, 1].max()
+
+
+def test_a_slope_that_faces_away_from_the_sun_gives_no_endless_shadows():
+    points = shadow(obstacle_mesh(BOX), 180, 5, Ground(0, -0.5))
+    assert np.isfinite(points).all() and points[:, 1].max() < 100
+
+
+def test_walls_reach_down_to_the_sloping_ground():
+    ground = Ground(0, -0.2)
+    low = footed(obstacle_mesh(BOX), ground)
+    assert low.vertices[:, 2].min() == pytest.approx(ground.at(0, 1))
+    assert low.vertices[:, 2].max() == 3
+    assert (low.vertices[:, 2] <= obstacle_mesh(BOX).vertices[:, 2]).all()
+    assert footed(obstacle_mesh(BOX), Ground(0, 0)).vertices.tolist() == obstacle_mesh(
+        BOX).vertices.tolist()
+
+
+def test_landscape():
+    x, y = (v.ravel() for v in np.meshgrid(np.arange(-5490, 5500, 30.0), np.arange(-5490, 5500, 30.0)))
+    cells = Elevation(x, y, 100 + 0.1 * y, 30, "test", "")
+    mesh = landscape_mesh(cells)
+    assert np.abs(mesh.vertices[:, :2]).max() == pytest.approx(5000)
+    assert mesh.vertices[:, 2] == pytest.approx(0.1 * mesh.vertices[:, 1], abs=2)
+    assert len(mesh.triangles) < 25_000  # still turns smoothly in the browser
+    assert mesh.triangles.max() == len(mesh.vertices) - 1

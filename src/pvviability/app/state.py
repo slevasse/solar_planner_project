@@ -16,7 +16,7 @@ import streamlit as st
 
 from ..analysis import Sources, analyse, simulate_production
 from ..cli import default_cache_dir
-from ..elevation import CopernicusSource
+from ..elevation import NEAR_CELL_M, NEAR_M, CopernicusSource, Ground, slope_near
 from ..house import drawable_surfaces
 from ..jobs import Job
 from ..localtime import timezone_of
@@ -63,6 +63,7 @@ def start_session() -> None:
     s.folder, s.file = folders.last_folder(), None  # the file that the project came from
     s.spread = "range"  # how plots show it. It belongs to no project, and changes no result
     s.selected = s.map_note = s.name_note = None  # on the map
+    s.land = s.old_heights = None
     s.shade_day, s.shade_time = dt.date(dt.date.today().year, 6, 21), dt.time(12)
     s.project = new_project(t("my_home"))
 
@@ -92,7 +93,7 @@ def open_project(project: Project, file: Path | None = None) -> None:
     # A file for the command line may leave these out, but the forms need something to fill in.
     project = replace(project, household=project.household or Household(),
                       finance=project.finance or Finance(None))
-    s.project, s.step, s.selected = project, 0, None
+    s.project, s.step, s.selected, s.old_heights = project, 0, None, None
     s.opened += 1  # gives every widget a new key, so no old value survives
     s.analysis = s.analysed_for = s.failure = None
 
@@ -215,6 +216,42 @@ def rules_for(project: Project):
         return load_rules(project.country) if project.country != "other" else None
     except RuleError:
         return None
+
+
+@dataclass
+class Land:
+    """The terrain around a place, loaded in the background."""
+
+    place: Location
+    job: Job  # gives the heights and the slope near the house
+
+
+def elevation_source():
+    """Return the source for the ground in the drawings. Tests replace this function."""
+    return CopernicusSource(cache_dir())
+
+
+def land() -> Land | None:
+    """Return the terrain of the place, and start to load it the first time."""
+    s = st.session_state
+    place = s.project.location
+    if None in (place.latitude, place.longitude) or s.settings.terrain == "none":
+        return None
+    if s.land is None or s.land.place != place:
+        source = elevation_source()
+
+        def work(progress):
+            cells = source.fetch(place, NEAR_M, NEAR_CELL_M)
+            return cells, slope_near(cells)
+
+        s.land = Land(place, Job(work))
+    return s.land
+
+
+def ground() -> Ground:
+    """Return the slope near the house, or flat ground as long as nothing better is known."""
+    found = land()
+    return found.job.result[1] if found is not None and found.job.result else Ground()
 
 
 def token_of(settings: Settings) -> str | None:

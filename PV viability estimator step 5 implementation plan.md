@@ -385,12 +385,12 @@ def landscape_mesh(near: Elevation, reach_m: float = 5000) -> Mesh
 
 **Steps**
 
-- [ ] Failing tests: `slope_near` finds a slope of 10% to the south again, also with a few cells raised by 10 m. Shadows lie on the sloping ground. On flat ground, `shadow` gives the same points as before.
-- [ ] Implement, with walls and trunks reaching down to the sloping ground.
-- [ ] Add the switch **Near the house / Landscape**. The landscape shows 5 km around at true proportions, with the house as a marker and the sun path above it. Load terrain in the background after the place is chosen. The 3D view must work without it.
-- [ ] Add **Set heights from the terrain**, which changes `z_m` of all house parts and obstacles, marks them as "data service", and can be undone. Nothing changes without this button (D116). Say that the data has cells of 30 m.
-- [ ] Look at one flat and one mountain site in a real browser.
-- [ ] Run all tests, update logbook and status, commit.
+- [x] Failing tests: `slope_near` finds a slope of 10% to the south again, also with a few cells raised by 10 m. Shadows lie on the sloping ground. On flat ground, `shadow` gives the same points as before.
+- [x] Implement, with walls and trunks reaching down to the sloping ground.
+- [x] Add the switch **Near the house / Landscape**. The landscape shows 5 km around at true proportions, with the house as a marker and the sun path above it. Load terrain in the background after the place is chosen. The 3D view must work without it.
+- [x] Add **Set heights from the terrain**, which changes `z_m` of all house parts and obstacles, marks them as "data service", and can be undone. Nothing changes without this button (D116). Say that the data has cells of 30 m.
+- [x] Look at one flat and one mountain site in a real browser.
+- [x] Run all tests, update logbook and status, commit.
 
 ### Task 35: Building outlines from OpenStreetMap
 

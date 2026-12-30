@@ -6,7 +6,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 import pvlib
+from scipy.spatial import cKDTree
 
+from .elevation import Elevation, Ground
 from .layout import Mesh, axes, check_fit, panel_corners
 from .localtime import timezone_of
 from .project import Location, Obstacle, Project, Surface, Tree
@@ -16,6 +18,8 @@ ROUND = 12           # sides of trunks and crowns
 CELLS_ACROSS = 4     # cells per panel for drawing shadows on it
 CELLS_UP = 6
 HOUSE_GAP_M = 0.05   # keeps the roof visibly behind the panels
+LANDSCAPE_CELL_M = 100
+LEAST_STEEP = 0.05   # of the sun against the ground, about 3 degrees
 
 
 @dataclass(frozen=True)
@@ -66,13 +70,40 @@ def house_mesh(project: Project, surface: Surface) -> Mesh | None:
     return Mesh(np.concatenate([ground, roof]), np.concatenate([top, top + 4, _ring(0, 4, 4)]))
 
 
-def shadow(mesh: Mesh, azimuth_deg: float, elevation_deg: float, ground_m: float = 0.0):
-    """Return the points of a mesh moved along the sunrays to the ground."""
+def shadow(mesh: Mesh, azimuth_deg: float, elevation_deg: float, ground: Ground = Ground(),
+           lift_m: float = 0.0) -> np.ndarray:
+    """Return the points of a mesh moved along the sunrays to the ground, or lift_m above it."""
     sun = sun_directions(azimuth_deg, elevation_deg)[0]
-    height = (mesh.vertices[:, 2, None] - ground_m).clip(0)
-    points = mesh.vertices - height / sun[2] * sun
-    points[:, 2] = ground_m
+    x, y, z = mesh.vertices.T
+    height = (z - ground.at(x, y) - lift_m).clip(0)
+    # On a slope that faces away from the sun, shadows would have no end.
+    steep = max(sun[2] - ground.at(sun[0], sun[1]), LEAST_STEEP)
+    points = mesh.vertices - (height / steep)[:, None] * sun
+    points[:, 2] = ground.at(points[:, 0], points[:, 1]) + lift_m
     return points
+
+
+def footed(mesh: Mesh, ground: Ground) -> Mesh:
+    """Let the lowest corners of a mesh reach down to ground that falls away under them."""
+    points = mesh.vertices.copy()
+    x, y, z = points.T
+    lowest = z <= z.min() + 1e-6
+    points[lowest, 2] += np.minimum(ground.at(x[lowest], y[lowest]), 0)
+    return Mesh(points, mesh.triangles)
+
+
+def landscape_mesh(near: Elevation, reach_m: float = 5000) -> Mesh:
+    """Return the land around the site, with heights from the ground at the site itself."""
+    count = 2 * round(reach_m / LANDSCAPE_CELL_M) + 1
+    line = np.linspace(-reach_m, reach_m, count)
+    x, y = (v.ravel() for v in np.meshgrid(line, line))
+    # The average of nine cells, so that single roofs and trees do not stand out as spikes.
+    found = cKDTree(np.column_stack([near.x_m, near.y_m])).query(np.column_stack([x, y]), 9)[1]
+    height = near.height_m[found].mean(axis=1)
+    height = height - height[len(height) // 2]
+    first = (np.arange(count - 1)[:, None] * count + np.arange(count - 1)).reshape(-1, 1)
+    triangles = np.concatenate([first + [0, 1, count + 1], first + [0, count + 1, count]])
+    return Mesh(np.column_stack([x, y, height]), triangles)
 
 
 def sun_position(location: Location, moment: pd.Timestamp) -> pd.DataFrame:

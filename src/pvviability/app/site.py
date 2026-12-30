@@ -10,10 +10,11 @@ import streamlit as st
 from .. import charts
 from ..project import Building, ProjectError, Shape, Tree, check_project
 from ..scene import sun_path
-from ..scene_figure import scene_figure
+from ..scene_figure import landscape_figure, scene_figure
 from ..words import Message, month_names, number
 from .result import plot
-from .state import bound, edit, explain, missing, read_numbers, surfaces, t
+from .state import (
+    bound, edit, explain, ground, label_of, land, missing, read_numbers, surfaces, t)
 
 KINDS = {"buildings": Building, "trees": Tree, "shapes": Shape}
 DEFAULTS = {"trunk_height_m": 2.0, "crown_diameter_m": 5.0}  # when left empty
@@ -64,11 +65,53 @@ def _scene() -> None:
     if project.horizon_deg is None and s.analysis is not None and (
             s.analysis.project.location == project.location):
         project = replace(project, horizon_deg=s.analysis.project.horizon_deg)
-    figure = scene_figure(project, day, language=s.language)
+    found = land()
+    ready = found is not None and found.job.result is not None
+    view = st.segmented_control(t("scene_view"), ("near", "landscape"), default="near",
+                                format_func=label_of("view_{}".format), required=True,
+                                disabled=not ready, key="scene_view")
+    if view == "landscape" and ready:
+        figure = landscape_figure(project, found.job.result[0], day, s.language)
+    else:
+        view, figure = "near", scene_figure(project, day, language=s.language, ground=ground())
     figure.update_layout(height=640)
-    st.plotly_chart(figure, theme=None, width="stretch", key=f"scene {day}",
+    st.plotly_chart(figure, theme=None, width="stretch", key=f"scene {view} {day}",
                     config={"displaylogo": False})
-    st.caption(t("scene_note"))
+    st.caption(t("scene_note" if view == "near" else "landscape_note"))
+    terrain_note()
+
+
+def terrain_note() -> None:
+    """Say how the ground slopes, or why it is drawn flat."""
+    s = st.session_state
+    found = land()
+    if found is None:
+        return
+    if found.job.running:
+        _wait_for_land()
+        return
+    if found.job.error is not None:
+        st.caption(f"{t('terrain_not_loaded')} {explain(found.job.error)}")
+        st.button(t("try_again"), on_click=lambda: s.update(land=None), type="tertiary")
+        return
+    slope = ground()
+    fall = 100 * math.hypot(slope.east, slope.north)
+    way = math.degrees(math.atan2(-slope.east, -slope.north)) % 360
+    st.caption(t("ground_flat") if fall < 1 else t(
+        "ground_slope", fall=number(fall, s.language), direction=direction(way).lower()))
+
+
+@st.fragment(run_every=1)
+def _wait_for_land() -> None:
+    found = st.session_state.land
+    if found is None or not found.job.running:
+        st.rerun()
+    st.caption(t("terrain_loading"))
+
+
+def direction(azimuth_deg: float) -> str:
+    names = ("north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest")
+    return t(names[round(azimuth_deg / 45) % 8])
 
 
 def _obstacles() -> None:

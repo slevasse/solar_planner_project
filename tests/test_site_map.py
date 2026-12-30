@@ -11,6 +11,7 @@ import pytest
 
 pytest.importorskip("streamlit")
 from pvviability.app.site_map import answer, apply_change, revision_of, shadows, shapes  # noqa: E402
+from pvviability.elevation import Ground  # noqa: E402
 from pvviability.geo import to_map, to_site  # noqa: E402
 from pvviability.shading import crosses, crosses_part, sun_directions  # noqa: E402
 from pvviability.project import (  # noqa: E402
@@ -281,3 +282,13 @@ def test_the_drawn_shadows_are_those_of_the_calculation(time):
         assert (rays != on_map).sum() <= (0.08 if isinstance(item, Tree) else 0.0) * rays.sum()
         tested += 1
     assert tested == 5
+
+
+def test_shadows_on_the_map_follow_the_sloping_ground():
+    noon = pd.Timestamp("2025-03-21 11:55", tz="Europe/Stockholm")
+
+    def reach(ground):
+        cast = next(s for s in shadows(DRAWN, noon, ground)["shapes"] if s["id"] == "obstacles[0]")
+        return max(to_site(STOCKHOLM, *c)[1] for ring in cast["rings"] for c in ring)
+
+    assert reach(Ground(0, 0.2)) < reach(Ground()) - 0.5 < reach(Ground(0, -0.2)) - 1

@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from ...elevation import Ground
 from ...geo import metres_per_degree, rectangle_from, to_map, to_site
 from ...house import drawable_parts, drawable_surfaces, faces, part_mesh, start_on_face, without_surface
 from ...layout import Mesh, axes, field_corners, panel_corners
@@ -77,8 +78,8 @@ def shapes(project: Project) -> list[dict]:
     return found
 
 
-def shadows(project: Project, moment: pd.Timestamp) -> dict:
-    """Return the outline of every shadow on flat ground, and where the sun is.
+def shadows(project: Project, moment: pd.Timestamp, ground: Ground = Ground()) -> dict:
+    """Return the outline of every shadow on the ground, and where the sun is.
 
     strength is the share of the light that is taken away.
     """
@@ -92,7 +93,7 @@ def shadows(project: Project, moment: pd.Timestamp) -> dict:
     def add(id, strength, *solids):
         rings = []
         for vertices in solids:
-            points = _cast(np.asarray(vertices, dtype=float), azimuth, elevation)
+            points = _cast(np.asarray(vertices, dtype=float), azimuth, elevation, ground)
             rings.append([list(to_map(place, x, y)) for x, y in _hull(points)])
         if strength > 0:
             result["shapes"].append({"id": id, "strength": strength, "rings": rings})
@@ -127,10 +128,11 @@ def _solids(obstacle: Obstacle) -> list[np.ndarray]:
             for t in triangulate(outline_corners(obstacle))]
 
 
-def _cast(vertices: np.ndarray, azimuth: float, elevation: float) -> np.ndarray:
+def _cast(vertices: np.ndarray, azimuth: float, elevation: float,
+          ground: Ground) -> np.ndarray:
     """Return where the corners' shadows fall on the ground. A crown throws its shadow aside."""
     return shadow(Mesh(vertices, np.empty((0, 3), dtype=int)), azimuth,
-                  max(elevation, LOWEST_SUN_DEG))[:, :2]
+                  max(elevation, LOWEST_SUN_DEG), ground)[:, :2]
 
 
 def _hull(points: np.ndarray) -> list[tuple[float, float]]:
@@ -365,7 +367,7 @@ def _editor():
 
 def site_map(project: Project, moment: pd.Timestamp, selected: str | None, key: str,
              on_event: Callable[[dict], None], texts: dict[str, str], language: str,
-             height: int = 520) -> None:
+             height: int = 520, ground: Ground = Ground()) -> None:
     """Show the map. on_event gets what the user did, for answer()."""
     count = f"{key}_answers"
 
@@ -379,5 +381,5 @@ def site_map(project: Project, moment: pd.Timestamp, selected: str | None, key: 
     _editor()(key=key, on_event_change=event, data={
         "revision": revision_of(project), "origin": [place.latitude, place.longitude],
         "scale": list(metres_per_degree(place)), "shapes": shapes(project),
-        "sun": shadows(project, moment), "selected": selected, "height": height,
+        "sun": shadows(project, moment, ground), "selected": selected, "height": height,
         "texts": texts, "language": language, "answers": st.session_state.get(count, 0)})

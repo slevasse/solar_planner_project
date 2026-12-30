@@ -14,6 +14,7 @@ from folium.plugins import Draw
 from streamlit_folium import st_folium
 
 from .. import house
+from ..elevation import Ground, restore_heights, set_heights
 from ..inputs import unit_of
 from ..layout import check_fit, roof_from_corners, suggest_rows
 from ..localtime import timezone_of
@@ -23,11 +24,11 @@ from ..scene import sun_position
 from ..scene_figure import preview_figure
 from ..words import number
 from . import pictures
-from .site import corners_from, shadow_ruler, written_corners
+from .site import corners_from, direction, shadow_ruler, terrain_note, written_corners
 from .site_map import KINDS, answer, remove, site_map
 from .site_map.live import live_scene
 from .state import (
-    bound, edit, energy_only, explain, label_of, project_input, read_numbers, t)
+    bound, edit, energy_only, explain, ground, label_of, project_input, read_numbers, t)
 
 DIRECTIONS = {  # in the places of a compass, with the picture in the middle
     "northwest": 315, "north": 0, "northeast": 45, "west": 270, None: None, "east": 90,
@@ -86,19 +87,43 @@ def _views() -> bool:
     left, right = st.columns(2)
     with left:
         site_map(s.project, moment, s.selected, "site_map", _on_map,
-                 {name: t(f"map_{name}") for name in MAP_TEXTS}, s.language, HEIGHT)
+                 {name: t(f"map_{name}") for name in MAP_TEXTS}, s.language, HEIGHT, ground())
     with right:
         try:
-            figure = preview_figure(s.project, moment, s.language)
+            figure = preview_figure(s.project, moment, s.language, ground())
         except ProjectError as e:
             st.error(explain(e))
         else:
             live_scene(figure, "preview", t("preview_alt"), HEIGHT)
             st.caption(t("scene_note"))
+        terrain_note()
+        _heights()
     if s.map_note:
         st.warning(s.map_note)
         s.map_note = None
     return True
+
+
+def _heights() -> None:
+    """Let the user stand everything on the sloping ground. It never happens by itself (D116)."""
+    s = st.session_state
+    left, right = st.columns(2)
+    if ground() != Ground() and (s.project.house or s.project.obstacles):
+        left.button(t("set_heights"), on_click=_set_heights, help=t("set_heights_help"),
+                    width="stretch")
+    if s.old_heights:
+        right.button(t("undo_heights"), on_click=_undo_heights, width="stretch")
+
+
+def _set_heights() -> None:
+    s = st.session_state
+    s.project, old = set_heights(s.project, ground())
+    s.old_heights = s.old_heights or old  # pressed twice, the first ones are the user's
+
+
+def _undo_heights() -> None:
+    s = st.session_state
+    s.project, s.old_heights = restore_heights(s.project, s.old_heights), None
 
 
 def _moment() -> pd.Timestamp:
@@ -116,7 +141,7 @@ def _moment() -> pd.Timestamp:
         timezone_of(s.project.location), ambiguous=True, nonexistent="shift_forward")
     sun = sun_position(s.project.location, moment).iloc[0]
     right.caption(t("sun_at", azimuth=number(sun.azimuth, s.language),
-                    direction=_direction(sun.azimuth).lower(),
+                    direction=direction(sun.azimuth).lower(),
                     elevation=number(sun.elevation, s.language))
                   if sun.elevation > 0 else t("sun_down"))
     return moment
@@ -141,11 +166,6 @@ def _item(id: str | None):
     group, _, at = id.rstrip("]").partition("[")
     items = getattr(st.session_state.project, group)
     return items[int(at)] if int(at) < len(items) else None
-
-
-def _direction(azimuth_deg: float) -> str:
-    names = {turn: name for name, turn in DIRECTIONS.items() if name}
-    return t(names[round(azimuth_deg / 45) % 8 * 45])
 
 
 # The fields of the selected object
@@ -360,7 +380,7 @@ def _face(part: RoofPart, face: house.Face) -> None:
     if face.name == "top":
         name = t("panels_flat", part=part.name)
     else:
-        name = t("panels_side", part=part.name, direction=_direction(face.azimuth_deg).lower())
+        name = t("panels_side", part=part.name, direction=direction(face.azimuth_deg).lower())
     here = [i for i, x in enumerate(s.project.surfaces)
             if (x.part, x.face) == (part.name, face.name)] or [None]
     for i in here:

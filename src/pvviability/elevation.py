@@ -6,14 +6,14 @@ import struct
 import zlib
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Protocol
 
 import numpy as np
 import requests
 
-from .project import Location
+from .project import Location, Project, with_value
 from .weather import HORIZON_STEPS, HorizonData, HorizonError, WeatherCache, _now
 from .words import Message
 
@@ -29,6 +29,7 @@ BENDING = 0.87  # light bends along the earth, which hides 13% of its curve
 NEAR_M, NEAR_CELL_M = 5_500, 30
 FAR_M, FAR_CELL_M = 60_000, 240
 CLOSEST_M = 100  # the heights include buildings and trees, which the user draws
+SLOPE_M = 30, 150   # from here to there, the ground counts as one even slope
 RAYS = 7  # for each step of the horizon. Their average is the height for that step
 
 
@@ -42,6 +43,18 @@ class Elevation:
     cell_m: float
     source: str
     downloaded_at: str
+
+
+@dataclass(frozen=True)
+class Ground:
+    """The ground near the house as an even slope: metres up per metre east and north."""
+
+    east: float = 0.0
+    north: float = 0.0
+
+    def at(self, x_m, y_m):
+        """Return the height above the ground at the site origin."""
+        return self.east * x_m + self.north * y_m
 
 
 class ElevationSource(Protocol):
@@ -218,6 +231,57 @@ class CopernicusSource:
             raise HorizonError(Message("error_elevation")) from e
         x, y, height = (np.concatenate(values) for values in zip(*parts))
         return Elevation(x, y, height, cell_m, COPERNICUS_NAME, _now())
+
+
+def slope_near(near: Elevation) -> Ground:
+    """Return the slope of the ground from 30 to 150 m away.
+
+    The heights include roofs and trees. Cells far off the slope therefore count for little.
+    """
+    distance = np.hypot(near.x_m, near.y_m)
+    around = (distance >= SLOPE_M[0]) & (distance <= SLOPE_M[1])
+    height = near.height_m[around]
+    cells = np.column_stack([near.x_m[around], near.y_m[around], np.ones(around.sum())])
+    weight = np.ones(len(cells))
+    for _ in range(30):
+        root = np.sqrt(weight)[:, None]
+        slope = np.linalg.lstsq(cells * root, height * root[:, 0], rcond=None)[0]
+        weight = 1 / np.maximum(np.abs(height - cells @ slope), 0.1)
+    return Ground(float(slope[0]), float(slope[1]))
+
+
+def set_heights(project: Project, ground: Ground) -> tuple[Project, dict]:
+    """Stand all house parts and obstacles on the sloping ground.
+
+    Also return what is needed to put the old heights back.
+    """
+    old = {}
+    for name, key, item in _standing(project):
+        old[name] = item.z_m, project.sources.get(key)
+        height = round(float(ground.at(item.x_m, item.y_m)), 1) + 0.0
+        project = with_value(project, key, height, "data service")
+    return project, old
+
+
+def _standing(project: Project):
+    """Yield everything that stands on the ground, with a name that stays when others go."""
+    for group in ("house", "obstacles"):
+        names = []
+        for i, item in enumerate(getattr(project, group)):
+            yield (group, item.name, names.count(item.name)), f"{group}[{i}].z_m", item
+            names.append(item.name)
+
+
+def restore_heights(project: Project, old: dict) -> Project:
+    """Put back the heights from before set_heights, except those that were changed since."""
+    for name, key, _ in _standing(project):
+        if name in old and project.source_of(key) == "data service":
+            height, source = old[name]
+            project = with_value(project, key, height, source or "default")
+            if source is None:
+                project = replace(project, sources={
+                    k: v for k, v in project.sources.items() if k != key})
+    return project
 
 
 def _wrapped(bounds: tuple[float, float, float, float], west: int):
