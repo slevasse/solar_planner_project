@@ -46,7 +46,7 @@ def best_direction(a: Analysis, number: int = 0, progress: Progress = no_progres
             surfaces = tuple(changed if i == number else s
                              for i, s in enumerate(a.project.surfaces))
             project = replace(a.project, surfaces=surfaces)
-            produced = simulate(project, a.period.weather).ac_kwh
+            produced = simulate(project, a.period.weather, a.simulated.ground).ac_kwh
             produced = _refine(produced.set_axis(produced.index.floor("h")).to_frame(), step)
             period = replace(a.period, frame=a.period.frame.assign(
                 production_kwh=produced.iloc[:, 0].to_numpy()))

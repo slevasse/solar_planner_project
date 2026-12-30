@@ -9,11 +9,12 @@ import numpy as np
 import pandas as pd
 
 from .economics import CashFlow
+from .elevation import NEAR_CELL_M, NEAR_M, ElevationSource, Ground, ground_near
 from .house import with_house
 from .matching import Period, build_period, with_battery
 from .prices import PriceSource
 from .production import ProductionResult, simulate
-from .project import Location, Obstacle, Project, ProjectError, Tree, check_project
+from .project import Forest, Location, Obstacle, Project, ProjectError, Tree, check_project
 from .rules import Rules, load_rules
 from .value import YearlyValue, yearly_value
 from .verdict import Scenario, Verdict, judge
@@ -35,6 +36,7 @@ class Sources:
     market: PriceSource | None = None
     price_file: pd.Series | None = None
     rules: Rules | None = None            # None: the built-in rules
+    ground: ElevationSource | None = None  # for forests, which follow it. None: it is flat
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,7 @@ class Simulated:
     production: ProductionResult
     warnings: tuple[str, ...]
     terrain: HorizonData | None = None  # as downloaded. None: left out, or the user's own
+    ground: Ground = Ground()  # under the forests, if there are any
 
     @property
     def simulated(self) -> "Simulated":
@@ -89,10 +92,11 @@ def simulate_production(project: Project, sources: Sources, years: tuple[int, in
     if project.horizon_deg is None and sources.horizon is not None:
         terrain = terrain_of(project.location, sources.horizon, project.horizon_km)
         project = with_terrain(project, terrain)
+    ground = ground_of(project, sources.ground)
     frame, gaps = fill_gaps(weather.frame, *years, accept_long=accept_gaps)
     progress(0.25, "production")
-    return Simulated(project, weather, frame, gaps, years, simulate(project, frame),
-                     tuple(warnings), terrain)
+    return Simulated(project, weather, frame, gaps, years, simulate(project, frame, ground),
+                     tuple(warnings), terrain, ground)
 
 
 def analyse(project: Project, sources: Sources, years: tuple[int, int],
@@ -115,9 +119,9 @@ def analyse(project: Project, sources: Sources, years: tuple[int, int],
 
     progress(0.55, "matching")
     period = build_period(project, done.frame, rules, sources.recent, sources.market,
-                          sources.price_file)
+                          sources.price_file, done.ground)
     progress(0.7, "economics")
-    growth = tree_growth(project, done.frame)
+    growth = tree_growth(project, done.frame, done.ground)
     scenario = Scenario(project, period, done.production, rules, growth)
     flow = scenario.base()
     battery_flow, solar_flow = None, flow
@@ -136,7 +140,8 @@ def analyse(project: Project, sources: Sources, years: tuple[int, int],
                     tuple(warnings))
 
 
-def tree_growth(project: Project, weather: pd.DataFrame) -> np.ndarray | float:
+def tree_growth(project: Project, weather: pd.DataFrame,
+                ground: Ground = Ground()) -> np.ndarray | float:
     """Return the share of the production that is left in each year as the trees grow (SH-10).
 
     Production is calculated with the trees of today, of halfway and of the last year, over the
@@ -148,7 +153,7 @@ def tree_growth(project: Project, weather: pd.DataFrame) -> np.ndarray | float:
     recent = weather[weather.index.year > weather.index.year.max() - GROWTH_WEATHER_YEARS]
     ages = (0, last / 2, last)
     produced = [simulate(replace(project, obstacles=tuple(
-        grown(o, age) for o in project.obstacles)), recent).ac_kwh.sum() for age in ages]
+        grown(o, age) for o in project.obstacles)), recent, ground).ac_kwh.sum() for age in ages]
     return np.interp(np.arange(1, last + 1) - 0.5, ages, np.array(produced) / produced[0])
 
 
@@ -165,6 +170,16 @@ def grown(obstacle: Obstacle, years: float) -> Obstacle:
 def terrain_of(location: Location, source: HorizonSource, reach_km: float = 60) -> HorizonData:
     try:
         return source.fetch_horizon(location, reach_km)
+    except WeatherError as e:
+        raise HorizonError(Message("error_horizon", reason=e)) from e
+
+
+def ground_of(project: Project, source: ElevationSource | None) -> Ground:
+    """Return the ground under the forests, or flat ground if nothing depends on it."""
+    if source is None or not any(isinstance(o, Forest) for o in project.obstacles):
+        return Ground()
+    try:
+        return ground_near(source.fetch(project.location, NEAR_M, NEAR_CELL_M))
     except WeatherError as e:
         raise HorizonError(Message("error_horizon", reason=e)) from e
 

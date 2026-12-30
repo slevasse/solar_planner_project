@@ -5,7 +5,7 @@ from dataclasses import dataclass, fields
 from .economics import inverter_replacement_cost, subsidy
 from .matching import vat_share
 from .project import (
-    Building, Project, Shape, Tree, _SECTIONS, monthly_transparency, value_of)
+    Building, Forest, Project, Shape, Tree, _SECTIONS, monthly_transparency, value_of)
 from .rules import Rules
 from .value import energy_tax
 from .words import number, text
@@ -17,7 +17,9 @@ UNITS = {  # by the ending of the field name, longest first
 MONEY = ("installed_cost", "battery_cost", "other_costs", "subsidy", "yearly_costs",
          "inverter_replacement_cost", "battery_replacement_cost", "removal_cost", "loan_amount")
 ON_FACE = ("part", "face", "across_m", "up_m")  # only for panels on a house part
-KINDS = {Building: "buildings", Tree: "trees", Shape: "shapes"}
+KINDS = {Building: "buildings", Tree: "trees", Shape: "shapes", Forest: "forests"}
+
+MOST_CORNERS = 12  # written out. The project file holds them all
 
 
 @dataclass(frozen=True)
@@ -113,7 +115,7 @@ def _row(project, title, group, name, rules, language, path="") -> Input:
 def in_words(value, language: str, name: str = "") -> str:
     """Write a value of any kind the way people read it."""
     if value is None or value == ():
-        return text("not_set" if name != "peak_fees" else "none", language)
+        return text("none" if name in ("peak_fees", "holes") else "not_set", language)
     if isinstance(value, bool):
         return text("yes" if value else "no", language)
     if name in ("contract", "country", "strategy", "roof", "face"):
@@ -127,7 +129,11 @@ def in_words(value, language: str, name: str = "") -> str:
             f"{text(f'field.peak_fee.{f.name}', language)}: "
             f"{in_words(getattr(fee, f.name), language)}" for f in fields(fee)) for fee in value)
     if name == "outline":
+        if len(value) > MOST_CORNERS:
+            return text("corners", language, count=len(value))
         return " ".join(f"{x:g},{y:g}" for x, y in value)
+    if name == "holes":
+        return "; ".join(in_words(hole, language, "outline") for hole in value)
     if isinstance(value, tuple):
         return " ".join(in_words(float(v), language) for v in value)
     if isinstance(value, float) or name in ("outcomes", *MONEY) or unit_of(name, ""):

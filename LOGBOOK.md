@@ -415,6 +415,17 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D212 | Creating waits up to a minute for the terrain, if it is still loading | Otherwise the buildings would stand on flat ground, which is what the owner complained about | Developer |
 | D213 | An outline that crosses itself becomes its largest part, and one under 1 m² is left out | Both gave an error or a house 0 m wide (F4) | Developer |
 
+### 30 December 2026: forests in the calculation (Task 44)
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D214 | A forest is solid from the ground to its top, which follows the ground at the height that the user gives. Light under the crowns is not counted | From the side, a forest is dark down to the ground because of its edge and undergrowth. The user can draw single trees where that matters | Developer |
+| D215 | Light through a forest: as through two crowns in a row, so 4% in leaf, 36% bare and 1% for evergreens. Light that crosses the same forest twice loses its share once | No measured value fits every forest. One crown would be too light, and counting every tree on the way would give nearly nothing. The user can change it | Developer |
+| D216 | The top is tested where the outline is crossed, and on uneven ground also every 5 m or 2% of the distance | The highest point as seen from the panels is nearly always at the edge. Tests compare with steps of half a metre: at most 0.35° apart | Developer |
+| D217 | With more than 360 directions, a forest is seen in whole degrees | A weather record has tens of thousands of directions of the sun. Half a degree is 4 m at 500 m, less than the outline is known | Developer |
+| D218 | The ground is only loaded for the calculation if there is a forest, always from Copernicus, and never if the terrain is left out | Projects without forests give the same numbers as before and need no more downloads. PVGIS has no ground heights | Developer |
+| D219 | The report and the command line write out at most 12 corners, and otherwise how many there are | A forest can have hundreds. The project file holds them all | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from .consumption import added_loads, covers_a_year, meter_series, typical_use
+from .elevation import Ground
 from .localtime import timezone_of
 from .prices import PriceSource, typical_prices
 from .production import simulate
@@ -59,7 +60,7 @@ def vat_share(project: Project, rules: Rules | None) -> float:
 
 def build_period(project: Project, long_term: pd.DataFrame, rules: Rules | None,
                  recent: WeatherSource | None = None, market: PriceSource | None = None,
-                 price_file: pd.Series | None = None) -> Period:
+                 price_file: pd.Series | None = None, ground: Ground = Ground()) -> Period:
     """Match production, use and prices.
 
     long_term is the filled weather record. recent supplies the sun of the matched period.
@@ -79,7 +80,7 @@ def build_period(project: Project, long_term: pd.DataFrame, rules: Rules | None,
         sources = (Message("source_recent", source=data.source, database=data.database,
                            date=data.downloaded_at[:10]),)
 
-    production = simulate(project, weather).ac_kwh
+    production = simulate(project, weather, ground).ac_kwh
     hours = production.index.floor("h")
     production = production.set_axis(hours)
     temperature = weather["temp_air"].set_axis(hours)

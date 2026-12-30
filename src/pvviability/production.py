@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pvlib
 
+from .elevation import Ground
 from .house import with_house
 from .irradiance import surface_irradiance
 from .layout import axes, panel_corners, panel_count, panel_points
@@ -96,7 +97,8 @@ def string_power(panel_power: np.ndarray) -> np.ndarray:
     return (strongest_first * working).max(axis=0)
 
 
-def simulate(project: Project, weather: pd.DataFrame) -> ProductionResult:
+def simulate(project: Project, weather: pd.DataFrame,
+             ground: Ground = Ground()) -> ProductionResult:
     """Calculate hourly production. Every surface feeds the same inverter."""
     project = with_house(project)
     stages = {name: 0.0 for name in
@@ -108,7 +110,7 @@ def simulate(project: Project, weather: pd.DataFrame) -> ProductionResult:
             weather, project.location, surface.tilt_deg, surface.azimuth_deg)
         kwp = project.surface_kwp(surface)
         stages["sunlight"] += light.poa_global / 1000 * kwp
-        panels = _light_per_panel(project, surface, light)
+        panels = _light_per_panel(project, surface, light, ground)
         outputs = []
         for panel_light in panels:
             power = _panel_stages(project, surface, weather, panel_light, kwp / len(panels))
@@ -139,15 +141,16 @@ def simulate(project: Project, weather: pd.DataFrame) -> ProductionResult:
         area_m2=tuple(project.surface_area_m2(s) for s in project.surfaces))
 
 
-def _light_per_panel(project: Project, surface: Surface, light: pd.DataFrame) -> list:
+def _light_per_panel(project: Project, surface: Surface, light: pd.DataFrame,
+                     ground: Ground) -> list:
     """Return the light on each panel, or one entry for all of them if nothing gives shade."""
     free_standing = any(s.row_spacing_m is not None for s in project.surfaces)
     if not (project.obstacles or project.house or free_standing) and project.horizon_deg is None:
         return [light]
     sun = light[["sun_azimuth", "sun_elevation"]].set_axis(["azimuth", "elevation"], axis=1)
     _, _, normal = axes(surface.tilt_deg, surface.azimuth_deg)
-    return [apply_shading(light, direct_share(project, points, sun).mean(axis=0),
-                          sky_share(project, points, normal).mean(axis=0))
+    return [apply_shading(light, direct_share(project, points, sun, ground).mean(axis=0),
+                          sky_share(project, points, normal, ground).mean(axis=0))
             for points in panel_points(panel_corners(project, surface))]
 
 

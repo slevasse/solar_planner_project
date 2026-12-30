@@ -192,12 +192,12 @@ direct_share(project, points, sun, ground=Ground()); sky_share(..., ground=Groun
 simulate(project, weather, ground=Ground()); Simulated(..., ground: Ground)
 ```
 
-- [ ] Test: on flat ground, a forest with a rectangular outline gives the same shade as a building of the same size and transparency, except within 0.5° of its edges.
-- [ ] Test: on a slope, the top follows the ground. A forest above the house shades more than the same forest below it.
-- [ ] Test: seen from a clearing, the sky overhead is open. Light that crosses a forest twice loses its share once.
-- [ ] Implement `forest_height`: for each point and each degree of direction, the highest angle of the top, at the edges of the outline exactly and inside at steps of 5 m or 5% of the distance.
-- [ ] A project with a forest loads the ground from Copernicus, also if the horizon comes from PVGIS. Without a forest nothing is loaded and old numbers stay. If the terrain is left out, the ground is flat.
-- [ ] Forests are listed in the report and on the command line.
+- [x] Test: on flat ground, a forest with a rectangular outline gives the same shade as a building of the same size and transparency, except within 0.5° of its edges.
+- [x] Test: on a slope, the top follows the ground. A forest above the house shades more than the same forest below it.
+- [x] Test: seen from a clearing, the sky overhead is open. Light that crosses a forest twice loses its share once.
+- [x] Implement `forest_height`: for each point and each degree of direction, the highest angle of the top, at the edges of the outline exactly and inside at steps of 5 m or 5% of the distance.
+- [x] A project with a forest loads the ground from Copernicus, also if the horizon comes from PVGIS. Without a forest nothing is loaded and old numbers stay. If the terrain is left out, the ground is flat.
+- [x] Forests are listed in the report and on the command line.
 
 ### Task 45: Forests on the map and in 3D
 

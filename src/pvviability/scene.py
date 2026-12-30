@@ -275,7 +275,8 @@ def hours_of_sun(project: Project, day: dt.date) -> list[tuple[pd.Timestamp, pd.
     return [(path.index[a], path.index[b]) for a, b in zip(first, last)]
 
 
-def panel_cells(project: Project, surface: Surface, sun: pd.DataFrame) -> PanelCells:
+def panel_cells(project: Project, surface: Surface, sun: pd.DataFrame,
+                ground: Ground = Ground()) -> PanelCells:
     """Split every panel into cells and find the direct light on each one."""
     corners = panel_corners(project, surface)
     start = corners[:, None, None, 0]
@@ -289,7 +290,7 @@ def panel_cells(project: Project, surface: Surface, sun: pd.DataFrame) -> PanelC
 
     normal = axes(surface.tilt_deg, surface.azimuth_deg)[2]
     in_front = sun_directions(sun.azimuth, sun.elevation) @ normal > 0
-    return PanelCells(cells, direct_share(project, cells.mean(axis=1), sun) * in_front)
+    return PanelCells(cells, direct_share(project, cells.mean(axis=1), sun, ground) * in_front)
 
 
 def triangulate(outline) -> np.ndarray:

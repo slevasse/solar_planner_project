@@ -115,7 +115,7 @@ def _shade(a) -> None:
     language = st.session_state.language
     for i, surface in enumerate(a.project.surfaces):
         plot(t("chart_layout", name=surface.name), charts.layout_chart(a.simulated, i, language))
-    plot(t("chart_sun"), charts.sun_chart(a.project, 6, language))
+    plot(t("chart_sun"), charts.sun_chart(a.project, 6, language, a.simulated.ground))
 
 
 def _downloads(a) -> None:

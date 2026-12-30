@@ -136,10 +136,28 @@ class Shape:
     transparency_pct: float | tuple[float, ...] = 0.0
 
 
+@dataclass(frozen=True)
+class Forest:
+    """Many trees as one object. Its top follows the ground, height_m above it.
+
+    outline holds the corners (x, y) seen from above, and holes those of the clearings, all from
+    the point x_m and y_m.
+    """
+
+    name: str
+    outline: tuple[tuple[float, float], ...]
+    height_m: float = 20.0
+    holes: tuple[tuple[tuple[float, float], ...], ...] = ()
+    x_m: float = 0.0
+    y_m: float = 0.0
+    evergreen: bool = False
+    transparency_pct: float | tuple[float, ...] | None = None  # None: as two crowns in a row
+
+
 _KW_PER_A = math.sqrt(3) * 0.4  # three phases, 400 V
 
-Obstacle = Building | Tree | Shape
-_KINDS = {"building": Building, "tree": Tree, "shape": Shape}
+Obstacle = Building | Tree | Shape | Forest
+_KINDS = {"building": Building, "tree": Tree, "shape": Shape, "forest": Forest}
 
 
 @dataclass(frozen=True)
@@ -426,7 +444,10 @@ def monthly_transparency(obstacle: Obstacle) -> tuple[float, ...]:
             pct = tuple(20 if month in LEAF_MONTHS else 60 for month in range(1, 13))
     if not isinstance(pct, tuple):
         pct = (pct,) * 12
-    return tuple(p / 100 for p in pct)
+    share = tuple(p / 100 for p in pct)
+    if isinstance(obstacle, Forest) and obstacle.transparency_pct is None:
+        share = tuple(round(s * s, 6) for s in share)  # light crosses at least two crowns
+    return share
 
 
 def load_project(path: Path) -> Project:
@@ -689,17 +710,22 @@ def _check_obstacle(o: Obstacle) -> None:
     if isinstance(o, Tree):
         _check_number("trunk_height_m", o.trunk_height_m, 0, below=o.height_m, where=where)
         _check_number("growth_m_per_year", o.growth_m_per_year, 0, 5, where=where)
-        if not isinstance(o.evergreen, bool):
-            raise ProjectError(f"evergreen{where} must be true or false.")
-    if isinstance(o, Shape):
+    if isinstance(o, (Tree, Forest)) and not isinstance(o.evergreen, bool):
+        raise ProjectError(f"evergreen{where} must be true or false.")
+    if isinstance(o, (Shape, Forest)):
         _check_outline(o.outline, where)
+    if isinstance(o, Forest):
+        if not isinstance(o.holes, tuple):
+            raise ProjectError(f"holes{where} must be a list of outlines.")
+        for hole in o.holes:
+            _check_outline(hole, where)
     pct = o.transparency_pct
     if isinstance(pct, tuple):
         if len(pct) != 12:
             raise ProjectError(f"transparency_pct{where} must be one number or twelve.")
         for value in pct:
             _check_number("transparency_pct", value, 0, 100, where=where)
-    elif pct is not None or not isinstance(o, Tree):
+    elif pct is not None or not isinstance(o, (Tree, Forest)):
         _check_number("transparency_pct", pct, 0, 100, where=where)
 
 

@@ -14,12 +14,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from .analysis import Analysis, Simulated, Sources, analyse, simulate_production, terrain_of, with_terrain
+from .analysis import (
+    Analysis, Simulated, Sources, analyse, ground_of, simulate_production, terrain_of,
+    with_terrain)
 from .conclusion import verdict_lines
 from .consumption import read_meter
-from .elevation import CopernicusSource
+from .elevation import CopernicusSource, ElevationSource
 from .house import DERIVED, can_turn
-from .inputs import ON_FACE
+from .inputs import ON_FACE, in_words
 from .layout import check_fit
 from .localtime import timezone_of, to_local
 from .open_meteo import OpenMeteoSource
@@ -188,7 +190,8 @@ def _sources(args: argparse.Namespace, source) -> Sources:
         weather = PvgisFile(args.weather_file)
     elif args.weather == "open-meteo":
         weather = source or OpenMeteoSource(cache)
-    return Sources(weather, _terrain_source(args, source))
+    return Sources(weather, _terrain_source(args, source),
+                   ground=_ground_source(args, source))
 
 
 def _terrain_source(args: argparse.Namespace, source: HorizonSource | None) -> HorizonSource | None:
@@ -196,6 +199,14 @@ def _terrain_source(args: argparse.Namespace, source: HorizonSource | None) -> H
         return None
     cache = args.cache or default_cache_dir(sys.platform, os.environ)
     return source or (PvgisSource if args.terrain == "pvgis" else CopernicusSource)(cache)
+
+
+def _ground_source(args: argparse.Namespace, source) -> ElevationSource | None:
+    """Return where the ground under forests comes from. PVGIS only knows the horizon."""
+    if args.no_horizon or args.terrain == "none":
+        return None
+    cache = args.cache or default_cache_dir(sys.platform, os.environ)
+    return getattr(source, "ground", None) if source else CopernicusSource(cache)
 
 
 def _scene(project: Project, args: argparse.Namespace, source: HorizonSource, recent) -> int:
@@ -212,8 +223,9 @@ def _scene(project: Project, args: argparse.Namespace, source: HorizonSource, re
     if project.horizon_deg is None and terrain is not None:
         project = with_terrain(project, terrain_of(
             project.location, terrain, project.horizon_km))
-    html = scene_figure(project, args.date).to_html(include_plotlyjs=True, auto_play=False,
-                                                     config=CONFIG)
+    ground = ground_of(project, _ground_source(args, source))
+    html = scene_figure(project, args.date, ground=ground).to_html(
+        include_plotlyjs=True, auto_play=False, config=CONFIG)
     args.out.write_text(html, encoding="utf-8")
     print(f"Saved the 3D view to {args.out}. Open it in a browser.")
     return 0
@@ -548,6 +560,8 @@ def _details(project: Project, key: str, item, shown: tuple[str, ...] = ()) -> l
             value = f"{sum(value.kwh):,.0f} kWh over {_days(value):.0f} days"
         elif f.name == "peak_fees":
             value = "; ".join(str(fee) for fee in value) or "none"
+        elif f.name in ("outline", "holes"):
+            value = in_words(value, "en", f.name)
         if isinstance(value, bool):
             value = "yes" if value else "no"
         lines.append(f"    {label.replace('_', ' '):<30}{value}{unit}{unit_note} "

@@ -171,7 +171,7 @@ class _Scene:
         plain = [obstacle_mesh(o) for o in project.obstacles]
         meshes = [footed(m, ground) for m in plain]
         clear = [monthly_transparency(o)[month - 1] for o in project.obstacles]
-        self.cells = [panel_cells(project, s, sun) for s in surfaces]
+        self.cells = [panel_cells(project, s, sun, ground) for s in surfaces]
         self.panels = [_cell_mesh(c.corners) for c in self.cells]
         houses = [m and footed(m, ground) for m in (house_mesh(project, s) for s in surfaces)]
         plain_parts = [part_mesh(part) for part in house]

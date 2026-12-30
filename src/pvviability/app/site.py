@@ -45,7 +45,8 @@ def show() -> None:
     if ready:
         month = st.selectbox(t("month"), range(1, 13), index=5,
                              format_func=dict(enumerate(month_names(s.language), 1)).get)
-        plot(t("chart_sun"), charts.sun_chart(with_horizon(s.project), month, s.language))
+        plot(t("chart_sun"), charts.sun_chart(
+            with_horizon(s.project), month, s.language, ground()))
 
 
 def _to_map() -> None:

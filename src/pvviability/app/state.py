@@ -322,8 +322,8 @@ def make_sources(project: Project, settings: Settings) -> Sources:
         prices = with_file(settings.price_file, "prices.csv", lambda path: read_prices(
             path, timezone_of(project.location), settings.price_unit))
     terrain = {"copernicus": CopernicusSource(cache), "pvgis": pvgis}.get(settings.terrain)
-    return Sources(weather, terrain,
-                   recent if settings.recent else None, market, prices)
+    return Sources(weather, terrain, recent if settings.recent else None, market, prices,
+                   ground=None if terrain is None else elevation_source())
 
 
 class _keep_file:

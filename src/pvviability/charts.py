@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from .analysis import Analysis, Simulated
+from .elevation import Ground
 from .house import outline_on_face, with_house
 from .layout import check_fit, panel_corners
 from .localtime import to_local
@@ -266,12 +267,13 @@ def heat_chart(done: Simulated, language: str = "en") -> Chart:
     return _finish(figure, language, height=480), table.round(2)
 
 
-def sun_chart(project: Project, month: int = 6, language: str = "en") -> Chart:
+def sun_chart(project: Project, month: int = 6, language: str = "en",
+              ground: Ground = Ground()) -> Chart:
     """The sun's path over the year, with terrain and obstacles as seen from the panels (VI-6)."""
     project = with_house(project)
     names = month_names(language)
     azimuths, heights = np.arange(0, 360, 2.0), np.arange(0, 90, 1.0)
-    blocked = blocked_sky(project, azimuths, heights, month)
+    blocked = blocked_sky(project, azimuths, heights, month, ground)
     figure = go.Figure()
     if blocked.any():
         figure.add_heatmap(

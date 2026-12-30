@@ -1,18 +1,27 @@
 """Shade from obstacles, terrain and other panel rows, for points in metres.
 
 A point sees the sun, and every direction of the sky, along a straight ray. Each obstacle
-that the ray crosses lets through its own share of the light.
+that the ray crosses lets through its own share of the light. A forest stands on the ground and
+follows it, so the functions here take the ground too.
 """
+
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
+import shapely
 
+from .elevation import Ground
 from .house import part_mesh, planes
 from .layout import panel_corners, panel_points
-from .project import Building, Obstacle, Project, RoofPart, Shape, Tree, monthly_transparency
+from .project import (
+    Building, Forest, Obstacle, Project, RoofPart, Shape, Tree, monthly_transparency)
 
 SKY_STEP_AZIMUTH_DEG = 3
 SKY_STEP_ELEVATION_DEG = 2
+FOREST_STEP_M, FOREST_STEP = 5.0, 0.02  # between points on its top: metres, or share of the distance
+FOREST_WAYS = 360    # directions. With more of them, a forest is seen in whole degrees
+FOREST_BLOCK = 2_000_000  # crossings tested at a time
 
 
 def sun_directions(azimuth_deg, elevation_deg) -> np.ndarray:
@@ -23,7 +32,8 @@ def sun_directions(azimuth_deg, elevation_deg) -> np.ndarray:
                      np.sin(elevation) * np.ones_like(azimuth)], axis=1)
 
 
-def direct_share(project: Project, points: np.ndarray, sun: pd.DataFrame) -> np.ndarray:
+def direct_share(project: Project, points: np.ndarray, sun: pd.DataFrame,
+                 ground: Ground = Ground()) -> np.ndarray:
     """Return the share of direct light that reaches each point, with shape (points, hours).
 
     sun has the columns azimuth and elevation in degrees. Hours with the sun below a flat
@@ -35,7 +45,7 @@ def direct_share(project: Project, points: np.ndarray, sun: pd.DataFrame) -> np.
     month = sun.index.month.to_numpy()[up] - 1
     directions = sun_directions(azimuth, elevation)
     seen = np.ones((len(points), len(up)))
-    for near, hit, transparency in _hits(project, points, directions):
+    for near, hit, transparency in _hits(project, points, directions, ground):
         seen[:, near] *= np.where(hit, np.asarray(transparency)[month[near]], 1)
     seen[:, behind_terrain(project, sun)[up]] = 0
     share[:, up] = seen
@@ -50,7 +60,8 @@ def behind_terrain(project: Project, sun: pd.DataFrame) -> np.ndarray:
     return (elevation > 0) & (elevation < _horizon_height(project, sun.azimuth.to_numpy()))
 
 
-def sky_share(project: Project, points: np.ndarray, normal: np.ndarray) -> np.ndarray:
+def sky_share(project: Project, points: np.ndarray, normal: np.ndarray,
+              ground: Ground = Ground()) -> np.ndarray:
     """Return the share of even sky light that reaches each point, with shape (points, 12).
 
     Only the sky in front of the surface counts, weighted by its angle to the surface.
@@ -69,7 +80,7 @@ def sky_share(project: Project, points: np.ndarray, normal: np.ndarray) -> np.nd
         above = elevation + SKY_STEP_ELEVATION_DEG / 2 - _horizon_height(project, azimuth)
         open_sky = (above / SKY_STEP_ELEVATION_DEG).clip(0, 1)
 
-    hits = list(_hits(project, points, directions))
+    hits = list(_hits(project, points, directions, ground))
     result = np.empty((len(points), 12))
     known = {}  # months with the same transparencies share one calculation
     for month in range(12):
@@ -84,7 +95,7 @@ def sky_share(project: Project, points: np.ndarray, normal: np.ndarray) -> np.nd
 
 
 def blocked_sky(project: Project, azimuth_deg: np.ndarray, elevation_deg: np.ndarray,
-                month: int) -> np.ndarray:
+                month: int, ground: Ground = Ground()) -> np.ndarray:
     """Return how much light the obstacles stop in each direction, seen from the panels.
 
     The result has shape (elevations, azimuths). Terrain is left out.
@@ -98,7 +109,7 @@ def blocked_sky(project: Project, azimuth_deg: np.ndarray, elevation_deg: np.nda
     azimuth, elevation = (grid.ravel() for grid in np.meshgrid(azimuth_deg, above_level))
     seen = np.ones((len(points), len(azimuth)))
     for near, hit, transparency in _hits(project, points, sun_directions(azimuth, elevation),
-                                         also_hidden=True):
+                                         ground, also_hidden=True):
         seen[:, near] *= np.where(hit, transparency[month - 1], 1)
     return 1 - seen.mean(axis=0).reshape(len(elevation_deg), len(azimuth_deg))
 
@@ -121,12 +132,13 @@ def apply_shading(light: pd.DataFrame, direct_share, sky_share) -> pd.DataFrame:
     return out
 
 
-def crosses(obstacle: Obstacle, points: np.ndarray, directions: np.ndarray) -> np.ndarray:
+def crosses(obstacle: Obstacle, points: np.ndarray, directions: np.ndarray,
+            ground: Ground = Ground()) -> np.ndarray:
     """Return whether each ray crosses the obstacle, with shape (points, directions).
 
     Every direction must point above the horizontal.
     """
-    return _whole(_crossing(obstacle, points, directions), points, directions)
+    return _whole(_crossing(obstacle, points, directions, ground), points, directions)
 
 
 def crosses_part(part: RoofPart, points: np.ndarray, directions: np.ndarray) -> np.ndarray:
@@ -141,8 +153,10 @@ def _whole(crossing, points, directions) -> np.ndarray:
     return every
 
 
-def _crossing(obstacle: Obstacle, points, directions) -> tuple[np.ndarray, np.ndarray]:
+def _crossing(obstacle: Obstacle, points, directions, ground) -> tuple[np.ndarray, np.ndarray]:
     """Return the numbers of the directions that pass near, and which of those rays cross."""
+    if isinstance(obstacle, Forest):
+        return _crossing_forest(obstacle, points, directions, ground)
     base = np.array([obstacle.x_m, obstacle.y_m, obstacle.z_m])
     middle = base + [0, 0, obstacle.height_m / 2]
     if isinstance(obstacle, Tree):
@@ -162,6 +176,90 @@ def _crossing_part(part: RoofPart, points, directions) -> tuple[np.ndarray, np.n
     reach = np.linalg.norm(corners - middle, axis=1).max()
     return _near(middle, reach, points, directions,
                  lambda d: crosses_planes(planes(part), points, d))
+
+
+def _crossing_forest(forest: Forest, points, directions, ground):
+    azimuth = np.degrees(np.arctan2(directions[:, 0], directions[:, 1])).round(6) % 360
+    ways, at = np.unique(azimuth, return_inverse=True)
+    if len(ways) > FOREST_WAYS:
+        ways, at = np.unique(azimuth.round() % 360, return_inverse=True)
+    height = forest_height(forest, ground, points, ways)
+    elevation = np.degrees(np.arcsin(directions[:, 2].clip(-1, 1)))
+    near = np.flatnonzero(elevation < height.max(axis=0)[at])
+    return near, elevation[near] < height[:, at[near]]
+
+
+def forest_height(forest: Forest, ground: Ground, points: np.ndarray,
+                  azimuth_deg: np.ndarray) -> np.ndarray:
+    """Return how high the top of a forest is seen, in degrees, with shape (points, azimuths).
+
+    Every ray below that angle meets the forest, or the ground under it. -90 stands for no forest.
+    Along a direction, the highest point lies where the outline is crossed, or on a hill between.
+    """
+    edges = _forest_edges(forest)
+    turn = np.radians(azimuth_deg)
+    ways = np.stack([np.sin(turn), np.cos(turn)], axis=1)
+    count = max(1, FOREST_BLOCK // max(1, len(ways) * len(edges)))
+    return np.concatenate([_forest_height(forest, edges, ground, points[i:i + count], ways)
+                           for i in range(0, len(points), count)])
+
+
+def _forest_height(forest, edges, ground, points, ways) -> np.ndarray:
+    # A ray is cut by an edge if the ends of the edge lie on different sides of it, and ahead.
+    ends = edges[None] - points[:, None, None, :2]                      # (points, edges, 2, 2)
+    side = np.einsum("peic,ac->paei", ends[..., ::-1] * [1, -1], ways)  # across the ray
+    along = np.einsum("peic,ac->paei", ends, ways)
+    left = side >= 0
+    p, a, e = np.nonzero(left[..., 0] != left[..., 1])
+    (s1, s2), (d1, d2) = side[p, a, e].T, along[p, a, e].T
+    distance = (d1 * s2 - d2 * s1) / (s2 - s1)
+    ahead = distance > 0
+    ray, distance = (p * len(ways) + a)[ahead], distance[ahead]
+    steepest = np.full(len(points) * len(ways), -np.inf)
+
+    def see(ray, distance):
+        p, a = np.divmod(ray, len(ways))
+        x, y = (points[p, :2] + distance[:, None] * ways[a]).T
+        above = ground.at(x, y) + forest.height_m - points[p, 2]
+        np.maximum.at(steepest, ray, above / np.maximum(distance, 1e-9))
+
+    see(ray, distance)
+    crossed = np.bincount(ray, minlength=len(steepest))
+    inside = np.flatnonzero(crossed % 2)  # these rays start in the forest
+    see(inside, np.zeros(len(inside)))
+    if ground.heights is not None and len(ray):  # an even slope has no hills in between
+        farthest = distance.max()
+        steps = [FOREST_STEP_M]
+        while steps[-1] < farthest:
+            steps.append(steps[-1] + max(FOREST_STEP_M, FOREST_STEP * steps[-1]))
+        some, longest = np.unique(ray), farthest + 1
+        edge = np.sort(ray * longest + distance)  # by ray, and then by distance
+        test = (some[:, None] * longest + np.array(steps[:-1])).ravel()
+        ray = np.repeat(some, len(steps) - 1)
+        before = np.searchsorted(edge, test) - np.r_[0, np.cumsum(crossed)][ray]
+        within = (crossed[ray] - before) % 2 == 1  # an odd number of edges lies ahead
+        see(ray[within], np.tile(steps[:-1], len(some))[within])
+    return np.degrees(np.arctan(steepest)).reshape(len(points), len(ways))
+
+
+@lru_cache(maxsize=256)
+def forest_area(forest: Forest) -> shapely.Geometry:
+    """Return the forest seen from above, on the site, without its clearings."""
+    whole = shapely.make_valid(shapely.Polygon(forest.outline))
+    clearings = [shapely.make_valid(shapely.Polygon(hole)) for hole in forest.holes]
+    if clearings:
+        whole = whole.difference(shapely.union_all(clearings))
+    return shapely.transform(whole, lambda corners: corners + [forest.x_m, forest.y_m])
+
+
+@lru_cache(maxsize=256)
+def _forest_edges(forest: Forest) -> np.ndarray:
+    """Return the ends of all edges, with shape (edges, 2, 2)."""
+    rings = [ring for part in shapely.get_parts(forest_area(forest)) if part.geom_type == "Polygon"
+             for ring in (part.exterior, *part.interiors)]
+    lines = [shapely.get_coordinates(ring) for ring in rings]
+    return np.concatenate([np.stack([line[:-1], line[1:]], axis=1) for line in lines]
+                          or [np.empty((0, 2, 2))])
 
 
 def crosses_planes(planes: np.ndarray, points: np.ndarray, directions: np.ndarray) -> np.ndarray:
@@ -190,12 +288,12 @@ def outline_corners(obstacle: Building | Shape) -> np.ndarray:
     return outline @ clockwise.T
 
 
-def _hits(project: Project, points, directions, also_hidden=False):
+def _hits(project: Project, points, directions, ground, also_hidden=False):
     """Yield the directions that each obstacle and panel row can block, which rays it does block,
     and its monthly transparency. What the terrain hides is left out, unless it is asked for."""
     for obstacle in project.obstacles:
         if also_hidden or not hidden_by_terrain(project, obstacle, points):
-            yield *_crossing(obstacle, points, directions), monthly_transparency(obstacle)
+            yield *_crossing(obstacle, points, directions, ground), monthly_transparency(obstacle)
     for part in project.house:
         yield *_crossing_part(part, points, directions), (0.0,) * 12
     every = np.arange(len(directions))
@@ -209,6 +307,8 @@ def hidden_by_terrain(project: Project, obstacle: Obstacle, points: np.ndarray) 
     Then it changes nothing. One sky step is kept as a margin, because the calculation also
     counts parts of a step.
     """
+    if isinstance(obstacle, Forest):
+        return False
     if isinstance(obstacle, Tree):
         reach = (obstacle.crown_diameter_m + obstacle.trunk_diameter_m) / 2
     else:
