@@ -93,7 +93,19 @@ def forest_mesh(forest: Forest, ground: Ground, levels: int = 1) -> Mesh:
     sides = [np.concatenate([np.column_stack([a + low, b + low, b + low - len(points)]),
                              np.column_stack([a + low, b + low - len(points), a + low - len(points)])])
              for low in len(points) * np.arange(1, levels + 1)]
-    return Mesh(np.concatenate(rings), np.concatenate([at, *sides]))
+    return _only_used(Mesh(np.concatenate(rings), np.concatenate([at, *sides])))
+
+
+def _only_used(mesh: Mesh) -> Mesh:
+    """Return the mesh without the points that no triangle needs."""
+    used, triangles = np.unique(mesh.triangles, return_inverse=True)
+    return Mesh(mesh.vertices[used], triangles.reshape(-1, 3))
+
+
+def without_bottom(mesh: Mesh) -> Mesh:
+    """Return a mesh without the triangles it stands on. They add nothing to its shadow."""
+    low = mesh.vertices[:, 2] <= mesh.vertices[:, 2].min() + 1e-6
+    return _only_used(Mesh(mesh.vertices, mesh.triangles[~low[mesh.triangles].all(axis=1)]))
 
 
 @lru_cache(maxsize=32)
@@ -156,22 +168,24 @@ def _shadow_on_hills(points: np.ndarray, sun: np.ndarray, ground: Ground,
         p = points - distance[:, None] * sun
         return p[:, 2] - ground.at(p[:, 0], p[:, 1]) - lift_m
 
-    longest = max(1.0, (points[:, 2].max() - ground.heights.height_m.min()) / sun[2])
-    steps = np.r_[0, np.geomspace(0.5, longest, RAY_STEPS)]
+    longest = np.maximum(1.0, (points[:, 2] - ground.heights.height_m.min()) / sun[2])
     near = np.zeros(len(points))          # still above the ground here
     far = np.where(above(near) <= 0, 0.0, np.inf)
-    for step in steps[1:]:
+    for share in np.linspace(0, 1, RAY_STEPS):
         open_ = np.flatnonzero(np.isinf(far))
         if not len(open_):
             break
-        p = points[open_] - step * sun
+        step = 0.5 * (2 * longest[open_]) ** share  # from half a metre to the longest
+        p = points[open_] - step[:, None] * sun
         down = p[:, 2] <= ground.at(p[:, 0], p[:, 1]) + lift_m
-        far[open_[down]], near[open_[~down]] = step, step
+        far[open_[down]], near[open_[~down]] = step[down], step[~down]
     far = np.where(np.isinf(far), longest, far)
-    for _ in range(20):  # halve the last step, down to millimetres
-        middle = (near + far) / 2
-        up = above(middle) > 0
-        near, far = np.where(up, middle, near), np.where(up, far, middle)
+    moving = np.flatnonzero(far > 0)
+    for _ in range(14):  # halve the last step, down to millimetres nearby and centimetres far away
+        middle = (near[moving] + far[moving]) / 2
+        p = points[moving] - middle[:, None] * sun
+        up = p[:, 2] - ground.at(p[:, 0], p[:, 1]) - lift_m > 0
+        near[moving[up]], far[moving[~up]] = middle[up], middle[~up]
     found = points - far[:, None] * sun
     found[:, 2] = ground.at(found[:, 0], found[:, 1]) + lift_m
     return found

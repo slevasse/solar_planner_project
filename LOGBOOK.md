@@ -344,6 +344,7 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | F14 | Many buildings make the calculation slow, also when they change nothing | One weather year takes 0.7 seconds with none, 5 with 84, and 9 with 212. The result was the same for all three, because the mountains stand higher | Fixed in Task 38 |
 | F15 | The satellite heights contain only a part of the trees | At 555 forest edges here, the ground rises by 1.7 m in the middle case, and at 106 edges in a Swedish forest by 2.1 m, with a wide spread. So a forest may stand up to a few metres too high | Accepted, and explained in the guide |
 | F16 | Plotly leaves out thin triangles, so roofs and shadows of buildings with many corners had holes | Seen on 4 of 5 buildings at this site | Fixed in Task 41 |
+| F17 | On real ground, 206 buildings and 15 forests made the views slow | The map took 4.2 seconds to prepare, and the day view 7.5 seconds and 20 MB. Now 0.5 seconds, and about 4 seconds and 14.5 MB. One time of the day in 3D takes 0.25 seconds, and one weather year about 5 seconds, against 0.8 for the house alone | Fixed in Task 46, except that the day view is still large |
 
 ### 30 December 2026: planning step 6
 
@@ -433,6 +434,18 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D220 | On uneven ground, a forest is drawn in pieces of 30 m, or up to about 400 pieces for a large one, whose corners follow the ground | The ground itself is known in cells of 30 m. Smaller pieces would slow the views down without showing more | Developer |
 | D221 | The map shows the shadow of a forest as one shape, with a hole where light falls into a clearing. The shade on the map, in 3D and in the calculation is compared at 20,000 points, on flat and on real ground | The owner wants to check the shading on the map (D171), so it must be the same everywhere | Developer |
 | D222 | Forests lie below everything else on the map, and a forest with more than 80 corners can only be moved as a whole there | A house in a clearing must stay easy to click, and hundreds of handles would hide the map | Developer |
+
+### 30 December 2026: forests from OpenStreetMap (Task 46)
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D223 | Forests are cut off at the chosen distance | Many forests are kilometres long. The land beyond the distance is not asked for, and it would make every view slow | Developer |
+| D224 | The question to OpenStreetMap also asks which forests the place itself lies in | A house in a clearing of a large forest has no edge of it nearby, so a question about nearby edges would find nothing | Developer |
+| D225 | A forest keeps 5 m away from every part of the house, and 15 m from the place itself if no house is drawn | OpenStreetMap often draws a forest straight over a small house. Without this, the panels would stand inside the trees | Developer |
+| D226 | What is already drawn as a forest is not created again, and pieces under 100 m² are left out. Corners within 2 m of a straight line are dropped. At most 100 forests in one step | Pressing the button twice adds nothing, and the outlines in OpenStreetMap are not known to 2 m anyway | Developer |
+| D227 | A forest of unknown kind counts as one that drops its leaves, and gets 20 m if no height is known. The page says how many are guessed | Most forests here have neither. In winter this lets in more light than evergreens would, so the page asks the user to check | Developer |
+| D228 | Buildings and forests each have their own button to remove what was created | Someone may want to keep the buildings and draw the forest by hand | Developer |
+| D229 | On the map, all shadows are computed in one go. In 3D, the shadow of what stands more than 150 m away follows the ground in larger pieces | Eight times faster with 200 buildings (F17). The comparison of map, 3D and calculation still holds | Developer |
 
 ## Waiting for the owner
 

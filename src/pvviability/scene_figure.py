@@ -11,8 +11,8 @@ from .elevation import Ground, Heights
 from .house import drawable_parts, drawable_surfaces, part_mesh, with_house
 from .project import Forest, Project, Tree, monthly_transparency
 from .scene import (
-    Land, Mesh, cast_levels, contour_step, footed, forest_mesh, ground_mesh, house_mesh, joined,
-    land_in_sun, obstacle_mesh, panel_cells, shadow, split, sun_path, sun_position)
+    SPLIT_M, Land, Mesh, cast_levels, contour_step, footed, forest_mesh, ground_mesh, house_mesh, joined,
+    land_in_sun, obstacle_mesh, panel_cells, shadow, split, sun_path, sun_position, without_bottom)
 from .shading import behind_terrain, free_standing_rows
 from .words import month_names, text
 
@@ -26,6 +26,7 @@ LIT = np.array([46, 110, 190])
 DARK = np.array([18, 26, 46])
 GREEN = {Tree: "#5d8a4a", Forest: "#4a7340"}
 MANY = 30                   # objects. More are drawn as a few traces, or the view gets slow
+FINE_M, FAR_SPLIT_M = 150, 30  # beyond the first, shadows bend in steps of the ground itself
 HOME_M = 40                 # around the house. The view starts here on a large site
 LABELS_APART = 0.16         # of the reach of the landscape
 SHADED = 110                # colours of the landscape below this number are in shade
@@ -212,19 +213,25 @@ class _Scene:
 
         # The drawn walls may reach deeper than the calculation counts, so they throw no shadow.
         forests = [isinstance(o, Forest) for o in project.obstacles]
-        self.casts = [(m, c) for m, c, forest in zip(plain, clear, forests) if c < 1 and not forest]
-        self.casts += [(m, 0.0) for m in plain_parts]
+        self.casts = [(without_bottom(m), c)
+                      for m, c, forest in zip(plain, clear, forests) if c < 1 and not forest]
+        self.casts += [(without_bottom(m), 0.0) for m in plain_parts]
         # Only what the calculation counts: a roof that is not drawn as a house part gives no
         # shade there. Plotly cuts long shadows off at the edge of the view.
         rows = list(free_standing_rows(project))
         self.casts += [(_cell_mesh(np.array(rows)), 0.0)] if rows else []
-        self.casts = [(joined([m for m, c in self.casts if c == share]), share)
-                      for share in dict.fromkeys(c for _, c in self.casts)]
         if ground.heights is not None:
-            self.casts = [(split(m), share) for m, share in self.casts]
+            self.casts = [(self._bendable(m), share) for m, share in self.casts]
         # Forests come in small pieces already.
         self.casts += [(forest_mesh(o, ground, cast_levels(ground)), c)
                        for o, c in zip(project.obstacles, clear) if isinstance(o, Forest) and c < 1]
+        self.casts = [(joined([m for m, c in self.casts if c == share]), share)
+                      for share in dict.fromkeys(c for _, c in self.casts)]
+
+    def _bendable(self, mesh: Mesh) -> Mesh:
+        """Cut what throws a shadow on uneven ground into pieces, small ones near the house."""
+        far = np.abs(mesh.vertices[:, :2] - self.home[:2]).max(axis=1).min() > FINE_M
+        return split(mesh, FAR_SPLIT_M if far else SPLIT_M)
 
     def moving(self, i, complete=True):
         """Return what changes with time. Playback steps leave out what stays the same."""

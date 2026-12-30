@@ -221,11 +221,11 @@ forests_near(location, cache_dir, radius_m) -> list[Wood]        # natural=wood 
 create_forests(project, woods, radius_m, name) -> Created
 ```
 
-- [ ] Test: pieces are joined, clearings kept, and everything cut off at the distance. Corners closer than 2 m to a straight line are left out, and so are forests under 100 m².
-- [ ] Test: a clearing of 5 m is cut around every part of the house, and of 15 m around the site if no house is drawn.
-- [ ] Test: creating twice adds nothing.
-- [ ] Interface: "Create forests" beside "Create all buildings", with the same distance, message and undo.
-- [ ] Look at the test site with the real service, once.
+- [x] Test: pieces are joined, clearings kept, and everything cut off at the distance. Corners closer than 2 m to a straight line are left out, and so are forests under 100 m².
+- [x] Test: a clearing of 5 m is cut around every part of the house, and of 15 m around the site if no house is drawn.
+- [x] Test: creating twice adds nothing.
+- [x] Interface: "Create forests" beside "Create all buildings", with the same distance, message and undo.
+- [x] Look at the test site with the real service, once.
 
 ### Task 47: Guides, checks and review
 

@@ -107,28 +107,30 @@ def shadows(project: Project, moment: pd.Timestamp, ground: Ground = Ground()) -
     if elevation <= 0 or hidden:
         return result
 
+    found = []  # for each object, its strength and its convex solids, or its finished rings
+
     def add(id, strength, *solids):
-        rings = []
-        for vertices in solids:
-            points = _cast(np.asarray(vertices, dtype=float), azimuth, elevation, ground)
-            rings.append([list(to_map(place, x, y)) for x, y in _hull(points)])
         if strength > 0:
-            result["shapes"].append({"id": id, "strength": strength, "rings": rings})
+            found.append((id, strength, solids, None))
 
     for i, obstacle in enumerate(project.obstacles):
         strength = 1 - monthly_transparency(obstacle)[moment.month - 1]
         if not isinstance(obstacle, Forest):
             add(f"obstacles[{i}]", strength, *_solids(obstacle))
         elif strength > 0:
-            rings = _rings(forest_shadow(obstacle, ground, azimuth, max(elevation, LOWEST_SUN_DEG)))
-            result["shapes"].append({"id": f"obstacles[{i}]", "strength": strength, "rings": [
-                [list(to_map(place, x, y)) for x, y in ring] for ring in rings]})
+            found.append((f"obstacles[{i}]", strength, (), _rings(forest_shadow(
+                obstacle, ground, azimuth, max(elevation, LOWEST_SUN_DEG)))))
     for i, part in drawable_parts(project).items():
         add(f"house[{i}]", 1.0, part_mesh(part).vertices)
     for i, surface in drawable_surfaces(project).items():
         # Panels on a roof give no shade in the calculation, so they must not seem to here.
         if rows := list(free_standing_rows(replace(project, surfaces=(surface,)))):
             add(f"surfaces[{i}]", 1.0, *rows)
+    hulls = iter(_cast([s for *_, solids, _ in found for s in solids], azimuth, elevation, ground))
+    for id, strength, solids, rings in found:
+        result["shapes"].append({"id": id, "strength": strength, "rings": [
+            [list(to_map(place, x, y)) for x, y in ring]
+            for ring in (rings if rings is not None else [next(hulls) for _ in solids])]})
     return result
 
 
@@ -151,32 +153,31 @@ def _rings(shape: shapely.Geometry) -> list[np.ndarray]:
             for ring in (part.exterior, *part.interiors)]
 
 
-def _cast(vertices: np.ndarray, azimuth: float, elevation: float,
-          ground: Ground) -> np.ndarray:
-    """Return where the corners' shadows fall on the ground. A crown throws its shadow aside."""
+def _cast(solids: list, azimuth: float, elevation: float, ground: Ground) -> list[np.ndarray]:
+    """Return the outline of the shadow of each convex solid, counter-clockwise.
+
+    All of them are moved in one go, which is much faster than one at a time.
+    """
+    if not solids:
+        return []
+    solids = [np.asarray(s, dtype=float) for s in solids]
     if ground.heights is not None:  # a shadow bends, so more points than the corners are needed
-        ends = np.stack([np.repeat(vertices, len(vertices), axis=0),
-                         np.tile(vertices, (len(vertices), 1))])
-        between = np.linspace(0, 1, 5)[:, None, None]
-        vertices = (ends[0] * between + ends[1] * (1 - between)).reshape(-1, 3)
-    return shadow(Mesh(vertices, np.empty((0, 3), dtype=int)), azimuth,
-                  max(elevation, LOWEST_SUN_DEG), ground)[:, :2]
+        solids = [_along_edges(s) for s in solids]
+    points = np.concatenate(solids)
+    # A crown throws its shadow aside, not only down.
+    moved = shadow(Mesh(points, np.empty((0, 3), dtype=int)), azimuth,
+                   max(elevation, LOWEST_SUN_DEG), ground)[:, :2]
+    owner = np.repeat(np.arange(len(solids)), [len(s) for s in solids])
+    hulls = shapely.convex_hull(shapely.multipoints(moved, indices=owner))
+    return [_rings(hull)[0] if hull.geom_type == "Polygon" else shapely.get_coordinates(hull)
+            for hull in hulls]
 
 
-def _hull(points: np.ndarray) -> list[tuple[float, float]]:
-    """Return the convex outline around points, counter-clockwise."""
-    ordered = sorted({(round(x, 4), round(y, 4)) for x, y in points})
-
-    def half(points):
-        line = []
-        for p in points:
-            while len(line) > 1 and ((line[-1][0] - line[-2][0]) * (p[1] - line[-2][1])
-                                     <= (line[-1][1] - line[-2][1]) * (p[0] - line[-2][0])):
-                line.pop()
-            line.append(p)
-        return line[:-1]
-
-    return half(ordered) + half(ordered[::-1])
+def _along_edges(vertices: np.ndarray) -> np.ndarray:
+    """Return points on the lines from every corner of a solid to every other."""
+    a, b = np.triu_indices(len(vertices), 1)
+    between = np.linspace(0, 1, 5)[:, None, None]
+    return (vertices[a] * between + vertices[b] * (1 - between)).reshape(-1, 3)
 
 
 def _outline(part: RoofPart) -> np.ndarray:

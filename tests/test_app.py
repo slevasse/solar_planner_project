@@ -795,10 +795,34 @@ def test_all_buildings_are_created_in_one_step_and_removed_again(app, monkeypatc
     press(app, text("outline_house"))
     press(app, text("create_buildings"))
     assert len(app.session_state.project.obstacles) == 2 and "Drawn already: 3." in shown(app)
-    press(app, text("remove_created", count=2))
+    press(app, text("remove_created_buildings", count=2))
     assert app.session_state.project.obstacles == before.obstacles
     assert len(app.session_state.project.house) == 1 and not app.exception
-    assert not [b for b in app.button if b.label.startswith("Remove what was created")]
+    assert not [b for b in app.button if b.label.startswith("Remove the created")]
+
+
+def test_forests_are_created_in_one_step_and_removed_again(app, monkeypatch):
+    from pvviability.app import roof
+    from pvviability.geo import to_map
+    from pvviability.outlines import Wood
+
+    def near(place, cache, distance):
+        return [Wood(tuple(to_map(place, x, y) for x, y in (
+            (-80, 20), (80, 20), (80, 90), (-80, 90))), (), None, None, "")]
+
+    with_house_drawn(app)
+    before = app.session_state.project
+    monkeypatch.setattr(roof, "forests_near", near)
+    press(app, text("create_forests"))
+    assert not app.exception and "Forests created: 1." in shown(app)
+    assert text("created_height") in shown(app)
+    [wood] = app.session_state.project.obstacles
+    assert isinstance(wood, Forest) and wood.height_m == 20
+    monkeypatch.setattr(roof, "forests_near", lambda *asked: [])
+    press(app, text("create_forests"))
+    assert "nothing of this kind" in shown(app)
+    press(app, text("remove_created_forests", count=1))
+    assert app.session_state.project == before and not app.exception
 
 
 def test_help_credits_everyone_whose_work_is_used(app):

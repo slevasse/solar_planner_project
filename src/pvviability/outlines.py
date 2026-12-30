@@ -1,4 +1,4 @@
-"""Building outlines from OpenStreetMap, loaded only when the user asks for them (UX-11, D119)."""
+"""Buildings and forests from OpenStreetMap, loaded only when the user asks (UX-11, UX-13, UX-14)."""
 
 import json
 import math
@@ -12,10 +12,11 @@ import requests
 import shapely
 
 from .elevation import Ground
-from .geo import metres_per_degree, to_site
+from .geo import metres_per_degree, to_map, to_site
 from .places import AGENT, PlaceError
 from .project import (
-    Location, Obstacle, Project, RoofPart, Shape, Tree, free_name, without)
+    Forest, Location, Obstacle, Project, RoofPart, Shape, Tree, _tuples, free_name, without)
+from .shading import forest_area
 from .standing import base_of, stand
 from .weather import WeatherCache
 from .words import Message
@@ -29,6 +30,10 @@ WALL_M, NEIGHBOUR_M = 3.0, 5.0  # when the height is not known
 LEAST_WALL_M = 2.0
 LEAST_AREA_M2 = 1.0
 MOST_BUILDINGS = 300  # created in one step
+MOST_FORESTS = 100
+LEAST_FOREST_M2 = 100.0
+STRAIGHT_M = 2.0      # corners this close to a straight line are left out
+CLEARING_M, SITE_CLEARING_M = 5.0, 15.0  # around the house, or the site if there is no house
 OWN_M = 20.0          # a building this near the centre may be the user's own
 
 
@@ -40,19 +45,57 @@ class Outline:
     from_levels: bool = False  # then the height ends where the roof begins
 
 
+@dataclass(frozen=True)
+class Wood:
+    corners: tuple[tuple[float, float], ...]            # latitude and longitude
+    holes: tuple[tuple[tuple[float, float], ...], ...]  # the clearings
+    evergreen: bool | None  # None: not known
+    height_m: float | None
+    name: str
+
+
 def buildings_near(location: Location, cache_dir: Path, radius_m: int = 100,
                    get: Callable = requests.get) -> list[Outline]:
     """Return the buildings around a place. Only the coordinates are sent."""
+    def question(place):
+        around = f"(around:{radius_m},{place})"
+        return f"(way[building]{around};relation[building]{around};);"
+
+    def read(elements):
+        return [outline for element in elements for outline in _outlines(element)]
+
+    return _load(Outline, "full", location, radius_m, cache_dir, get, question, read)
+
+
+def forests_near(location: Location, cache_dir: Path, radius_m: int = 100,
+                 get: Callable = requests.get) -> list[Wood]:
+    """Return the forests around a place, cut off at the distance."""
+    def question(place):
+        # The edge of a forest can be far away on every side, so those around the place count too.
+        kinds = ("[natural=wood]", "[landuse=forest]")
+        where = (f"(around:{radius_m},{place})", "(pivot.here)")
+        return f"is_in({place})->.here;(" + "".join(
+            f"{element}{at}{kind};" for element in ("way", "relation") for at in where
+            for kind in kinds) + ");"
+
+    def read(elements):
+        return [wood for element in elements for wood in _woods(element, location, radius_m)]
+
+    return _load(Wood, "forests", location, radius_m, cache_dir, get, question, read)
+
+
+def _load(cls, kind: str, location: Location, radius_m: int, cache_dir: Path, get: Callable,
+          question: Callable[[str], str], read: Callable[[list], list]) -> list:
+    """Ask OpenStreetMap once, and keep the answer."""
     latitude, longitude = round(location.latitude, 5), round(location.longitude, 5)
     cache = WeatherCache(cache_dir)
-    name = f"openstreetmap-full_{latitude:.5f}_{longitude:.5f}_{radius_m}.json"
+    name = f"openstreetmap-{kind}_{latitude:.5f}_{longitude:.5f}_{radius_m}.json"
     try:
         saved = json.loads((cache.folder / name).read_text(encoding="utf-8"))
-        return [Outline(**o | {"corners": tuple(map(tuple, o["corners"]))}) for o in saved]
-    except (OSError, ValueError, KeyError, TypeError):
+        return [cls(**{k: _tuples(v) for k, v in item.items()}) for item in saved]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass  # missing or damaged
-    around = f"(around:{radius_m},{latitude:.5f},{longitude:.5f})"
-    query = (f"[out:json][timeout:20];(way[building]{around};relation[building]{around};);"
+    query = (f"[out:json][timeout:20];{question(f'{latitude:.5f},{longitude:.5f}')}"
              "out geom;")  # a shorter form leaves out the pieces of relations
     try:
         reply = get(URL, params={"data": query}, headers={"User-Agent": AGENT}, timeout=TIMEOUT_S)
@@ -62,7 +105,7 @@ def buildings_near(location: Location, cache_dir: Path, radius_m: int = 100,
         answer = reply.json()
         if "error" in answer.get("remark", ""):  # it stopped halfway
             raise PlaceError(Message("error_outlines_busy"))
-        found = [outline for element in answer["elements"] for outline in _outlines(element)]
+        found = read(answer["elements"])
     except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as e:
         raise PlaceError(Message("error_outlines")) from e
     cache.folder.mkdir(parents=True, exist_ok=True)
@@ -106,6 +149,35 @@ def _corners(shape: shapely.Polygon) -> tuple | None:
     corners = tuple(shape.exterior.coords)[:-1]
     north, east = metres_per_degree(Location(*corners[0]))
     return corners if shape.area * north * east >= LEAST_AREA_M2 else None
+
+
+def _woods(element: dict, location: Location, radius_m: float) -> list[Wood]:
+    """Read one forest, cut off at the distance. It may fall into several parts."""
+    tags = element.get("tags") or {}
+    members = [element | {"role": "outer"}] if element.get("type") == "way" else (
+        element.get("members") or ())
+    outer, inner = (shapely.union_all([
+        shapely.make_valid(shapely.Polygon([to_site(location, *c) for c in corners]))
+        for corners in _closed([m.get("geometry") or [] for m in members
+                                if (m.get("role") == "inner") == clearing])])
+        for clearing in (False, True))
+    near = shapely.Point(0, 0).buffer(radius_m).intersection(outer).difference(inner)
+    cycle, leaves = tags.get("leaf_cycle"), tags.get("leaf_type")
+    evergreen = (cycle == "evergreen" if cycle in ("evergreen", "deciduous") else
+                 {"needleleaved": True, "broadleaved": False}.get(leaves))
+
+    def on_map(ring):
+        return tuple(to_map(location, x, y) for x, y in ring.coords[:-1])
+
+    return [Wood(on_map(part.exterior), tuple(map(on_map, part.interiors)), evergreen,
+                 _height({"height": tags.get("height", "")})[0], str(tags.get("name", "")))
+            for part in _parts(near.simplify(STRAIGHT_M))]
+
+
+def _parts(area: shapely.Geometry) -> list[shapely.Polygon]:
+    """Return the pieces of a forest that are large and wide enough to matter."""
+    return [part for part in shapely.get_parts(area) if part.geom_type == "Polygon"
+            and part.area >= LEAST_FOREST_M2 and not part.buffer(-STRAIGHT_M).is_empty]
 
 
 def _height(tags: dict) -> tuple[float | None, bool]:
@@ -167,6 +239,7 @@ class Created:
     unknown: int   # of those added, how many have no known height
     skipped: int   # drawn already
     left_out: int  # too many. These are the farthest
+    unsure: int = 0  # of the forests, how many have an unknown kind of tree
 
 
 def create_buildings(project: Project, outlines: list[Outline | None], ground: Ground,
@@ -188,6 +261,48 @@ def create_buildings(project: Project, outlines: list[Outline | None], ground: G
             added += 1
             unknown += outlines[i].height_m is None
     return Created(project, added, unknown, skipped, left_out)
+
+
+def create_forests(project: Project, woods: list[Wood], name: str) -> Created:
+    """Add all forests as obstacles, the nearest first, with a clearing around the house (UX-14).
+
+    Where a forest stands already, no second one is added.
+    """
+    taken = [forest_area(o) for o in project.obstacles if isinstance(o, Forest)]
+    house = [shapely.Polygon(base_of(part)).buffer(CLEARING_M) for part in project.house]
+    taken += house or [shapely.Point(0, 0).buffer(SITE_CLEARING_M)]
+    areas = [shapely.make_valid(shapely.Polygon(
+        _metres(project, wood.corners), [_metres(project, hole) for hole in wood.holes]))
+        for wood in woods]
+    added = unknown = unsure = skipped = left_out = 0
+    for i in np.argsort(shapely.distance(areas, shapely.Point(0, 0)), kind="stable"):
+        wood = woods[i]
+        parts = _parts(areas[i].difference(shapely.union_all(taken)))
+        skipped += not parts
+        for part in parts:
+            if added == MOST_FORESTS:
+                left_out += 1
+                continue
+            project = _with(project, "obstacles", _forest(part, wood, name), [
+                "x_m", "y_m", "outline", "holes",
+                *(["height_m"] if wood.height_m is not None else []),
+                *(["evergreen"] if wood.evergreen is not None else [])])
+            taken.append(part)
+            added += 1
+            unknown += wood.height_m is None
+            unsure += wood.evergreen is None
+    return Created(project, added, unknown, skipped, left_out, unsure)
+
+
+def _forest(area: shapely.Polygon, wood: Wood, name: str) -> Forest:
+    x, y = np.round(area.exterior.coords[0], 2)
+
+    def corners(ring):
+        return tuple((round(float(a - x), 2), round(float(b - y), 2)) for a, b in ring.coords[:-1])
+
+    given = {} if wood.height_m is None else {"height_m": wood.height_m}
+    return Forest(wood.name or name, corners(area.exterior), x_m=float(x), y_m=float(y),
+                  holes=tuple(map(corners, area.interiors)), evergreen=bool(wood.evergreen), **given)
 
 
 def own_building(project: Project, outlines: list[Outline | None]) -> int | None:
@@ -221,7 +336,7 @@ def _place(obstacle: Obstacle) -> tuple:
 def _drawn(project: Project) -> list[shapely.Polygon]:
     """Return the buildings on the site, seen from above."""
     return [shapely.Polygon(base_of(item)) for item in (*project.house, *project.obstacles)
-            if not isinstance(item, Tree)]
+            if not isinstance(item, (Tree, Forest))]
 
 
 def _covered(shape: shapely.Polygon, taken: list[shapely.Polygon]) -> bool:
@@ -231,7 +346,11 @@ def _covered(shape: shapely.Polygon, taken: list[shapely.Polygon]) -> bool:
 
 
 def _on_site(project: Project, outline: Outline) -> np.ndarray:
-    return np.array([to_site(project.location, *corner) for corner in outline.corners])
+    return _metres(project, outline.corners)
+
+
+def _metres(project: Project, corners) -> np.ndarray:
+    return np.array([to_site(project.location, *corner) for corner in corners])
 
 
 def _with(project: Project, group: str, item, known: list[str]) -> Project:

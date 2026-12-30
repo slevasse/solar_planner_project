@@ -8,16 +8,18 @@ from types import SimpleNamespace
 
 import pytest
 import requests
+import shapely
 
 from pvviability.geo import to_map, to_site
 from pvviability.house import faces
 from pvviability.elevation import Ground
 from pvviability.outlines import (
-    AGENT, MOST_BUILDINGS, Outline, as_house, as_neighbour, buildings_near, create_buildings,
-    own_building, without_created)
+    AGENT, MOST_BUILDINGS, Outline, Wood, as_house, as_neighbour, buildings_near, create_buildings,
+    create_forests, forests_near, own_building, without_created)
 from pvviability.places import PlaceError
 from pvviability.project import (
-    Building, Location, Project, Shape, Surface, Tree, check_project, with_value)
+    Building, Forest, Location, Project, Shape, Surface, Tree, check_project, with_value)
+from pvviability.shading import forest_area
 from pvviability.words import translate
 
 PLACE = Location(59.33, 18.07)
@@ -250,3 +252,104 @@ def test_created_buildings_can_be_removed_again():
     left = without_created(changed, new)
     assert [o.name for o in left.obstacles] == ["Oak", "Shed"]
     assert left.sources == before.sources and without_created(made, new) == before
+
+
+# Forests within a distance (UX-14)
+
+
+def wood(points, holes=(), **tags):
+    if not holes:
+        return way(points, natural="wood") | {"tags": {"natural": "wood"} | tags}
+    relation = pieces([*points, points[0]], tags=tags)
+    relation["members"] += pieces(*([*h, h[0]] for h in holes), role="inner")["members"]
+    return relation | {"tags": {"landuse": "forest"} | tags}
+
+
+def square(x1, y1, x2, y2):
+    return [(x1, y1), (x2, y1), (x2, y2), (x1, y2)]
+
+
+def area_of(project):
+    return shapely.union_all([forest_area(o) for o in project.obstacles if isinstance(o, Forest)])
+
+
+def test_forests_are_cut_at_the_distance_and_keep_their_clearings(tmp_path):
+    get = server(wood(square(20, -900, 900, 900), [square(40, -20, 80, 20)], leaf_type="needleleaved"),
+                 wood(square(-60, 30, -30, 50), leaf_type="broadleaved", height="12"),
+                 wood(square(-60, -50, -52, -42)))   # 64 m², too small
+    found = forests_near(PLACE, tmp_path, 200, get=get)
+    assert forests_near(PLACE, tmp_path, 200, get=get) == found and len(get.asked) == 1
+    query = get.asked[0][1]["params"]["data"]
+    assert "natural=wood" in query and "landuse=forest" in query and "out geom;" in query
+    assert "is_in(59.33000,18.07000)" in query  # a forest whose edge is far away on every side
+    made = create_forests(PROJECT, found, "Forest")
+    assert (made.added, made.skipped, made.unknown) == (2, 0, 1)
+    [small, large] = sorted(made.project.obstacles, key=lambda o: forest_area(o).area)
+    assert small.height_m == 12 and not small.evergreen and large.height_m == 20 and large.evergreen
+    assert made.project.source_of("obstacles[0].outline") == "data service"
+    whole = area_of(made.project)
+    assert whole.hausdorff_distance(shapely.Point(0, 0)) <= 200.5
+    circle = shapely.Point(0, 0).buffer(200, 64).intersection(shapely.box(20, -900, 900, 900))
+    assert forest_area(large).area == pytest.approx(circle.area - 1600, rel=0.02)
+    assert not whole.contains(shapely.Point(60, 0)) and check_project(made.project) == []
+
+
+def test_pieces_of_a_forest_are_joined_and_needless_corners_left_out(tmp_path):
+    edge = [(x, 40 + (1.5 if x % 20 else 0)) for x in range(-100, 101, 10)]
+    forest = pieces(edge, [(100, 40), (100, 120), (-100, 120)], [(-100, 120), (-100, 40)],
+                    tags={"natural": "wood"})
+    [found] = forests_near(PLACE, tmp_path, 300, get=server(forest))
+    assert len(found.corners) <= 6
+    assert area_of(create_forests(PROJECT, [found], "Forest").project).area == pytest.approx(
+        16_000, rel=0.02)
+
+
+def test_no_forest_stands_on_the_house():
+    here = Wood(tuple(corners(*square(-50, -50, 50, 50))), (), None, None, "")
+    free = area_of(create_forests(PROJECT, [here], "Forest").project)
+    assert free.distance(shapely.Point(0, 0)) == pytest.approx(15, abs=0.4)
+    drawn = as_house(PROJECT, box(10, 10), "House")[0]
+    free = area_of(create_forests(drawn, [here], "Forest").project)
+    assert free.distance(shapely.box(10, 10, 18, 18)) == pytest.approx(5, abs=0.1)
+    assert free.contains(shapely.Point(0, 0))
+
+
+def test_forests_are_never_created_twice(tmp_path):
+    shapes = [wood(square(30, -100, 400, 100)), wood(square(60, 50, 120, 200), leaf_cycle="evergreen")]
+    near = forests_near(PLACE, tmp_path, 150, get=server(*shapes))
+    made = create_forests(PROJECT, near, "Forest")
+    # Where two of them overlap, there is only one forest.
+    parts = [forest_area(o) for o in made.project.obstacles]
+    assert len(parts) == 2 and parts[0].intersection(parts[1]).area < 1
+    assert [o.evergreen for o in made.project.obstacles] == [False, True]
+    again = create_forests(made.project, near, "Forest")
+    assert (again.added, again.skipped) == (0, 2) and again.project == made.project
+    # A larger distance only adds what lies farther out.
+    far = create_forests(made.project, forests_near(PLACE, tmp_path, 300, get=server(*shapes)), "Forest")
+    new = shapely.union_all([forest_area(o) for o in far.project.obstacles[2:]])
+    assert far.added >= 1 and new.intersection(shapely.union_all(parts)).area < 1
+    assert shapely.union_all([new, *parts]).area == pytest.approx(
+        shapely.Point(0, 0).buffer(300, 64).intersection(shapely.box(30, -100, 400, 100).union(
+            shapely.box(60, 50, 120, 200))).area, rel=0.02)
+    assert without_created(far.project, far.project.obstacles[2:]) == made.project
+
+
+@pytest.mark.parametrize("tags, evergreen", [
+    ({"leaf_cycle": "evergreen"}, True), ({"leaf_type": "needleleaved"}, True),
+    ({"leaf_type": "needleleaved", "leaf_cycle": "deciduous"}, False),  # larch
+    ({"leaf_type": "broadleaved"}, False), ({"leaf_type": "mixed"}, None), ({}, None)])
+def test_what_trees_there_are(tags, evergreen, tmp_path):
+    [found] = forests_near(PLACE, tmp_path, 100, get=server(wood(square(20, 20, 60, 60), **tags)))
+    assert found.evergreen is evergreen
+    made = create_forests(PROJECT, [found], "Forest")
+    assert made.project.obstacles[0].evergreen is bool(evergreen)
+    assert made.unsure == (evergreen is None)
+    assert made.project.source_of("obstacles[0].evergreen") == (
+        "default" if evergreen is None else "data service")
+
+
+def test_failures_with_forests_are_explained(tmp_path):
+    with pytest.raises(PlaceError) as error:
+        forests_near(PLACE, tmp_path, 100, get=server(status=504))
+    assert "OpenStreetMap" in translate(error.value, "en")
+    assert forests_near(PLACE, tmp_path, 100, get=server()) == []
