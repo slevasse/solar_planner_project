@@ -24,6 +24,9 @@ ECB_URL = "https://data-api.ecb.europa.eu/service/data/EXR/D.{currency}.EUR.SP00
 TIMEOUT_S = 60
 MAX_DAYS = 360  # ENTSO-E allows one year per request
 TOKEN_VARIABLE = "ENTSOE_TOKEN"
+ENTSOE_LOGIN = "https://transparency.entsoe.eu/"
+ENTSOE_HELP = "https://transparencyplatform.zendesk.com/hc/en-us/articles/12845911031188"
+CHECKED_DAY = pd.Timestamp("2025-01-15", tz="UTC")  # any day with prices will do
 
 ZONES = {
     "SE1": "10Y1001A1001A44P", "SE2": "10Y1001A1001A45N",
@@ -101,15 +104,25 @@ class EntsoePrices:
         table = pd.read_csv(file, index_col="time_utc")
         return pd.Series(table["price"].to_numpy(), pd.to_datetime(table.index, utc=True))
 
+    def check_token(self) -> None:
+        """Ask for one day of prices. PriceError says what is wrong. Nothing is stored."""
+        if not self._token:
+            raise PriceError(Message("error_token_missing", name=TOKEN_VARIABLE))
+        self._day_ahead(ZONES["SE3"], CHECKED_DAY, CHECKED_DAY + pd.Timedelta(days=1))
+
+    def _day_ahead(self, code: str, first: pd.Timestamp, last: pd.Timestamp) -> pd.Series:
+        """Return prices in EUR/MWh."""
+        return _parse(self._request(ENTSOE_URL, {
+            "documentType": "A44", "in_Domain": code, "out_Domain": code,
+            "periodStart": f"{first:%Y%m%d%H%M}", "periodEnd": f"{last:%Y%m%d%H%M}",
+            "securityToken": self._token}))
+
     def _download(self, code: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.Series:
         parts = []
         first = start
         while first < end:
             last = min(first + pd.Timedelta(days=MAX_DAYS), end)
-            parts.append(_parse(self._request(ENTSOE_URL, {
-                "documentType": "A44", "in_Domain": code, "out_Domain": code,
-                "periodStart": f"{first:%Y%m%d%H%M}", "periodEnd": f"{last:%Y%m%d%H%M}",
-                "securityToken": self._token})))
+            parts.append(self._day_ahead(code, first, last))
             first = last
         euros = pd.concat(parts)
         euros = euros[~euros.index.duplicated()].sort_index()

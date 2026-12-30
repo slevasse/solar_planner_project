@@ -217,6 +217,13 @@ The owner asked for changes after trying the tool. They are in the specification
 | D129 | Renaming a project and saving it makes a new file | It worked this way before, and people may count on it to keep the old version | Developer |
 | D130 | The chosen folder is used for saving, opening and comparing | One current folder is easier to follow than one for each | Developer |
 
+### 30 December 2026: step 5, help with ENTSO-E
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D131 | The four steps come from search results that agree with each other. The page says that the official instructions go first | ENTSO-E's help page refuses automatic reading. Someone must compare the steps with it before release | Developer |
+| D132 | A token stored on the computer as `ENTSOE_TOKEN` is used in the interface too, unless another is typed | The command line works this way, and the token does not have to be pasted each time. It is still never written to a file (D84) | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

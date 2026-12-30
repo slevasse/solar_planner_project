@@ -19,7 +19,7 @@ from ..jobs import Job
 from ..localtime import timezone_of
 from ..open_meteo import OpenMeteoSource
 from ..places import likely_zone
-from ..prices import EntsoePrices, read_prices
+from ..prices import TOKEN_VARIABLE, EntsoePrices, read_prices
 from ..project import (
     Finance, Household, Location, Project, Surface, value_of, with_value)
 from ..rules import RuleError, load_rules
@@ -202,6 +202,11 @@ def rules_for(project: Project):
         return None
 
 
+def token_of(settings: Settings) -> str | None:
+    """Return the typed ENTSO-E token, or else the one stored on this computer, if any."""
+    return settings.token.strip() or os.environ.get(TOKEN_VARIABLE) or None
+
+
 def make_sources(project: Project, settings: Settings) -> Sources:
     """Return the data sources that the settings ask for. Tests replace this function."""
     cache = cache_dir()
@@ -212,7 +217,7 @@ def make_sources(project: Project, settings: Settings) -> Sources:
         weather = with_file(settings.weather_file, "pvgis.csv", _keep_file)
     market = prices = None
     if settings.prices == "entsoe":
-        market = EntsoePrices(settings.token or None, cache, project.finance.currency)
+        market = EntsoePrices(token_of(settings), cache, project.finance.currency)
     elif settings.prices == "file" and settings.price_file:
         prices = with_file(settings.price_file, "prices.csv", lambda path: read_prices(
             path, timezone_of(project.location), settings.price_unit))

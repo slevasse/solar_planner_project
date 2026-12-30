@@ -11,11 +11,13 @@ from .. import library
 from ..inputs import from_rules, in_words, unit_of
 from ..project import (
     CONTRACTS, COUNTRIES, STRATEGIES, Battery, PeakFee, ProjectError, Surface, check_project, value_of)
-from ..prices import UNITS, ZONES
+from ..prices import (
+    ENTSOE_HELP, ENTSOE_LOGIN, TOKEN_VARIABLE, UNITS, ZONES, EntsoePrices, PriceError)
 from ..weather import PVGIS_YEARS
 from ..words import translate
 from .state import (
-    bound, edit, energy_only, explain, label_of, missing, read_numbers, rules_for, setting, t)
+    bound, cache_dir, edit, energy_only, explain, label_of, missing, read_numbers, rules_for,
+    setting, t, token_of)
 
 ELSEWHERE = ("name", "meter", "peak_fees")  # shown in another way or on another page
 
@@ -31,7 +33,7 @@ def show() -> None:
         except ProjectError as e:
             st.error(explain(e))
 
-    with st.expander(t("data_sources")):
+    with st.expander(t("data_sources"), expanded=s.get("show_sources", False)):
         _data_sources()
     with st.expander(t("surfaces")):
         _surfaces()
@@ -230,6 +232,27 @@ def _peak_fees() -> None:
     st.rerun()
 
 
+def _token() -> None:
+    """Explain how to get an ENTSO-E token, and check it (UX-12)."""
+    s = st.session_state
+    st.write(t("entsoe_why"))
+    st.markdown("\n".join(f"{n}. {t(f'entsoe_step_{n}')}" for n in range(1, 5)))
+    left, right = st.columns(2)
+    left.link_button(t("entsoe_login"), ENTSOE_LOGIN, width="stretch")
+    right.link_button(t("entsoe_help"), ENTSOE_HELP, width="stretch")
+    st.caption(t("entsoe_official"))
+    setting(st.text_input, "token", t("entsoe_token"), type="password")
+    if not s.settings.token.strip() and token_of(s.settings):
+        st.info(t("token_from_computer", name=TOKEN_VARIABLE))
+    if st.button(t("check_token"), disabled=token_of(s.settings) is None):
+        try:
+            EntsoePrices(token_of(s.settings), cache_dir()).check_token()
+        except PriceError as e:
+            st.error(explain(e))
+        else:
+            st.success(t("token_works"))
+
+
 def _data_sources() -> None:
     s = st.session_state
     setting(st.radio, "weather", t("weather_source"), options=["pvgis", "open-meteo", "file"],
@@ -250,7 +273,7 @@ def _data_sources() -> None:
     setting(st.radio, "prices", t("prices_from"), options=["bill", "entsoe", "file"],
             format_func=label_of("prices_{}".format))
     if s.settings.prices == "entsoe":
-        setting(st.text_input, "token", t("entsoe_token"), type="password")
+        _token()
         if s.project.source_of("tariff.zone") != "user":
             st.caption(f"{t('field.tariff.zone')}: {s.project.tariff.zone or t('not_set')}. "
                        + t("zone_guess"))

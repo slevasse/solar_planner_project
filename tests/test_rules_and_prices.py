@@ -135,3 +135,30 @@ def test_entsoe_errors_are_plain_and_hide_the_token(tmp_path):
         EntsoePrices("SECRET", tmp_path, get=refuse).fetch("SE9", start, end)
     with pytest.raises(PriceError, match="file"):  # says what to do instead
         EntsoePrices(None, tmp_path, get=refuse).fetch("SE3", start, end)
+
+
+def test_checking_a_token(tmp_path):
+    calls = []
+    EntsoePrices("SECRET", tmp_path, get=fake_get(calls)).check_token()
+    assert len(calls) == 1 and calls[0]["securityToken"] == "SECRET"  # no exchange rates
+    assert calls[0]["in_Domain"] == "10Y1001A1001A46L" and not list(tmp_path.iterdir())
+
+
+def test_a_token_that_cannot_be_checked(tmp_path):
+    def answers(reply):
+        def get(url, params, timeout):
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+        return get
+
+    said = {}
+    for name, token, reply in (
+            ("missing", "", Reply(XML)), ("refused", "SECRET", Reply("", 401)),
+            ("offline", "SECRET", requests.ConnectionError("https://x?securityToken=SECRET")),
+            ("busy", "SECRET", Reply("", 503))):
+        with pytest.raises(PriceError) as e:
+            EntsoePrices(token, tmp_path, get=answers(reply)).check_token()
+        said[name] = str(e.value)
+        assert "SECRET" not in said[name]
+    assert len(set(said.values())) == 4

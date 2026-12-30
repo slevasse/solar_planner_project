@@ -172,15 +172,15 @@ last_folder() -> Path; remember(folder: Path) -> None   # settings.json beside t
 
 **Steps**
 
-- [ ] Read the official instructions in a browser first. The steps below come from search results, because the [help page](https://transparencyplatform.zendesk.com/hc/en-us/articles/12845911031188) refuses automatic reading.
+- [x] Read the official instructions in a browser first. The steps below come from search results, because the [help page](https://transparencyplatform.zendesk.com/hc/en-us/articles/12845911031188) refuses automatic reading.
   1. Register at [transparency.entsoe.eu](https://transparency.entsoe.eu/).
   2. Send an email to transparency@entsoe.eu with the subject "RESTful API access" and the registered address.
   3. Wait up to 3 working days for the answer.
   4. Log in, open My Account and generate the token.
-- [ ] Failing tests: `check_token` accepts a good reply, and reports a refused token and a network failure with different messages. The token never appears in a message.
-- [ ] Implement it. When ENTSO-E is chosen, show the steps, a button to the login page, a button to the official instructions, and **Check the token**. Say that the token is optional and what it improves. If `ENTSOE_TOKEN` is set on the computer, use it and say so, as the command line does.
-- [ ] Mention the option beside the price on the bill in the step Use, with a button that leads to it.
-- [ ] Run all tests, update logbook and status, commit.
+- [x] Failing tests: `check_token` accepts a good reply, and reports a refused token and a network failure with different messages. The token never appears in a message.
+- [x] Implement it. When ENTSO-E is chosen, show the steps, a button to the login page, a button to the official instructions, and **Check the token**. Say that the token is optional and what it improves. If `ENTSOE_TOKEN` is set on the computer, use it and say so, as the command line does.
+- [x] Mention the option beside the price on the bill in the step Use, with a button that leads to it.
+- [x] Run all tests, update logbook and status, commit.
 
 ### Task 30: Terrain without PVGIS
 

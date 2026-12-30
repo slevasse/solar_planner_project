@@ -332,3 +332,46 @@ def test_no_folders_for_visitors(app, monkeypatch, tmp_path):
     for key in ("save_folder", "open_folder", "file_name", "choose_folder", "standard_folder"):
         assert text(key) not in labels
     assert str(tmp_path) not in shown(app)
+
+
+def links(at):
+    """AppTest has no support for link buttons, so read them from the page itself."""
+    return [x.proto.url for x in at.get("link_button")]
+
+
+def test_help_with_market_prices(app, monkeypatch):
+    from pvviability.prices import EntsoePrices, PriceError
+    from pvviability.words import Message
+
+    monkeypatch.delenv("ENTSOE_TOKEN", raising=False)
+    fill_in(app)
+    app.session_state.step = 3
+    app.run()
+    press(app, text("use_market_prices"))
+    assert app.session_state.page == "advanced" and not links(app)
+    field(app, text("prices_from")).set_value("entsoe").run()
+    assert any(url.startswith("https://transparency.entsoe.eu") for url in links(app))
+    for n in range(1, 5):
+        assert text(f"entsoe_step_{n}") in shown(app)
+
+    def refuse(self):
+        raise PriceError(Message("error_token"))
+
+    field(app, text("entsoe_token")).set_value("wrong").run()
+    monkeypatch.setattr(EntsoePrices, "check_token", refuse)
+    press(app, text("check_token"))
+    assert text("error_token") in shown(app)
+    monkeypatch.setattr(EntsoePrices, "check_token", lambda self: None)
+    press(app, text("check_token"))
+    assert text("token_works") in shown(app) and text("error_token") not in shown(app)
+
+
+def test_token_from_the_computer(app, monkeypatch):
+    monkeypatch.setenv("ENTSOE_TOKEN", "FROM-ENV")
+    app.session_state.settings.prices = "entsoe"
+    visit(app, "advanced")
+    assert text("token_from_computer", name="ENTSOE_TOKEN") in shown(app)
+    assert "FROM-ENV" not in shown(app)
+    assert state.token_of(app.session_state.settings) == "FROM-ENV"
+    app.session_state.settings.token = "TYPED"
+    assert state.token_of(app.session_state.settings) == "TYPED"

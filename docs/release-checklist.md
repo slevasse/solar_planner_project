@@ -12,7 +12,7 @@
 - [ ] Push to GitHub. All automatic checks must pass on Windows, macOS and Linux, start scripts included.
 - [ ] Double-click the start script on a real Windows computer and a real Mac.
 - [ ] Press **Save as…** and **Choose folder…** on Linux, Windows and Mac. The window must open in front of the browser.
-- [ ] Try market prices once with a real ENTSO-E token.
+- [ ] Compare the four steps for an ENTSO-E token with the [official instructions](https://transparencyplatform.zendesk.com/hc/en-us/articles/12845911031188), and try **Check the token** and market prices once with a real token.
 
 ## Test with five people
 

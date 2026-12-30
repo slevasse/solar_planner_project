@@ -6,12 +6,12 @@
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 78 | 3 | 7 | 7 | 95 |
+| Must | 79 | 2 | 7 | 7 | 95 |
 | Should | 11 | 3 | 0 | 1 | 15 |
 | Could | 2 | 0 | 0 | 1 | 3 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
 | Validation | 4 | 0 | 4 | 1 | 9 |
-| **All** | 109 | 6 | 11 | 10 | 136 |
+| **All** | 110 | 5 | 11 | 10 | 136 |
 
 The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. After them, what remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
@@ -62,7 +62,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | UX-9 | Missing | The 3D view is on another page | 33 |
 | UX-10 | Missing | The map shows a marker only | 32, 33 |
 | UX-11 | Missing | | 35 |
-| UX-12 | Partly | A field for the token, without a link or explanation | 29 |
+| UX-12 | Done | Link, four steps, waiting time and a check. The steps come from other projects' instructions, because the official page could not be read automatically. The check has not met a real token |  |
 
 ## Data
 

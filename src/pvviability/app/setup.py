@@ -287,8 +287,13 @@ def _use() -> None:
         project_input(st.number_input, "tariff.energy_price_per_kwh", t("bill_price"),
                       decimal=True, min_value=0.0, step=0.05, format="%.3f")
         st.caption(t("bill_price_help"))
+        st.button(t("use_market_prices"), type="tertiary", on_click=_to_market_prices)
     project_input(st.number_input, "tariff.grid_fee_per_kwh", t("grid_fee"), decimal=True,
                   min_value=0.0, step=0.01, format="%.3f")
+
+
+def _to_market_prices() -> None:
+    st.session_state.page, st.session_state.show_sources = "advanced", True
 
 
 def _change_use(kwh: float | None) -> None:
