@@ -1,17 +1,17 @@
 # PV viability estimator: requirements status
 
-30 December 2026, after Task 36. Two steps of Task 36 wait for the owner: the walk through the six requests, and the tests on GitHub. This compares the [requirements specification](PV%20viability%20estimator%20requirements%20specification.md) with what the tool does today. Tasks up to 25 are in the [plan for steps 2 to 4](PV%20viability%20estimator%20steps%202%20to%204%20implementation%20plan.md), and later ones in the [plan for step 5](PV%20viability%20estimator%20step%205%20implementation%20plan.md).
+30 December 2026, at the start of step 6. Two steps of Task 36 wait for the owner: the walk through the six requests, and the tests on GitHub. This compares the [requirements specification](PV%20viability%20estimator%20requirements%20specification.md) with what the tool does today. Tasks up to 25 are in the [plan for steps 2 to 4](PV%20viability%20estimator%20steps%202%20to%204%20implementation%20plan.md), up to 37 in the [plan for step 5](PV%20viability%20estimator%20step%205%20implementation%20plan.md), and later ones in the [plan for step 6](PV%20viability%20estimator%20step%206%20implementation%20plan.md).
 
 ## Summary
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 86 | 1 | 7 | 1 | 95 |
+| Must | 85 | 4 | 7 | 6 | 102 |
 | Should | 12 | 3 | 0 | 0 | 15 |
 | Could | 2 | 0 | 0 | 1 | 3 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
 | Validation | 4 | 0 | 5 | 0 | 9 |
-| **All** | 118 | 4 | 12 | 2 | 136 |
+| **All** | 117 | 7 | 12 | 7 | 143 |
 
 The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. After them, what remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
@@ -63,6 +63,8 @@ The tool is complete from address to verdict, in the browser and on the command 
 | UX-10 | Done | A test compares the shadows on the map with the calculation | |
 | UX-11 | Done | Tried once with the real service: 14 outlines in 1 second | |
 | UX-12 | Done | Link, four steps, waiting time and a check. The steps come from other projects' instructions, because the official page could not be read automatically. The check has not met a real token |  |
+| UX-13 | Partly | Outlines can be turned into buildings one at a time | 43 |
+| UX-14 | Missing | No forests yet | 46 |
 
 ## Data
 
@@ -102,6 +104,9 @@ The tool is complete from address to verdict, in the browser and on the command 
 | SH-11 | Done | Free-standing rows shade each other | |
 | SH-12 | Done | Height from the length of a shadow |  |
 | SH-13 | Done | Tested against a box, against 10,000 rays through the drawn shapes, and with an L-shaped house |  |
+| SH-14 | Missing | The distance is fixed at 60 km | 39 |
+| SH-15 | Missing | No forests yet | 44 |
+| SH-16 | Missing | Buildings on a slope can float, see F12 | 41 |
 
 ## Household and economics
 
@@ -150,7 +155,9 @@ The tool is complete from address to verdict, in the browser and on the command 
 | VI-16 | Done | Large numbers, a plot by month, the report, the command `run` and its CSV file |  |
 | VI-17 | Done | On production and sunlight by month, with the limits for the year in words |  |
 | VI-18 | Done | A band around the cash flow, and a plot of the net present values |  |
-| VI-19 | Done | The ground follows the terrain, and the landscape shows 5 km around. Looked at with one flat, one valley and one hillside site | |
+| VI-19 | Partly | The landscape shows 5 km around. Near the house, the ground is an even slope, also where it should not be (F13) | 41 |
+| VI-20 | Partly | The calculation is right, but the views draw shadows without the mountains | 40 |
+| VI-21 | Missing | No contour lines | 42 |
 
 ## Quality and openness
 

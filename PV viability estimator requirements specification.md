@@ -75,6 +75,8 @@ A person with no solar knowledge must be able to reach a first verdict without h
 - **UX-9 (Must):** While the user works on the roof, the panels or the obstacles, the 3D view is on the same page and shows every change within 1 second on an ordinary laptop, excluding downloads.
 - **UX-10 (Must):** The map shows the outline of every house part, panel field and obstacle at its true position, size and direction. An arrow shows which way each panel field faces. For a chosen date and time, the map also shows the direction of the sun and every shadow on the ground, so the user can check that shade falls where it should.
 - **UX-11 (Should):** The user can start from building outlines in OpenStreetMap, where they exist.
+- **UX-13 (Must):** The user can create all buildings that OpenStreetMap knows within a chosen distance of the site, up to 500 m, in one step. Buildings that are already drawn are not created twice, and the step can be undone. The user’s own house is never made an obstacle: until it is drawn, the building at the centre stays an outline. With 200 buildings, the limits in UX-9 and QU-6 still hold.
+- **UX-14 (Must):** The user can create the forests within a chosen distance in the same way.
 - **UX-12 (Must):** Where market prices are chosen, the tool links to the ENTSO-E website, explains step by step how to get a token and how long it takes, and can check that a token works.
 
 ## Data sources
@@ -87,7 +89,7 @@ The tool downloads data and runs every calculation locally. PVGIS, the EU tool, 
 | Recent sun and cloud | [Open-Meteo](https://open-meteo.com/en/docs/satellite-radiation-api) | [Free for non-commercial use](https://open-meteo.com/en/terms) without ads or subscriptions, under 10,000 calls a day. Must be credited |
 | Terrain heights | [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/) | Needs no account. Cells of 30 m that include buildings and forest, so the nearest cells cannot be used for shade. The licence and credit line must be confirmed before use |
 | Terrain horizon | Calculated from the terrain heights, with the PVGIS horizon tool as second source | Covers hills and mountains, not trees or buildings near the house |
-| Building outlines | [OpenStreetMap](https://www.openstreetmap.org/copyright), through Overpass | Only when the user asks. Many buildings are missing, and few have a height |
+| Outlines of buildings and forests | [OpenStreetMap](https://www.openstreetmap.org/copyright), through Overpass | Only when the user asks. Many are missing, and few have a height. Forests can be many kilometres wide and have clearings |
 | Day-ahead prices | [ENTSO-E](https://transparencyplatform.zendesk.com/hc/en-us/articles/12845911031188) | Needs a personal token, granted within 3 working days. Republishing prices may need permission (see OS-6). Prices are [15-minute since 1 October 2025](https://www.smard.de/en/15-minute-wholesale-prices-available-218078), hourly before |
 | Electricity use | Meter file from the grid company | Formats vary, so columns must be mappable |
 
@@ -130,8 +132,11 @@ The simulation runs in steps of one hour or less, and uses 15-minute steps where
 - **SH-11 (Must):** Include the shade that panel rows cast on each other, for tilted rows on flat roofs or the ground.
 - **SH-12 (Should):** Help the user measure obstacles, by estimating height from a photo or shadow length, or by importing map height data.
 - **SH-13 (Must):** The parts of a house shade the panels on its other parts.
+- **SH-14 (Must):** The user can set how far from the site the terrain counts for the horizon, from 1 to 100 km. The default is 60 km, and the project keeps the choice.
+- **SH-15 (Must):** A forest is one object with an outline, clearings, a height above the ground and a transparency. Its top follows the terrain.
+- **SH-16 (Must):** A building or a part of the house reaches down to the ground on every side, also on a slope, in the drawings and in the calculation. Its height counts from the lowest ground under it, as in OpenStreetMap.
 
-Proposed transparency defaults are 0% for terrain and buildings, 10% for evergreens, and 20% in leaf and 60% bare for deciduous trees.
+Proposed transparency defaults are 0% for terrain and buildings, 10% for evergreens, and 20% in leaf and 60% bare for deciduous trees. A forest counts as two such trees in a row, so 1%, 4% and 36%.
 
 ### Consumption and battery
 
@@ -185,7 +190,9 @@ The outcomes come from the simulation in EC-9. The verdict must show the percent
 - **VI-2 (Must):** Show the sun’s position and shadows for a chosen date and time, with a slider and playback.
 - **VI-3 (Must):** Draw obstacles with a see-through appearance that matches their transparency.
 - **VI-4 (Must):** Colour each panel by yearly shading loss.
-- **VI-19 (Must):** Draw the ground from terrain heights, and let the user zoom out to the surrounding landscape.
+- **VI-19 (Must):** Draw the ground from terrain heights, and let the user zoom out to the surrounding landscape. Further from the house than the garden, the ground has its real shape and not an even slope.
+- **VI-20 (Must):** While the sun is behind the terrain, no view shows sunlight or shadows of objects at the house, and the page says why. This also holds before the first calculation.
+- **VI-21 (Must):** The landscape has contour lines, labelled in metres above sea level. It shows 5, 10 or 20 km around the house, with the shadows of the mountains for a chosen time.
 - **VI-5 (Must):** Let the user add, move, turn and resize house parts and obstacles directly on the map, with the 3D view following. Everything that can be dragged can also be typed.
 
 ### Plots
@@ -250,13 +257,15 @@ The reference tool is [PVGIS](https://joint-research-centre.ec.europa.eu/pvgis-o
 | VA-6 | Energy balance with battery | Energy in equals use, export, losses and stored energy | Within 0.01% in every step |
 | VA-7 | Cost per kWh | PVGIS electricity cost, with matching settings | Within 1% |
 | VA-8 | Net present value, return and payback | Independent spreadsheet with three worked cases | Within 0.1% |
-| VA-9 | Terrain horizon | Artificial terrain with a known answer, and the PVGIS horizon at one flat and one mountain site | Within 0.5° for the known answers. Yearly production within 1% of that with the PVGIS horizon |
+| VA-9 | Terrain horizon | Artificial terrain with a known answer, and the PVGIS horizon at one flat site and at the mountain test site | Within 0.5° for the known answers. Yearly production within 1% of that with the PVGIS horizon |
 
 For winter months that supply under 3% of yearly production, VA-2 uses an absolute limit of 0.5% of the yearly total.
 
 ### Test sites
 
 Run VA-1 to VA-3 for Malmö, Stockholm, Kiruna, Munich and Seville. At each site, test tilts of 0°, 35° and 90°, facing east, south and west.
+
+Horizon, steep ground, buildings and forests are tested at a mountain site in the French Alps, near 45.51, 6.92.
 
 ### Matching the settings
 
@@ -300,6 +309,8 @@ Before an online launch, two things must be settled: the right to use market pri
 3. **Household and economics:** consumption, prices, battery and tax rules, passing VA-6 to VA-8.
 4. **Finish:** Monte Carlo simulation, verdict, sensitivity, design comparison, report, guided setup, installer and public release, passing UX-6. An online version would be a separate project after this.
 5. **Site editor and energy-only runs:** everything added on 30 December 2026, except IN-23. It comes before the public release and before UX-6 is tested, because it changes the steps that the test persons go through.
+
+6. **Mountains, buildings and forests:** what the owner asked for on 30 December 2026 after trying step 5 (SH-14 to SH-16, VI-20, VI-21, UX-13 and UX-14). It also comes before the public release.
 
 ## Open questions
 

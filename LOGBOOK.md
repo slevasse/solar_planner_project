@@ -315,6 +315,46 @@ The owner asked for changes after trying the tool. They are in the specification
 | D177 | Names cannot load pictures from the web | Streamlit reads its texts as Markdown, so a project file from someone else could make the browser contact another site (QU-7) | Developer |
 | D178 | Each side of a house part keeps one group of panels. A side that is split by a wing is drawn as two parts | This works today and keeps the choice simple. It is explained in the user guide | Developer |
 
+### 30 December 2026: findings after step 5
+
+These were reported to the owner at the end of step 5. Findings that were fixed are D169 to D178. The ones below are still open.
+
+| No. | Finding | What it means for the user | What happens with it |
+| --- | --- | --- | --- |
+| F1 | Undoing **Set heights from the terrain** misses objects that were added between two presses | Their old height does not come back | Task 41 |
+| F2 | Damaged or hand-edited project files can still stop the step Roof, or the list of projects, with an error | An error text instead of an explanation | Open |
+| F3 | Very large roofs are slow. 100 × 100 m sends 23 MB for each change. 400 × 400 m, typed by mistake, takes 8 seconds and 2.8 GB of memory | The page seems to hang | Open |
+| F4 | Outlines from OpenStreetMap without an area give an error, or a house 0 m wide | Rare. The user has to draw the house | Task 43 |
+| F5 | Outlines of buildings that consist of several pieces are skipped without a message | A few large buildings are missing | Task 43, see F9 |
+| F6 | Missing terrain just across a border counts as sea | Hills there are not seen | Open |
+| F7 | The height of the ground at the house may include the house or trees, because the cells are 30 m wide | Hills look slightly lower | Open |
+| F8 | If two browser tabs save the same project, the last one wins | Changes in the first tab are lost | Open |
+
+### 30 December 2026: findings at the mountain test site
+
+The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon and steep ground. Measured there, with the real data:
+
+| No. | Finding | Measured | What happens with it |
+| --- | --- | --- | --- |
+| F9 | The question to OpenStreetMap asks for a short form that never holds the pieces of a building. So F5 concerns every such building, not only unusual ones | None of the 212 buildings at this site is stored that way | Task 43 |
+| F10 | Shadows are drawn while the sun is behind the mountains. The calculation is right: it gives no direct light then. The views only know the horizon after a calculation, and even then draw the shadows of objects | On 21 June the sun rises at 6:00, but clears the mountains at 8:45. It is behind them again from 18:15, three hours before sunset | Task 40 |
+| F11 | The horizon already reaches 60 km. Only the picture of the landscape stops at 5 km | Here, the land beyond 5 km changes the horizon by at most 0.35°, and the land beyond 20 km by nothing | Task 39 makes the distance a setting |
+| F12 | Buildings float, for two reasons. The height is taken at one corner of the outline, and the drawing lengthens the walls only where the ground lies below the ground at the house | 4.7 m of air under one corner of a building | Task 41 |
+| F13 | The even slope that the ground is drawn with fits only near the house | At 100 m it is up to 12 m off, at 300 m up to 79 m, and at 500 m up to 284 m | Task 41 |
+| F14 | Many buildings make the calculation slow, also when they change nothing | One weather year takes 0.7 seconds with none, 5 with 84, and 9 with 212. The result was the same for all three, because the mountains stand higher | Task 38 |
+| F15 | The satellite heights contain only a part of the trees | At 555 forest edges here, the ground rises by 1.7 m in the middle case, and at 106 edges in a Swedish forest by 2.1 m, with a wide spread. So a forest may stand up to a few metres too high | Accepted, and explained in the guide |
+
+### 30 December 2026: planning step 6
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D179 | While the sun is behind the mountains, everything at the house is in shade, and the landscape shows the shadows of the mountains with a time slider | Both show where the light goes, at two scales | Owner |
+| D180 | The landscape shows 5, 10 or 20 km. The distance for the horizon is a setting of its own, from 1 to 100 km, and starts at 60 km as before | A larger picture shows less detail, but the horizon needs both near and far land | Owner for the landscape, developer for the limits |
+| D181 | When all buildings are created, the one at the centre stays an outline until the user says that it is the house or a neighbour | As an obstacle it would shade the user's own panels | Owner |
+| D182 | The exact place of the mountain test site stays out of the repository. Documents and tests use 45.51, 6.92 | The repository is public, and a push cannot be taken back | Owner |
+| D183 | Add shapely (BSD-3-Clause) for cutting and joining outlines | Forests in OpenStreetMap come in pieces, with clearings, and reach for kilometres. Own code for this would be long and easy to get wrong | Developer |
+| D184 | Step 6 is built on its own branch on top of step 5, in one session, with an independent review at the end | The same way of working as the owner chose for step 5 | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.
