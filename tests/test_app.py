@@ -267,3 +267,13 @@ def test_comparing_with_an_energy_only_project(app):
     app.run()
     assert not app.exception and len(app.table) == 1
     assert text("compare_energy") in shown(app)
+
+
+def test_choosing_the_spread_does_not_make_the_result_old(app):
+    fill_in_energy(app)
+    press(app, "Calculate")
+    finish(app)
+    assert text("spread_note_range", years=2) in shown(app)
+    field(app, text("spread")).set_value("sigma3").run()
+    assert not app.exception and text("outdated") not in shown(app)
+    assert text("spread_note_sigma3", years=2) in shown(app)

@@ -1,6 +1,7 @@
 """The key numbers of a result (VI-14) and its data sources, for the interface and the report."""
 
 from .analysis import Analysis, Simulated
+from .spread import yearly_spread
 from .words import Message, money, number, percent, text, translate
 
 GROUPS = {"tab_energy": ("production", "per_kwp", "shade", "self", "covered", "saving"),
@@ -58,6 +59,18 @@ def energy_numbers(done: Simulated, language: str = "en") -> dict[str, str]:
         "production": kwh(delivered),
         "per_kwp": kwh(delivered / done.project.total_kwp),
         "conversion": percent(result.conversion, language, 1)}
+
+
+def spread_note(done: Simulated, kind: str, language: str = "en") -> str:
+    """Say what the error bars mean, and give the spread of the whole year (VI-17)."""
+    years = done.production.ac_kwh.index.year.nunique()
+    if years < 2:
+        return text("spread_note_one", language)
+    if kind == "none":
+        return ""
+    mean, low, high = (number(v, language) for v in yearly_spread(done.production.ac_kwh, kind))
+    return " ".join([text(f"spread_note_{kind}", language, years=years),
+                     text("spread_year", language, mean=mean, low=low, high=high)])
 
 
 def data_sources(a: Analysis | Simulated, language: str = "en") -> list[str]:

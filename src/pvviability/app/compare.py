@@ -56,7 +56,8 @@ def show() -> None:
 
 def _download(analyses: list) -> None:
     st.download_button(t("download_report"),
-                       partial(report_html, analyses, st.session_state.language),
+                       partial(report_html, analyses, st.session_state.language,
+                               spread=st.session_state.spread),
                        "pvviability.html", "text/html")
 
 

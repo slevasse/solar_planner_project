@@ -10,14 +10,16 @@ from .. import charts
 from ..analysis import Simulated
 from ..cli import write_hours, write_production
 from ..conclusion import verdict_lines
-from ..figures import ENERGY, GROUPS, data_sources, energy_numbers, key_numbers
+from ..figures import (
+    ENERGY, GROUPS, data_sources, energy_numbers, key_numbers, spread_note)
 from ..jobs import Job
 from ..localtime import to_local
 from ..report import report_html
+from ..spread import KINDS
 from ..suggest import best_direction
 from ..weather import HorizonError, WeatherGapError
 from ..words import Message, money, translate
-from .state import calculate, collect_job, explain, go_to, label_of, outdated, setting, t, with_file
+from .state import bound, calculate, collect_job, explain, go_to, label_of, outdated, setting, t, with_file
 
 LOOK = {"worth_it": (st.success, ":material/check_circle:"),
         "marginal": (st.warning, ":material/balance:"),
@@ -56,10 +58,14 @@ def show() -> None:
         st.write(f"**{t('cases')}**  \n" + t("cases_text", **{
             name: money(a.verdict.cases[name], a.project.finance.currency, s.language)
             for name in ("low", "high")}).replace("$", r"\$"))
-        plot(t("chart_cash"), charts.cash_chart(a, s.language))
+        plot(t("chart_cash"), charts.cash_chart(a, s.language), t("chart_cash_note"))
+        plot(t("chart_outcomes"), charts.outcome_chart(a, s.language), t("chart_outcomes_note"))
         plot(t("chart_effects"), charts.effect_chart(a, s.language), t("chart_effects_note"))
     with energy:
         _numbers(numbers, "tab_energy")
+        _choose_spread()
+        plot(t("chart_production"), charts.production_chart(a.simulated, s.language, s.spread),
+             spread_note(a.simulated, s.spread, s.language))
         plot(t("chart_monthly"), charts.monthly_chart(a, s.language))
         _period(a)
         _suggestion(a)
@@ -81,11 +87,19 @@ def _energy(done: Simulated) -> None:
     _checks(done, energy=True)
     energy, losses, shade = st.tabs([t("tab_energy"), t("tab_losses"), t("tab_shade")])
     with energy:
-        plot(t("chart_energy"), charts.energy_chart(done, s.language), t("chart_energy_note"))
+        _choose_spread()
+        plot(t("chart_energy"), charts.energy_chart(done, s.language, s.spread),
+             f"{t('chart_energy_note')} {spread_note(done, s.spread, s.language)}")
     with losses:
         _losses(done)
     with shade:
         _shade(done)
+
+
+def _choose_spread() -> None:
+    s = st.session_state
+    bound(st.selectbox, "spread", t("spread"), s.spread, lambda new: s.update(spread=new),
+          options=KINDS, format_func=label_of("spread_{}".format))
 
 
 def _losses(a) -> None:
@@ -106,7 +120,7 @@ def _downloads(a) -> None:
     st.divider()
     left, right = st.columns(2)
     # Streamlit makes the file on the click, when the session can no longer be read.
-    left.download_button(t("download_report"), partial(report_html, [a], s.language),
+    left.download_button(t("download_report"), partial(report_html, [a], s.language, spread=s.spread),
                          "pvviability.html", "text/html", type="primary", width="stretch")
     right.download_button(t("download_hours"), partial(_hours, a), "pvviability.csv", "text/csv",
                           width="stretch")

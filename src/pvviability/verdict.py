@@ -13,6 +13,7 @@ from .value import ValueTable
 
 WORTH_IT, MARGINAL, NOT_WORTH_IT = "worth_it", "marginal", "not_worth_it"
 WORTH_IT_SHARE, MARGINAL_SHARE = 0.80, 0.50
+BAND = (10, 90)  # percentiles of the band around the cash flow: the middle 80%
 VARIED = ("cost", "consumption", "production", "price_growth")
 
 
@@ -37,6 +38,8 @@ class Verdict:
     effects: tuple[Effect, ...]   # largest first
     cases: dict[str, float]       # net present value with all inputs at their worst, base, best
     break_even_cost: float | None  # highest installed cost, battery not included
+    cash_low: np.ndarray          # sum of all payments up to each year, at the ends of BAND
+    cash_high: np.ndarray
 
 
 class Scenario:
@@ -76,15 +79,15 @@ class Scenario:
                          f.purchase_growth_pct + growth, f.export_growth_pct + growth,
                          self._tree_growth)
 
-    def simulate(self) -> np.ndarray:
-        """Return the net present value of many outcomes. The same seed gives the same ones."""
+    def simulate(self) -> CashFlow:
+        """Return the cash flow of many outcomes. The same seed gives the same ones."""
         u = self.project.uncertainty
         rng = np.random.default_rng(u.seed)
         draws = {name: rng.triangular(-1, 0, 1, u.outcomes) for name in VARIED}
         weather = None
         if u.weather_years:
             weather = rng.choice(self.weather_years, (u.outcomes, self.project.finance.years))
-        return self.run(**draws, weather=weather).net_present_value
+        return self.run(**draws, weather=weather)
 
     def break_even_cost(self) -> float | None:
         """Return the highest installed cost, without battery, that still pays for itself."""
@@ -105,7 +108,9 @@ class Scenario:
 
 
 def judge(scenario: Scenario) -> Verdict:
-    outcomes = scenario.simulate()
+    flow = scenario.simulate()
+    outcomes = flow.net_present_value
+    cash_low, cash_high = np.percentile(np.cumsum(flow.net, axis=1), BAND, axis=0)
     share = float((outcomes > 0).mean())
     kind = (WORTH_IT if share >= WORTH_IT_SHARE else
             MARGINAL if share >= MARGINAL_SHARE else NOT_WORTH_IT)
@@ -118,4 +123,4 @@ def judge(scenario: Scenario) -> Verdict:
     cases = {"low": value(**{name: -sign for name, sign in better.items()}), "base": value(),
              "high": value(**better)}
     return Verdict(kind, share, outcomes, tuple(sorted(effects, key=lambda e: -e.size)), cases,
-                   scenario.break_even_cost())
+                   scenario.break_even_cost(), cash_low, cash_high)

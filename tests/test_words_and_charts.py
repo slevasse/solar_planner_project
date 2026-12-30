@@ -4,6 +4,7 @@ import re
 from dataclasses import fields, replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 from test_verdict import PROJECT, TODAY, Weather
 
@@ -13,6 +14,7 @@ from pvviability.conclusion import verdict_lines
 from pvviability.project import (
     Battery, Building, Finance, ProjectError, check_project, with_value)
 from pvviability.scene import house_mesh
+from pvviability.spread import monthly_spread
 from pvviability.weather import WeatherError
 from pvviability.words import Message, money, number, percent, text, texts, translate
 
@@ -84,7 +86,9 @@ def test_every_chart_draws(result, language):
     for figure, table in (
             charts.monthly_chart(result, language), charts.loss_chart(done, language),
             charts.period_chart(result, dt.date(2022, 6, 20), 7, language),
-            charts.cash_chart(result, language), charts.effect_chart(result, language),
+            charts.cash_chart(result, language), charts.outcome_chart(result, language),
+            charts.production_chart(done, language), charts.energy_chart(done, language),
+            charts.effect_chart(result, language),
             charts.heat_chart(done, language), charts.layout_chart(done, 0, language),
             charts.sun_chart(done.project, 6, language),
             charts.compare_chart([result, result], language)):
@@ -132,3 +136,19 @@ def test_messages_can_be_copied_and_hold_others():
     copied = pickle.loads(pickle.dumps(error))
     assert translate(copied, "sv") == (
         'kwp för ytan "A" är 0,5, men måste vara över 1 och högst 1\u00a0500.')
+
+
+@pytest.mark.parametrize("chart", (charts.production_chart, charts.energy_chart))
+def test_error_bars_show_the_chosen_spread(result, chart):
+    done = result.simulated
+    s = monthly_spread(done.production.ac_kwh, "sigma2")
+    bars = chart(done, "en", "sigma2")[0].data[-1]
+    np.testing.assert_allclose(bars.y, s.mean)
+    np.testing.assert_allclose(bars.error_y.array, s.high - s.mean)
+    np.testing.assert_allclose(bars.error_y.arrayminus, s.mean - s.low)
+    assert chart(done, "en", "none")[0].data[-1].error_y.array is None
+
+
+def test_outcome_chart_counts_every_outcome(result):
+    _, table = charts.outcome_chart(result)
+    assert table.iloc[:, 0].sum() == len(result.verdict.outcomes)

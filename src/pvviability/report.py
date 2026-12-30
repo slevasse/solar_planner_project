@@ -7,7 +7,8 @@ from itertools import groupby
 from . import charts
 from .analysis import Analysis, Simulated
 from .conclusion import verdict_lines
-from .figures import ENERGY, GROUPS, data_sources, energy_numbers, key_numbers
+from .figures import (
+    ENERGY, GROUPS, data_sources, energy_numbers, key_numbers, spread_note)
 from .inputs import all_inputs
 from .words import text, translate
 
@@ -26,7 +27,7 @@ tr { break-inside: avoid; } h2, h3 { break-after: avoid; }
 
 
 def report_html(analyses: list[Analysis] | list[Simulated], language: str = "en",
-                today: dt.date | None = None) -> str:
+                today: dt.date | None = None, spread: str = "range") -> str:
     """Return a report on one design, or on several side by side. All must be of one kind."""
     def t(key, **values):
         return escape(text(key, language, **values))
@@ -44,7 +45,7 @@ def report_html(analyses: list[Analysis] | list[Simulated], language: str = "en"
                              [[t(f"number_{name}"), *(escape(n[name]) for n in numbers)]
                               for name in ENERGY])]
         for done in analyses:
-            parts += _energy(done, language, t, drawn)
+            parts += _energy(done, language, t, drawn, spread)
         return _page(parts, language, t)
     if len(analyses) > 1:
         numbers = [key_numbers(a, language) for a in analyses]
@@ -57,7 +58,7 @@ def report_html(analyses: list[Analysis] | list[Simulated], language: str = "en"
                   drawn.draw(t("npv"), charts.compare_chart(analyses, language)),
                   f"<p class='note'>{t('compare_range')}</p>"]
     for a in analyses:
-        parts += _design(a, language, t, drawn)
+        parts += _design(a, language, t, drawn, spread)
     return _page(parts, language, t)
 
 
@@ -81,7 +82,7 @@ class _Charts:
         return f"<figure><figcaption>{title}</figcaption>{html}</figure>"
 
 
-def _energy(done: Simulated, language: str, t, drawn: _Charts) -> list[str]:
+def _energy(done: Simulated, language: str, t, drawn: _Charts, spread: str) -> list[str]:
     """Describe an energy-only run (VI-16)."""
     parts = [f"<h2>{escape(done.project.name)}</h2>"]
     if done.warnings:
@@ -90,8 +91,9 @@ def _energy(done: Simulated, language: str, t, drawn: _Charts) -> list[str]:
     parts += [f"<h3>{t('key_numbers')}</h3>", _table([], [
         [t(f"number_{name}"), escape(value)]
         for name, value in energy_numbers(done, language).items()])]
-    parts += [drawn.draw(t("chart_energy"), charts.energy_chart(done, language)),
-              f"<p class='note'>{t('chart_energy_note')}</p>",
+    parts += [drawn.draw(t("chart_energy"), charts.energy_chart(done, language, spread)),
+              f"<p class='note'>{t('chart_energy_note')} "
+              f"{escape(spread_note(done, spread, language))}</p>",
               drawn.draw(t("chart_losses"), charts.loss_chart(done, language))]
     return parts + _inputs(done.project, None, language, t) + [
         f"<h3>{t('report_sources')}</h3>", _list(data_sources(done, language))]
@@ -107,7 +109,7 @@ def _inputs(project, rules, language: str, t) -> list[str]:
     return parts
 
 
-def _design(a: Analysis, language: str, t, drawn: _Charts) -> list[str]:
+def _design(a: Analysis, language: str, t, drawn: _Charts, spread: str) -> list[str]:
     kind, headline, reasons = verdict_lines(a, language)
     numbers = key_numbers(a, language)
     parts = [f"<h2>{escape(a.project.name)}</h2>",
@@ -121,9 +123,13 @@ def _design(a: Analysis, language: str, t, drawn: _Charts) -> list[str]:
     parts += [f"<h3>{t('key_numbers')}</h3>", _table([], [
         [t(f"number_{name}"), escape(numbers[name])]
         for group in GROUPS.values() for name in group if name in numbers])]
+    parts += [drawn.draw(t("chart_production"),
+                         charts.production_chart(a.simulated, language, spread)),
+              f"<p class='note'>{escape(spread_note(a.simulated, spread, language))}</p>"]
     parts += [drawn.draw(t(title), chart) for title, chart in (
         ("chart_monthly", charts.monthly_chart(a, language)),
         ("chart_cash", charts.cash_chart(a, language)),
+        ("chart_outcomes", charts.outcome_chart(a, language)),
         ("chart_effects", charts.effect_chart(a, language)),
         ("chart_losses", charts.loss_chart(a.simulated, language)))]
 

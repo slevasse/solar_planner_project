@@ -202,6 +202,13 @@ The owner asked for changes after trying the tool. They are in the specification
 | D124 | If one of the compared projects is energy-only, only energy is compared, and the page says so | A verdict cannot be put beside a project without costs | Developer |
 | D125 | The CSV file of `run` gets two more columns at the end: sunlight on the panels before and after shade | They belong to the result (PR-9). Programs that read the first three columns are not affected | Developer |
 
+### 30 December 2026: step 5, visible spread
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D126 | The choice of spread belongs to the browser session, not to the project | It changes how a result is shown, not the result, so the result must not be marked as old | Developer |
+| D127 | The limits of a year come from whole years, not from adding the limits of the months | The darkest January and the darkest July seldom come in the same year, so adding them would exaggerate | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

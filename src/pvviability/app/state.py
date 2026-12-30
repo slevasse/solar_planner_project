@@ -56,6 +56,7 @@ def start_session() -> None:
     s.settings = Settings()
     s.job = s.job_for = s.analysis = s.analysed_for = s.failure = None
     s.compared = {}
+    s.spread = "range"  # how plots show it. It belongs to no project, and changes no result
     s.project = new_project(t("my_home"))
 
 

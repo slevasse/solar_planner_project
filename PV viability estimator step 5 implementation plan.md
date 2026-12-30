@@ -124,16 +124,16 @@ Verdict(..., cash_low: np.ndarray, cash_high: np.ndarray)  # 10th and 90th perce
 
 **Steps**
 
-- [ ] Failing tests for `monthly_spread`, on three made-up years whose January sums are 10, 20 and 60 kWh:
+- [x] Failing tests for `monthly_spread`, on three made-up years whose January sums are 10, 20 and 60 kWh:
   - `"range"` gives mean 30, low 10, high 60.
   - `"sigma1"` gives 30 ± 26.458 (sample standard deviation).
   - `"sigma3"` gives low 0, not a negative number.
   - One weather year gives `low == high == mean`, and the charts then draw no bars and say why.
-- [ ] Implement `spread.py` and add the bars to both charts. The table under each plot gets the columns lowest and highest. A line under the plot names the kind and the number of years, and says that the bars show weather only, not errors in the model.
-- [ ] Show `production_chart` on the energy tab of a verdict, above the plot of used, sold and bought power. That plot stays without bars (D113).
-- [ ] Failing test: `cash_low <= cash_high` in every year, both lie on the base case when all variation is off, and `outcomes` is identical to before for the same seed. Then keep the `CashFlow` that `Scenario.simulate` already calculates, and take the percentiles of its cumulative `net`.
-- [ ] Draw the band in `cash_chart`, and add `outcome_chart` with zero marked. Add the choice of spread beside the plots. The report uses the choice too.
-- [ ] Run all tests, update logbook and status, commit.
+- [x] Implement `spread.py` and add the bars to both charts. The table under each plot gets the columns lowest and highest. A line under the plot names the kind and the number of years, and says that the bars show weather only, not errors in the model.
+- [x] Show `production_chart` on the energy tab of a verdict, above the plot of used, sold and bought power. That plot stays without bars (D113).
+- [x] Failing test: `cash_low <= cash_high` in every year, both lie on the base case when all variation is off, and `outcomes` is identical to before for the same seed. Then keep the `CashFlow` that `Scenario.simulate` already calculates, and take the percentiles of its cumulative `net`.
+- [x] Draw the band in `cash_chart`, and add `outcome_chart` with zero marked. Add the choice of spread beside the plots. The report uses the choice too.
+- [x] Run all tests, update logbook and status, commit.
 
 ### Task 28: Saving to a chosen folder
 
