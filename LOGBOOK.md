@@ -141,7 +141,7 @@ The requirements specification and the step 1 plan were written on this date. Th
 | D90 | Growing trees are calculated for today, halfway and the last year, and read in between (SH-10). The crown widens as it rises | One full calculation per year would take about a minute, for little gain. Only the verdict counts the growth, not the `run` command | Developer |
 | D91 | The search for the best direction compares yearly savings, first in coarse and then in fine steps (PR-6) | All costs stay the same, so the highest saving also gives the best net present value. It takes about six seconds | Developer |
 | D92 | Marking the roof on a map gives direction, width and length. The first two corners must be the gutter (UX-3) | The shape alone cannot tell which way a roof slopes | Developer |
-| D93 | Obstacles are placed in a table beside the 3D view, not by dragging (VI-5 stays open) | Plotly cannot move objects with the mouse. It would need another 3D library | Developer |
+| D93 | *Replaced by D107.* Obstacles are placed in a table beside the 3D view, not by dragging (VI-5 stays open) | Plotly cannot move objects with the mouse. It would need another 3D library | Developer |
 | D94 | No request queue (part of ON-6 stays open). The download cache can be shared through `PVVIABILITY_CACHE` | A queue only matters for a hosted version, which is a separate project | Developer |
 
 ### 29 December 2026: release material (Task 24)
@@ -168,7 +168,31 @@ The requirements specification and the step 1 plan were written on this date. Th
 | --- | --- | --- | --- |
 | D103 | slevasse maintains the Swedish rule file (answers Q5) | EC-12 asks for a named person | Owner |
 | D104 | Commits carry GitHub's no-reply address. The 26 commits made before the first push were rewritten, so their IDs changed | The repository is public, and GitHub refused a push that would show a private address. Nothing had been published, so nobody was affected | Owner |
-| D105 | The Windows start script clears `PSModulePath` before it runs the uv installer | The script failed on GitHub's Windows computer. Likely cause, not yet confirmed: Windows PowerShell inherits the module path of PowerShell 7 and then cannot run `Get-ExecutionPolicy`, which the installer needs | Developer |
+| D105 | The Windows start script clears `PSModulePath` before it runs the uv installer | The script failed on GitHub's Windows computer. Windows PowerShell inherited the module path of PowerShell 7, and then could not run `Get-ExecutionPolicy`, which the installer needs. With this change the script passes there | Developer |
+
+### 30 December 2026: planning step 5
+
+The owner asked for changes after trying the tool. They are in the specification as 16 new requirements and a changed VI-5, and planned as Tasks 26 to 37. The owner approved the plan the same day.
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D106 | Everything except importing 3D files (IN-23) comes before the first release. The test with five people (UX-6) waits until it is done | The roof step changes, so testing earlier would mean testing twice | Owner |
+| D107 | Roofs and obstacles are drawn on the map, with the Plotly 3D view beside it following each change. Replaces D93, and D45 stays | Less new code than one editor in 3D. Importing 3D files later will need another 3D view, because Plotly cannot pick faces | Owner |
+| D108 | Complex roofs are put together from rectangular parts with a flat, single-slope, gable or hip roof | Quick to use, and slopes always meet. Roofs that do not fit this can still be entered as loose surfaces | Owner |
+| D109 | Error bars show the lowest and highest weather year by default, and 1, 2 or 3 standard deviations on request, cut off at zero | In the Stockholm example, December is 121 kWh on average and 46 to 199 kWh in 19 real years. Three standard deviations give -4 to 245 kWh | Owner |
+| D110 | VI-5 becomes a **Must** and covers the map instead of the 3D view | The owner found the tables hard to use, and D107 puts the editing on the map | Developer |
+| D111 | Energy-only is a setting of the project, and keeps values that were entered for a verdict | A saved project then opens the way it was used, and switching loses nothing | Developer |
+| D112 | Sunlight received is counted on the full panel area. The loss plot keeps starting at rated power, but gets a correct name | Today "Sunlight on the panels" is 10,810 kWh in the Stockholm example, while 48,863 kWh really reaches them. The production figures are not affected | Developer |
+| D113 | Error bars go on a new plot of the long weather record, not on the plot of used, sold and bought power | That plot follows a single year hour by hour, so it has no spread of its own | Developer |
+| D114 | Terrain comes from Copernicus GLO-30, and the horizon is calculated here. PVGIS becomes the second source. Adds rasterio (BSD) as a dependency | Works without an account and without PVGIS. In a trial, a horizon out to 60 km took about 3 seconds, and cells of 240 m instead of 90 m beyond 5.5 km changed the average by 0.07°. Lantmäteriet's 1 m data has to be ordered with an account, and covers Sweden only | Developer |
+| D115 | Terrain closer than 100 m is left out of the horizon | The data includes buildings. In central Stockholm it otherwise gives a false hill of 6.8° instead of 3.3°. Nearby buildings and trees are drawn by the user | Developer |
+| D116 | The ground near the house is drawn as an even slope fitted to the terrain. Heights of objects follow it only when the user presses a button | Cells of 30 m cannot show a garden, and include roofs and trees. Silent changes in height would change the shade | Developer |
+| D117 | The site origin is the chosen place on the map. If the place is moved, the whole drawing moves with it | One fixed link between map and drawing. Before, the origin was any point the user had in mind (D18) | Developer |
+| D118 | Saving elsewhere uses the computer's own folder window, or a typed path. It is switched off when the tool answers other computers | A visitor must not be able to browse or write to the disk of the computer that runs the tool | Developer |
+| D119 | Building outlines come from OpenStreetMap, only when the user presses a button | Coordinates leave the computer only on request, and the service is free and shared | Developer |
+| D120 | Nothing is built for solar thermal yet, except that sunlight per surface becomes a result of its own (PR-9) | The owner wants PV to work first | Owner |
+| D121 | The map also shows which way panels face, the direction of the sun, and the shadows at a chosen time (UX-10). The 3D view beside it shows the same moment | The owner wants the map to prove that shade will be applied correctly, not only to show outlines | Owner |
+| D122 | Step 5 is built on the branch `step-5`, with one commit per task and one independent review at the end | The owner chose one review for the whole step. `main` stays as published until the owner has seen the result | Owner |
 
 ## Waiting for the owner
 

@@ -4,7 +4,7 @@
 
 - [ ] **Validation.** When PVGIS answers again, run the three commands under "Validation against PVGIS" in the [README](../README.md). VA-1 to VA-3 and VA-7 must pass. If one fails, find the cause. Do not change the limit.
 - [ ] Remove the "not yet checked" notice (`not_validated`) from both text files, the README and [calculations.md](calculations.md).
-- [ ] **Test with five people (UX-6).** See below.
+- [ ] **Test with five people (UX-6).** See below. Wait until step 5 is finished (D106).
 - [x] Name a maintainer for the Swedish rule file (EC-12, D103 in the [logbook](../LOGBOOK.md)).
 - [ ] Check that the tax rules are still right on the release date.
 - [ ] Confirm that the typical price pattern from Ember may be included (D53).

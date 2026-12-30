@@ -1,19 +1,19 @@
 # PV viability estimator: requirements status
 
-29 December 2026, after Task 25. This compares the [requirements specification](PV%20viability%20estimator%20requirements%20specification.md) with what the tool does today. The task numbers refer to the [plan for steps 2 to 4](PV%20viability%20estimator%20steps%202%20to%204%20implementation%20plan.md).
+30 December 2026, after Task 25 and before Task 26. This compares the [requirements specification](PV%20viability%20estimator%20requirements%20specification.md) with what the tool does today. Tasks up to 25 are in the [plan for steps 2 to 4](PV%20viability%20estimator%20steps%202%20to%204%20implementation%20plan.md), and later ones in the [plan for step 5](PV%20viability%20estimator%20step%205%20implementation%20plan.md).
 
 ## Summary
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 74 | 1 | 6 | 1 | 82 |
-| Should | 10 | 3 | 0 | 1 | 14 |
-| Could | 2 | 0 | 0 | 0 | 2 |
+| Must | 74 | 6 | 6 | 9 | 95 |
+| Should | 10 | 3 | 0 | 2 | 15 |
+| Could | 2 | 0 | 0 | 1 | 3 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
-| Validation | 4 | 0 | 4 | 0 | 8 |
-| **All** | 104 | 4 | 10 | 2 | 120 |
+| Validation | 4 | 0 | 4 | 1 | 9 |
+| **All** | 104 | 9 | 10 | 13 | 136 |
 
-The tool is complete from address to verdict, in the browser and on the command line. What remains before a release needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
+The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. After them, what remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
 - **Done:** works and is tested, for everything the tool covers so far. New parts must keep to it.
 - **Partly:** some of it works. The last column says what is missing.
@@ -43,6 +43,9 @@ The tool is complete from address to verdict, in the browser and on the command 
 | IN-18 | Done | Save, open, duplicate, delete, download and upload |  |
 | IN-19 | Done | Fixed, monthly or hourly. "Unknown" uses the monthly average and says so |  |
 | IN-20 | Done | Both checks, and the result says which one was not done |  |
+| IN-21 | Partly | Several flat panel surfaces can be entered under Advanced settings. No house parts or roof types | 31, 33 |
+| IN-22 | Partly | One fixed folder, and a download through the browser | 28 |
+| IN-23 | Missing | After version 1 | 37 |
 
 ## Ease of use
 
@@ -54,7 +57,12 @@ The tool is complete from address to verdict, in the browser and on the command 
 | UX-4 | Done | Works without accounts, from the price on the bill |  |
 | UX-5 | Done | Verdict in plain words, with its uncertainty |  |
 | UX-6 | Missing | Needs five real people. A script for the test is in the [release checklist](docs/release-checklist.md) | 24 |
-| UX-7 | Partly | An automatic check finds one problem, inside Streamlit's date field. Screen reader and keyboard not tested | 24 |
+| UX-7 | Partly | An automatic check finds one problem, inside Streamlit's date field. Screen reader and keyboard not tested | 24, 36 |
+| UX-8 | Partly | The command `run` does this. The interface always asks for use and cost | 26 |
+| UX-9 | Missing | The 3D view is on another page | 33 |
+| UX-10 | Missing | The map shows a marker only | 32, 33 |
+| UX-11 | Missing | | 35 |
+| UX-12 | Partly | A field for the token, without a link or explanation | 29 |
 
 ## Data
 
@@ -66,6 +74,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | DS-4 | Done | Stored in UTC, and shown in local time in the CSV file, the gap messages and the 3D view |  |
 | DS-5 | Done | Gaps are reported, filled or refused | |
 | DS-6 | Done | Cached with source, database and date | |
+| DS-7 | Missing | Terrain comes from PVGIS only, so it is unavailable while PVGIS is offline | 30 |
 
 ## Production and shading
 
@@ -79,6 +88,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | PR-6 | Done | Searches for the direction and pitch that save most |  |
 | PR-7 | Done | Checked with margins and gaps, and drawn on the roof |  |
 | PR-8 | Done | Warning, with advice to ask an electrician |  |
+| PR-9 | Partly | Calculated for each surface, but not kept in the result | 26 |
 | SH-1 | Built, not proven | Downloaded automatically, and replaced by the user's own values. Not yet tried on a real PVGIS reply | 6 |
 | SH-2 | Done | Buildings, trees and custom shapes | |
 | SH-3 | Done | Transparency from 0 to 100% | |
@@ -91,6 +101,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | SH-10 | Done | Growth per year, counted in the verdict |  |
 | SH-11 | Done | Free-standing rows shade each other | |
 | SH-12 | Done | Height from the length of a shadow |  |
+| SH-13 | Missing | The house is drawn, but gives no shade | 31 |
 
 ## Household and economics
 
@@ -125,7 +136,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | VI-2 | Done | Any date, with a slider and playback |  |
 | VI-3 | Done | See-through obstacles follow the transparency of the month |  |
 | VI-4 | Done | Panels coloured by yearly shading loss, seen straight on. The 3D view shows the light at the chosen time |  |
-| VI-5 | Missing | Obstacles are placed in a table beside the 3D view. Plotly cannot move objects with the mouse | 25 |
+| VI-5 | Missing | Now a **Must**. Obstacles are placed in a table | 32 |
 | VI-6 | Done | Sun path with terrain and obstacles |  |
 | VI-7 | Done | Monthly plot |  |
 | VI-8 | Done | Any day or week of the compared year |  |
@@ -136,12 +147,16 @@ The tool is complete from address to verdict, in the browser and on the command 
 | VI-13 | Done | Up to four saved projects |  |
 | VI-14 | Done | All key numbers in the command-line report |  |
 | VI-15 | Done | CSV of every step, and a report with every input and source |  |
+| VI-16 | Missing | The loss plot starts at the panels' rated power and calls it "Sunlight on the panels". The real sunlight is about 4.5 times higher | 26 |
+| VI-17 | Missing | The command `run` prints a standard deviation for the year | 27 |
+| VI-18 | Missing | Only the share of positive outcomes is shown | 27 |
+| VI-19 | Missing | Flat ground, with the horizon as a line around it | 34 |
 
 ## Quality and openness
 
 | ID | Status | What exists, and what is missing | Task |
 | --- | --- | --- | --- |
-| QU-1 | Built, not proven | Passes on Linux with Python 3.12, 3.13 and 3.14. The Windows and macOS tests run only after a push | 24 |
+| QU-1 | Built, not proven | Passes on Linux with Python 3.12, 3.13 and 3.14, and on Windows with 3.12 and 3.13. Never run on macOS, because GitHub had no Mac free on 30 December 2026 | 24 |
 | QU-2 | Done | pvlib is used for sun position and downloads. Muneer is our own, because pvlib lacks it | |
 | QU-3 | Done | Interface, command line and Python use the same code |  |
 | QU-4 | Done | Weather, terrain and prices |  |
@@ -154,7 +169,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | QU-11 | Done | Everything is calculated locally | |
 | OS-1 | Done | Licence in place. Published on GitHub on 30 December 2026 | 24 |
 | OS-2 | Done | All 49 packages are compatible, checked by a script |  |
-| OS-3 | Built, not proven | Start scripts for three systems. Only the Linux one has been run | 24 |
+| OS-3 | Built, not proven | Start scripts for three systems. All three pass on GitHub's computers. Not yet double-clicked on a real Windows computer or Mac | 24 |
 | OS-4 | Done | No paid service or ads | |
 | OS-5 | Done | User guide, contributor guide, explanation of the calculations and examples |  |
 | OS-6 | Done | No prices are bundled | |
@@ -178,3 +193,4 @@ The tool is complete from address to verdict, in the browser and on the command 
 | VA-6 | Done | Every step balances, with random data at 60 and 15 minutes |  |
 | VA-7 | Built, not proven | Tests written, no PVGIS data yet | 6 |
 | VA-8 | Done | Three cases in an independent spreadsheet, within 0.1% |  |
+| VA-9 | Missing | The comparison with PVGIS waits for the service | 30 |
