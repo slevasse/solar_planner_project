@@ -17,7 +17,7 @@ class FakeSource:
         frame = pd.concat([clear_sky(location, y) for y in range(start_year, end_year + 1)])
         return WeatherData(frame, "PVGIS 5.3", "PVGIS-SARAH3", "2026-12-29T12:00:00+00:00")
 
-    def fetch_horizon(self, location):
+    def fetch_horizon(self, location, reach_km=60):
         return HorizonData((0.0, 0.0, 15.0, 0.0), "PVGIS 5.3", "2026-12-29T12:00:00+00:00")
 
 
@@ -102,7 +102,7 @@ def test_terrain_source_can_be_chosen(tmp_path):
 
 def test_missing_horizon_is_explained(capsys):
     class NoHorizon(FakeSource):
-        def fetch_horizon(self, location):
+        def fetch_horizon(self, location, reach_km=60):
             raise WeatherError("PVGIS could not be reached.")
 
     assert main(RUN, source=NoHorizon()) == 1

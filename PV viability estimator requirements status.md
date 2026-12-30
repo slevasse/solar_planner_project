@@ -6,12 +6,12 @@
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 85 | 4 | 7 | 6 | 102 |
+| Must | 86 | 4 | 7 | 5 | 102 |
 | Should | 12 | 3 | 0 | 0 | 15 |
 | Could | 2 | 0 | 0 | 1 | 3 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
 | Validation | 4 | 0 | 5 | 0 | 9 |
-| **All** | 117 | 7 | 12 | 7 | 143 |
+| **All** | 118 | 7 | 12 | 6 | 143 |
 
 The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. After them, what remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
@@ -104,7 +104,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | SH-11 | Done | Free-standing rows shade each other | |
 | SH-12 | Done | Height from the length of a shadow |  |
 | SH-13 | Done | Tested against a box, against 10,000 rays through the drawn shapes, and with an L-shaped house |  |
-| SH-14 | Missing | The distance is fixed at 60 km | 39 |
+| SH-14 | Done | From 1 to 100 km, under Site and shade. Kept in the project | 39 |
 | SH-15 | Missing | No forests yet | 44 |
 | SH-16 | Missing | Buildings on a slope can float, see F12 | 41 |
 

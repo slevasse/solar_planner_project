@@ -363,6 +363,16 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D186 | With more than 30 objects, those that look the same are drawn as one in 3D, and names on the map show only on hover or when selected. Shadows of equal strength are always drawn as one | 200 separate drawings make the browser slow, and 200 names hide the map. Pointing at an object still shows its name | Developer |
 | D187 | The map opens at the house and what lies within 60 m of it | With buildings out to 500 m, the house would be a dot | Developer |
 
+### 30 December 2026: step 6, horizon
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D188 | The distance for the horizon belongs to the project, like the heights that the user writes. 60 km is the default, so old projects give the same numbers | The result depends on it, and a rerun must give the same result (QU-5) | Developer |
+| D189 | The far heights are kept on the computer: one file out to 60 km for all distances up to that, and one out to 100 km for the others | They were only used once before. Now the landscape needs them too, and a new distance needs no new download | Developer |
+| D190 | The views load the horizon together with the ground, before the first calculation. If it comes from PVGIS and PVGIS does not answer, the page says that mountains are missing, and the ground is still drawn | The views knew the horizon only after a calculation (F10), and flat land must not be mistaken for the truth | Developer |
+| D191 | The page says how high the mountains stand, and how much the outer half of the distance adds | So the user can see whether a longer distance matters. At the test site, the land beyond 30 km adds nothing | Developer |
+| D192 | The tests use a stored cut of the Copernicus heights around 45.51, 6.92: 5.5 km in cells of 30 m, and 20 km in cells of 240 m | The licence allows it with the credit line, which stands beside the code that reads it. The place has 38% slope and mountains up to 36° all around | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

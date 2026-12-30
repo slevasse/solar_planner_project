@@ -210,7 +210,8 @@ def _scene(project: Project, args: argparse.Namespace, source: HorizonSource, re
         return 1
     terrain = _terrain_source(args, source)
     if project.horizon_deg is None and terrain is not None:
-        project = with_terrain(project, terrain_of(project.location, terrain))
+        project = with_terrain(project, terrain_of(
+            project.location, terrain, project.horizon_km))
     html = scene_figure(project, args.date).to_html(include_plotlyjs=True, auto_play=False,
                                                      config=CONFIG)
     args.out.write_text(html, encoding="utf-8")

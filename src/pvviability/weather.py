@@ -74,7 +74,7 @@ class WeatherSource(Protocol):
 
 
 class HorizonSource(Protocol):
-    def fetch_horizon(self, location: Location) -> HorizonData: ...
+    def fetch_horizon(self, location: Location, reach_km: float = 60) -> HorizonData: ...
 
 
 class WeatherCache:
@@ -138,7 +138,8 @@ class PvgisSource:
             raise WeatherError(f"The weather cache in {self._cache.folder} could not be read back.")
         return cached
 
-    def fetch_horizon(self, location: Location) -> HorizonData:
+    def fetch_horizon(self, location: Location, reach_km: float = 60) -> HorizonData:
+        """Return the horizon of PVGIS, which decides itself how far it looks."""
         name = f"{self._place(location)}_horizon.json"
         try:
             info = json.loads((self._cache.folder / name).read_text(encoding="utf-8"))

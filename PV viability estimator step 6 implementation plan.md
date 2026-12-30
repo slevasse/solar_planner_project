@@ -84,11 +84,11 @@ Land.job gives Terrain(near, far, ground, horizon_deg)
 horizon() -> tuple[float, ...] | None   # the user's own, or the loaded one, or None
 ```
 
-- [ ] Test: with 60 km, the numbers equal today's for the made-up terrain and the test site. A made-up mountain at 8 km counts with 10 km and not with 5 km.
-- [ ] Test: the distance changes the name of the cached horizon, and the cache of an older version is still read for 60 km.
-- [ ] Implement. PVGIS has no such setting. The field is then shown as not in use.
-- [ ] Interface, under Site and shade, "Hills and mountains": the distance, and one line that says how high the horizon is and where: "Highest in the southwest, 33°. The land beyond 5 km adds at most 0.1°."
-- [ ] The sun chart and all views use `horizon()`, also before the first calculation. If the terrain is still loading or failed, the page says that mountains are missing from the picture.
+- [x] Test: with 60 km, the numbers equal today's for the made-up terrain and the test site. A made-up mountain at 8 km counts with 10 km and not with 5 km.
+- [x] Test: the distance changes the name of the cached horizon, and the cache of an older version is still read for 60 km.
+- [x] Implement. PVGIS has no such setting. The field is then shown as not in use.
+- [x] Interface, under Site and shade, "Hills and mountains": the distance, and one line that says how high the horizon is and where: "Highest in the southwest, 33°. The land beyond 5 km adds at most 0.1°."
+- [x] The sun chart and all views use `horizon()`, also before the first calculation. If the terrain is still loading or failed, the page says that mountains are missing from the picture.
 
 ### Task 40: No sunlight from behind the mountains
 

@@ -302,6 +302,7 @@ class Project:
     house: tuple[RoofPart, ...] = ()
     # Height of the terrain in degrees, at equal steps clockwise from north.
     horizon_deg: tuple[float, ...] | None = None
+    horizon_km: float = 60.0  # how far from the site the terrain counts, when it is calculated
     goal: str = "verdict"  # or "energy": only sunlight and electricity, and nothing about money
     country: str = "SE"  # whose tax rules apply. "other" means the user enters them
     price_year: int = 2025  # the year whose sun, use and prices are compared hour by hour
@@ -450,7 +451,8 @@ def load_project(path: Path) -> Project:
         house=tuple(_build(RoofPart, part, f"house[{i}]")
                     for i, part in enumerate(raw.get("house", []))),
         horizon_deg=_tuples(raw.get("horizon_deg")),
-        **{name: raw[name] for name in ("goal", "country", "price_year") if name in raw},
+        **{name: raw[name] for name in ("goal", "country", "price_year", "horizon_km")
+           if name in raw},
         **sections)
     project.sources.update(_read_sources(raw, _source_fields(project)))
     return project
@@ -525,6 +527,7 @@ def check_project(project: Project) -> list[str]:
             raise ProjectError("horizon_deg must be a list of heights in degrees.")
         for height in project.horizon_deg:
             _check_number("horizon_deg", height, 0, below=90)
+    _check_number("horizon_km", project.horizon_km, 1, 100)
     if project.goal not in GOALS:
         raise ProjectError(f"goal must be one of: {', '.join(GOALS)}.")
     return warnings if project.goal == "energy" else warnings + _check_money(project)
@@ -787,7 +790,7 @@ def _source_fields(project: Project) -> list[str]:
     skipped = ("name", "panel_count", "kwp")  # always entered by the user, or left out on purpose
     keys = [f"{key}.{f.name}" for key, owner in owners.items()
             for f in fields(owner) if f.name not in skipped]
-    return ["horizon_deg", "country", "price_year", *keys]
+    return ["horizon_deg", "horizon_km", "country", "price_year", *keys]
 
 
 def _read_sources(raw: dict, known: list[str]) -> dict[str, str]:

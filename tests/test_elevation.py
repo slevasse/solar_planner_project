@@ -7,11 +7,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import requests
+from conftest import VALLEY, valley
 
 from pvviability.analysis import terrain_of
 from pvviability.elevation import (
-    CopernicusSource, Elevation, Ground, horizon_from, read_tile, restore_heights, set_heights,
-    slope_near)
+    CopernicusSource, Elevation, Ground, horizon_from, load_terrain, read_tile, restore_heights,
+    set_heights, slope_near)
 from pvviability.project import (
     Building, Location, Project, RoofPart, Surface, Tree, with_value, without)
 from pvviability.weather import HorizonError
@@ -62,6 +63,47 @@ def test_a_building_nearby_is_not_a_hill():
 
 def test_no_negative_heights_from_a_hill():
     assert (horizon(lambda x, y: 300 - np.hypot(x, y) / 20) == 0).all()
+
+
+def test_the_distance_decides_which_mountains_count():
+    def height(x, y):
+        return np.where((abs(y - 8000) < 300) & (abs(x) < 3000), 900, 0) + np.where(abs(x - 3000) < 40, 200, 0)
+
+    near, far = land(height, 5490, 30), land(height, 60000, 240)
+    at = {km: horizon_from(near, far, reach_m=1000 * km) for km in (2, 5, 10, 60)}
+    assert at[10] == at[60] == horizon_from(near, far)
+    assert at[10][0] > 5 and at[5][0] == 0
+    assert at[5][12] > 3 and at[2][12] == 0
+
+
+def test_the_valley_is_steep_all_around():
+    near, far = valley()
+    heights = np.array(horizon_from(near, far))
+    assert 15 < heights.mean() < 25 and heights.max() > 28
+    # Nothing beyond 5 km matters here, because the mountains nearby are higher.
+    assert np.abs(heights - horizon_from(near, far, reach_m=5500)).max() < 0.5
+
+
+class Valley:
+    """A source for the test site that counts what is asked of it."""
+
+    def __init__(self):
+        self.asked = []
+
+    def fetch(self, location, reach_m, cell_m):
+        self.asked.append((reach_m, cell_m))
+        return valley()[cell_m > 30]
+
+
+def test_everything_about_the_terrain_is_loaded_together():
+    source = Valley()
+    found = load_terrain(source, VALLEY, 60)
+    assert found.horizon_deg == horizon_from(*valley()) and found.ground == slope_near(found.near)
+    assert found.outer_deg < 0.5  # what the land from 30 to 60 km adds
+    assert load_terrain(source, VALLEY, 4).outer_deg > 0.5
+    assert source.asked == 2 * [(5500, 30), (60000, 240)]  # one file serves all distances to 60 km
+    load_terrain(source, VALLEY, 80)
+    assert source.asked[-1] == (100000, 240)
 
 
 def test_no_direction_is_missed_just_outside_the_skipped_area():
@@ -129,6 +171,15 @@ def test_the_second_time_reads_the_cache(tmp_path):
     assert "Copernicus" in data.source and set(data.heights_deg) == {0}
     again = offline.fetch(STOCKHOLM, 5500, 30)
     assert (again.height_m == cells.height_m).all() and again.downloaded_at == cells.downloaded_at
+
+
+def test_every_distance_has_its_own_horizon_in_the_cache(tmp_path):
+    source = CopernicusSource(tmp_path, Tiles({}, other=20))
+    source.fetch_horizon(STOCKHOLM, 60)
+    [old] = tmp_path.glob("*horizon*")
+    assert old.name == "copernicus-30_59.3300_18.0700_horizon.json"  # as before there was a choice
+    source.fetch_horizon(STOCKHOLM, 10)
+    assert len(list(tmp_path.glob("*horizon*"))) == 2
 
 
 def test_a_damaged_cache_is_downloaded_again(tmp_path):

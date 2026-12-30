@@ -16,7 +16,7 @@ import streamlit as st
 
 from ..analysis import Sources, analyse, simulate_production
 from ..cli import default_cache_dir
-from ..elevation import NEAR_CELL_M, NEAR_M, CopernicusSource, Ground, slope_near
+from ..elevation import CopernicusSource, Ground, Terrain, load_terrain
 from ..house import drawable_surfaces
 from ..jobs import Job
 from ..localtime import timezone_of
@@ -27,7 +27,7 @@ from ..project import (
     Finance, Household, Location, Project, Surface, value_of, with_value)
 from ..rules import RuleError, load_rules
 from ..storage import LocalStore
-from ..weather import PVGIS_YEARS, PvgisFile, PvgisSource
+from ..weather import PVGIS_YEARS, PvgisFile, PvgisSource, WeatherError
 from ..words import Message, text, texts, translate
 from . import folders
 
@@ -238,7 +238,13 @@ class Land:
     """The terrain around a place, loaded in the background."""
 
     place: Location
-    job: Job  # gives the heights and the slope near the house
+    asked: tuple  # the source of the horizon, and how far it reaches
+    job: Job      # gives the terrain
+    before: Terrain | None = None  # for the same place. Shown until the job is done
+
+    @property
+    def terrain(self) -> Terrain | None:
+        return self.job.result or self.before
 
 
 def elevation_source():
@@ -249,24 +255,50 @@ def elevation_source():
 def land() -> Land | None:
     """Return the terrain of the place, and start to load it the first time."""
     s = st.session_state
-    place = s.project.location
-    if None in (place.latitude, place.longitude) or s.settings.terrain == "none":
+    place, kind, reach_km = s.project.location, s.settings.terrain, s.project.horizon_km
+    if None in (place.latitude, place.longitude) or kind == "none":
         return None
-    if s.land is None or s.land.place != place:
-        source = elevation_source()
+    asked = (kind, reach_km if kind == "copernicus" else None)
+    if s.land is None or (s.land.place, s.land.asked) != (place, asked):
+        source, other = elevation_source(), horizon_source(kind)
 
         def work(progress):
-            cells = source.fetch(place, NEAR_M, NEAR_CELL_M)
-            return cells, slope_near(cells)
+            terrain = load_terrain(source, place, reach_km)
+            if other is not None:
+                try:
+                    heights = other.fetch_horizon(place).heights_deg
+                except WeatherError:
+                    heights = None  # the ground can still be drawn
+                terrain = replace(terrain, horizon_deg=heights)
+            return terrain
 
-        s.land = Land(place, Job(work))
+        before = s.land.terrain if s.land is not None and s.land.place == place else None
+        s.land = Land(place, asked, Job(work), before)
     return s.land
+
+
+def horizon_source(kind: str):
+    """Return the source of a horizon that does not follow from the heights."""
+    return PvgisSource(cache_dir()) if kind == "pvgis" else None
 
 
 def ground() -> Ground:
     """Return the slope near the house, or flat ground as long as nothing better is known."""
     found = land()
-    return found.job.result[1] if found is not None and found.job.result else Ground()
+    return found.terrain.ground if found is not None and found.terrain else Ground()
+
+
+def with_horizon(project: Project) -> Project:
+    """Return the project with the mountains that the calculation will use, if they are known.
+
+    Every view is drawn from this, so none shows sunlight that the calculation leaves out.
+    """
+    if project.horizon_deg is not None:
+        return project
+    found = land()
+    if found is None or found.terrain is None:
+        return project
+    return replace(project, horizon_deg=found.terrain.horizon_deg)
 
 
 def token_of(settings: Settings) -> str | None:

@@ -63,7 +63,7 @@ def test_report_lists_every_input_and_source(result, language):
     ("PVGIS 5.3", "Joint Research Centre"), ("Copernicus GLO-30", "all rights reserved")])
 def test_the_terrain_is_credited(source, words):
     class Terrain:
-        def fetch_horizon(self, location):
+        def fetch_horizon(self, location, reach_km=60):
             return HorizonData((0.0, 5.0), source, "2026-12-30")
 
     done = simulate_production(FULL, Sources(Weather(), Terrain()), (2021, 2021))

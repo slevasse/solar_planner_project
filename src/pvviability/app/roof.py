@@ -31,7 +31,7 @@ from .site_map import KINDS, answer, outline_shapes, remove, site_map
 from .site_map.live import live_scene
 from .state import (
     bound, cache_dir, edit, energy_only, explain, ground, harmless, label_of, project_input,
-    read_numbers, t)
+    read_numbers, t, with_horizon)
 
 DIRECTIONS = {  # in the places of a compass, with the picture in the middle
     "northwest": 315, "north": 0, "northeast": 45, "west": 270, None: None, "east": 90,
@@ -90,13 +90,13 @@ def _views() -> bool:
     moment = _moment()
     left, right = st.columns(2)
     with left:
-        site_map(s.project, moment, s.selected, "site_map", _on_map,
+        site_map(with_horizon(s.project), moment, s.selected, "site_map", _on_map,
                  {name: t(f"map_{name}") for name in MAP_TEXTS}, s.language, HEIGHT, ground(),
                  outline_shapes(_outlines(), t("map_outline")))
         _outline_buttons()
     with right:
         try:
-            figure = preview_figure(s.project, moment, s.language, ground())
+            figure = preview_figure(with_horizon(s.project), moment, s.language, ground())
         except ProjectError as e:
             st.error(explain(e))
         else:

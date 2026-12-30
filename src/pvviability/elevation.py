@@ -28,6 +28,7 @@ BENDING = 0.87  # light bends along the earth, which hides 13% of its curve
 
 NEAR_M, NEAR_CELL_M = 5_500, 30
 FAR_M, FAR_CELL_M = 60_000, 240
+FARTHEST_M = 100_000
 CLOSEST_M = 100  # the heights include buildings and trees, which the user draws
 SLOPE_M = 30, 150   # from here to there, the ground counts as one even slope
 RAYS = 7  # for each step of the horizon. Their average is the height for that step
@@ -55,6 +56,17 @@ class Ground:
     def at(self, x_m, y_m):
         """Return the height above the ground at the site origin."""
         return self.east * x_m + self.north * y_m
+
+
+@dataclass(frozen=True)
+class Terrain:
+    """Everything that the views need to know about the land around a site."""
+
+    near: Elevation
+    far: Elevation
+    ground: Ground
+    horizon_deg: tuple[float, ...] | None  # None: its own source gave no answer
+    outer_deg: float  # the most that the outer half of the distance adds to the horizon
 
 
 class ElevationSource(Protocol):
@@ -176,17 +188,17 @@ class CopernicusSource:
         self._cache.replace(name, write)
         return cells
 
-    def fetch_horizon(self, location: Location) -> HorizonData:
-        name = f"{self._place(location)}_horizon.json"
+    def fetch_horizon(self, location: Location, reach_km: float = FAR_M / 1000) -> HorizonData:
+        distance = "" if 1000 * reach_km == FAR_M else f"_{reach_km:g}km"
+        name = f"{self._place(location)}_horizon{distance}.json"
         try:
             info = json.loads((self._cache.folder / name).read_text(encoding="utf-8"))
             return HorizonData(**info | {"heights_deg": tuple(info["heights_deg"])})
         except (OSError, ValueError, KeyError, TypeError):
             pass  # missing or damaged
-        near = self.fetch(location, NEAR_M, NEAR_CELL_M)
-        # The far cells are only needed once, so they are not kept.
-        far = self._download(location, FAR_M, FAR_CELL_M)
-        data = HorizonData(horizon_from(near, far), COPERNICUS_NAME, far.downloaded_at)
+        near, far = _cells(self, location, reach_km)
+        data = HorizonData(horizon_from(near, far, reach_m=1000 * reach_km), COPERNICUS_NAME,
+                           far.downloaded_at)
         self._cache.replace(name, lambda f: f.write_text(json.dumps(asdict(data)), encoding="utf-8"))
         return data
 
@@ -231,6 +243,21 @@ class CopernicusSource:
             raise HorizonError(Message("error_elevation")) from e
         x, y, height = (np.concatenate(values) for values in zip(*parts))
         return Elevation(x, y, height, cell_m, COPERNICUS_NAME, _now())
+
+
+def _cells(source: ElevationSource, location: Location, reach_km: float):
+    """Return the near and the far heights. All distances up to 60 km share one download."""
+    return (source.fetch(location, NEAR_M, NEAR_CELL_M),
+            source.fetch(location, FAR_M if 1000 * reach_km <= FAR_M else FARTHEST_M, FAR_CELL_M))
+
+
+def load_terrain(source: ElevationSource, location: Location, reach_km: float) -> Terrain:
+    """Return the ground, the land and the horizon, counted out to reach_km."""
+    near, far = _cells(source, location, reach_km)
+    heights = horizon_from(near, far, reach_m=1000 * reach_km)
+    inner = horizon_from(near, far, reach_m=500 * reach_km)
+    return Terrain(near, far, slope_near(near), heights,
+                   max(h - i for h, i in zip(heights, inner)))
 
 
 def slope_near(near: Elevation) -> Ground:
@@ -290,18 +317,19 @@ def _wrapped(bounds: tuple[float, float, float, float], west: int):
     return bounds[0] + shift, bounds[1], bounds[2] + shift, bounds[3]
 
 
-def horizon_from(near: Elevation, far: Elevation, steps: int = HORIZON_STEPS
-                 ) -> tuple[float, ...]:
+def horizon_from(near: Elevation, far: Elevation, steps: int = HORIZON_STEPS,
+                 reach_m: float = FAR_M) -> tuple[float, ...]:
     """Return the height of the terrain in degrees, at equal steps clockwise from north.
 
     Rays go out from the ground at the site. Each finds the highest angle among the cells that
     it crosses, and the rays around a step are averaged. Fine cells count out to NEAR_M, and
-    coarse ones from there to FAR_M.
+    coarse ones from there to reach_m.
     """
     ground = near.height_m[np.argmin(near.x_m**2 + near.y_m**2)]
     rays = steps * RAYS
     highest = np.zeros(rays)  # land below the horizontal hides nothing
-    for part, first_m, last_m in ((near, CLOSEST_M, NEAR_M), (far, NEAR_M, FAR_M)):
+    for part, first_m, last_m in (
+            (near, CLOSEST_M, min(NEAR_M, reach_m)), (far, NEAR_M, reach_m)):
         distance = np.hypot(part.x_m, part.y_m)
         wanted = (distance > first_m) & (distance <= last_m)
         distance = distance[wanted]

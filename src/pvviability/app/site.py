@@ -14,7 +14,8 @@ from ..scene_figure import CONFIG, landscape_figure, scene_figure
 from ..words import Message, month_names, number
 from .result import plot
 from .state import (
-    bound, edit, explain, ground, label_of, land, missing, read_numbers, surfaces, t)
+    bound, edit, explain, ground, label_of, land, missing, project_input, read_numbers, surfaces,
+    t, with_horizon)
 
 KINDS = {"buildings": Building, "trees": Tree, "shapes": Shape}
 DEFAULTS = {"trunk_height_m": 2.0, "crown_diameter_m": 5.0}  # when left empty
@@ -44,7 +45,7 @@ def show() -> None:
     if ready:
         month = st.selectbox(t("month"), range(1, 13), index=5,
                              format_func=dict(enumerate(month_names(s.language), 1)).get)
-        plot(t("chart_sun"), charts.sun_chart(s.project, month, s.language))
+        plot(t("chart_sun"), charts.sun_chart(with_horizon(s.project), month, s.language))
 
 
 def _to_map() -> None:
@@ -61,17 +62,14 @@ def _scene() -> None:
     except ProjectError as e:
         st.error(explain(e))
         return
-    project = s.project
-    if project.horizon_deg is None and s.analysis is not None and (
-            s.analysis.project.location == project.location):
-        project = replace(project, horizon_deg=s.analysis.project.horizon_deg)
+    project = with_horizon(s.project)
     found = land()
-    ready = found is not None and found.job.result is not None
+    ready = found is not None and found.terrain is not None
     view = st.segmented_control(t("scene_view"), ("near", "landscape"), default="near",
                                 format_func=label_of("view_{}".format), required=True,
                                 disabled=not ready, key="scene_view")
     if view == "landscape" and ready:
-        figure = landscape_figure(project, found.job.result[0], day, s.language)
+        figure = landscape_figure(project, found.terrain.near, day, s.language)
     else:
         view, figure = "near", scene_figure(project, day, language=s.language, ground=ground())
     figure.update_layout(height=640)
@@ -94,6 +92,8 @@ def terrain_note() -> None:
         st.caption(f"{t('terrain_not_loaded')} {explain(found.job.error)}")
         st.button(t("try_again"), on_click=lambda: s.update(land=None), type="tertiary")
         return
+    if with_horizon(s.project).horizon_deg is None:
+        st.caption(t("horizon_missing"))
     slope = ground()
     fall = 100 * math.hypot(slope.east, slope.north)
     way = math.degrees(math.atan2(-slope.east, -slope.north)) % 360
@@ -260,6 +260,37 @@ def _horizon() -> None:
               " ".join(f"{h:g}" for h in own or ()), _set_horizon)
         if isinstance(s.get("bad_horizon"), str):
             st.error(s.bad_horizon)
+        if own is not None:
+            return
+        if s.settings.terrain == "copernicus":
+            project_input(st.number_input, "horizon_km", t("horizon_km"), decimal=True,
+                          min_value=1.0, max_value=100.0, step=5.0, format="%g",
+                          help=t("horizon_km_help"))
+        else:
+            st.caption(t("horizon_km_unused", source=t(f"terrain_{s.settings.terrain}")))
+        _about_horizon()
+
+
+def _about_horizon() -> None:
+    """Say how high the mountains stand, and whether a longer distance would matter."""
+    s = st.session_state
+    found = land()
+    if found is None or found.terrain is None:
+        return
+    if (heights := found.terrain.horizon_deg) is None:
+        st.warning(t("horizon_missing"))
+        return
+    highest = max(heights)
+    if highest < 0.5:
+        st.write(t("horizon_flat"))
+    else:
+        way = heights.index(highest) * 360 / len(heights)
+        st.write(t("horizon_highest", height=number(highest, s.language),
+                   direction=direction(way).lower()))
+    half = s.project.horizon_km / 2
+    if s.settings.terrain == "copernicus" and not found.job.running:
+        st.write(t("horizon_outer", more=number(found.terrain.outer_deg, s.language, 1),
+                   half=number(half, s.language, 0 if half == int(half) else 1)))
 
 
 def _set_horizon(written: str) -> None:

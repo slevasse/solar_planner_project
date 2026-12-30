@@ -618,6 +618,48 @@ def test_the_ground_follows_the_terrain_and_heights_only_when_asked(app, monkeyp
     assert len(app.get("plotly_chart")) == 2
 
 
+class ValleySource:
+    def fetch(self, location, reach_m, cell_m):
+        from conftest import valley
+
+        return valley()[cell_m > 30]
+
+
+def test_the_mountains_are_known_before_the_calculation(app, monkeypatch):
+    monkeypatch.setattr(state, "elevation_source", ValleySource)
+    with_house_drawn(app)
+    land_loaded(app)
+    press(app, "Next")
+    [b for b in app.button if b.label == text("fill")][0].click().run()
+    visit(app, "site")
+    assert app.session_state.project.horizon_deg is None  # nothing is stored
+    assert text("horizon_highest", height="36", direction="northeast") in shown(app)
+    assert "beyond 30 km adds at most 0.0°" in shown(app)
+    field(app, text("horizon_km")).set_value(2.0).run()
+    land_loaded(app)
+    assert app.session_state.project.horizon_km == 2 and not app.exception
+    assert "beyond 1 km adds at most" in shown(app)
+    # The user's own heights replace it, and then there is no distance to choose.
+    field(app, text("field.horizon_deg")).set_value("5 10 5 0").run()
+    assert text("horizon_km") not in [x.label for x in app.number_input]
+
+
+def test_without_an_answer_from_pvgis_the_mountains_are_said_to_be_missing(app, monkeypatch):
+    from pvviability.weather import WeatherError
+
+    class Silent:
+        def fetch_horizon(self, location, reach_km=60):
+            raise WeatherError("offline")
+
+    monkeypatch.setattr(state, "elevation_source", Slope)
+    monkeypatch.setattr(state, "horizon_source", lambda kind: Silent() if kind == "pvgis" else None)
+    with_house_drawn(app)
+    app.session_state.settings.terrain = "pvgis"
+    app.run()
+    land_loaded(app)
+    assert text("horizon_missing") in shown(app) and "10% towards the south" in shown(app)
+
+
 def test_the_drawing_works_without_terrain(app, monkeypatch):
     from pvviability.weather import HorizonError
     from pvviability.words import Message

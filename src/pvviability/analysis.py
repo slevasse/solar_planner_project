@@ -87,7 +87,7 @@ def simulate_production(project: Project, sources: Sources, years: tuple[int, in
     weather = sources.long_term.fetch(project.location, *years)
     terrain = None
     if project.horizon_deg is None and sources.horizon is not None:
-        terrain = terrain_of(project.location, sources.horizon)
+        terrain = terrain_of(project.location, sources.horizon, project.horizon_km)
         project = with_terrain(project, terrain)
     frame, gaps = fill_gaps(weather.frame, *years, accept_long=accept_gaps)
     progress(0.25, "production")
@@ -162,9 +162,9 @@ def grown(obstacle: Obstacle, years: float) -> Obstacle:
                    crown_diameter_m=obstacle.crown_diameter_m * (crown + more) / crown)
 
 
-def terrain_of(location: Location, source: HorizonSource) -> HorizonData:
+def terrain_of(location: Location, source: HorizonSource, reach_km: float = 60) -> HorizonData:
     try:
-        return source.fetch_horizon(location)
+        return source.fetch_horizon(location, reach_km)
     except WeatherError as e:
         raise HorizonError(Message("error_horizon", reason=e)) from e
 
