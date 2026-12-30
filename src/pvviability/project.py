@@ -402,6 +402,16 @@ def without(project: Project, group: str, number: int) -> Project:
         group: tuple(x for i, x in enumerate(items) if i != number)})
 
 
+def free_name(names: list[str], name: str) -> str:
+    """Return the name, with a number after it if it is taken."""
+    first, _, last = name.rpartition(" ")
+    first, number = first if first and last.isdigit() else name, 2
+    while name in names:
+        name = f"{first} {number}"
+        number += 1
+    return name
+
+
 def monthly_transparency(obstacle: Obstacle) -> tuple[float, ...]:
     """Return the share of light let through in each month, from 0 to 1."""
     pct = obstacle.transparency_pct

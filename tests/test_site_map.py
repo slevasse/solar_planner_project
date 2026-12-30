@@ -10,10 +10,12 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("streamlit")
-from pvviability.app.site_map import answer, apply_change, revision_of, shadows, shapes  # noqa: E402
+from pvviability.app.site_map import (  # noqa: E402
+    answer, apply_change, outline_shapes, revision_of, shadows, shapes)
 from pvviability.elevation import Ground  # noqa: E402
 from pvviability.geo import to_map, to_site  # noqa: E402
 from pvviability.shading import crosses, crosses_part, sun_directions  # noqa: E402
+from pvviability.outlines import Outline  # noqa: E402
 from pvviability.project import (  # noqa: E402
     Building, Household, Location, Project, RoofPart, Shape, Surface, Tree, check_project)
 
@@ -292,3 +294,16 @@ def test_shadows_on_the_map_follow_the_sloping_ground():
         return max(to_site(STOCKHOLM, *c)[1] for ring in cast["rings"] for c in ring)
 
     assert reach(Ground(0, 0.2)) < reach(Ground()) - 0.5 < reach(Ground(0, -0.2)) - 1
+
+
+def test_outlines_lie_below_everything_and_can_only_be_chosen():
+    outline = Outline(((59.33, 18.07), (59.33, 18.0702), (59.3301, 18.0702)), None, "")
+    found = outline_shapes([outline, None], "Building")
+    assert [s["id"] for s in found] == ["outline[0]"] and found[0]["edit"] == "none"
+    assert found[0]["name"] == "Building"
+    others = {"outline[0]"}
+    assert answer(DRAWN, None, {"selected": "outline[0]"}, NAMES, others) == (DRAWN, "outline[0]")
+    assert answer(DRAWN, None, {"selected": "outline[1]"}, NAMES, others) == (DRAWN, None)
+    for do in ("move", "remove"):
+        event = {"change": change(DRAWN, do, [(0, 0)] * 3, id="outline[0]"), "selected": "outline[0]"}
+        assert answer(DRAWN, None, event, NAMES, others)[0] == DRAWN

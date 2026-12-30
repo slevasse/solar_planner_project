@@ -18,6 +18,8 @@ from ..elevation import Ground, restore_heights, set_heights
 from ..inputs import unit_of
 from ..layout import check_fit, roof_from_corners, suggest_rows
 from ..localtime import timezone_of
+from ..outlines import Outline, as_house, as_neighbour, buildings_near
+from ..places import PlaceError
 from ..project import (
     ROOFS, Building, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle)
 from ..scene import sun_position
@@ -25,10 +27,10 @@ from ..scene_figure import preview_figure
 from ..words import number
 from . import pictures
 from .site import corners_from, direction, shadow_ruler, terrain_note, written_corners
-from .site_map import KINDS, answer, remove, site_map
+from .site_map import KINDS, answer, outline_shapes, remove, site_map
 from .site_map.live import live_scene
 from .state import (
-    bound, edit, energy_only, explain, ground, label_of, project_input, read_numbers, t)
+    bound, cache_dir, edit, energy_only, explain, ground, label_of, project_input, read_numbers, t)
 
 DIRECTIONS = {  # in the places of a compass, with the picture in the middle
     "northwest": 315, "north": 0, "northeast": 45, "west": 270, None: None, "east": 90,
@@ -36,9 +38,10 @@ DIRECTIONS = {  # in the places of a compass, with the picture in the middle
 PITCHES = {"flat": 0, "low": 15, "medium": 27, "steep": 38, "very_steep": 50, "wall": 90}
 HEIGHT = 520
 NARROW = 736                # pixels, for what does not need the full page
+WHOLE_ENOUGH = 0.9          # share of a rectangle, below which the user is told
 RACK_PITCH, RACK_SPACING_M = 15.0, 2.5
 MAP_TEXTS = ("tools", "house", "building", "tree", "shape", "surface", "remove", "hint",
-             "hint_add", "hint_shape", "hint_selected", "sun", "night")
+             "hint_add", "hint_shape", "hint_selected", "hint_outline", "outline", "sun", "night")
 
 
 def roof() -> None:
@@ -87,7 +90,9 @@ def _views() -> bool:
     left, right = st.columns(2)
     with left:
         site_map(s.project, moment, s.selected, "site_map", _on_map,
-                 {name: t(f"map_{name}") for name in MAP_TEXTS}, s.language, HEIGHT, ground())
+                 {name: t(f"map_{name}") for name in MAP_TEXTS}, s.language, HEIGHT, ground(),
+                 outline_shapes(_outlines(), t("map_outline")))
+        _outline_buttons()
     with right:
         try:
             figure = preview_figure(s.project, moment, s.language, ground())
@@ -102,6 +107,46 @@ def _views() -> bool:
         st.warning(s.map_note)
         s.map_note = None
     return True
+
+
+def _outlines() -> list:
+    """Return the outlines from OpenStreetMap that are shown for this place."""
+    s = st.session_state
+    return s.outlines[1] if s.outlines and s.outlines[0] == s.project.location else []
+
+
+def _outline_buttons() -> None:
+    s = st.session_state
+    if _outlines():
+        st.button(t("hide_outlines"), on_click=lambda: s.update(outlines=None))
+    elif st.button(t("show_outlines"), help=t("show_outlines_help")):
+        try:
+            with st.spinner(t("outlines_loading")):
+                found = buildings_near(s.project.location, cache_dir())
+        except PlaceError as e:
+            st.error(explain(e))
+            return
+        if not found:
+            st.info(t("outlines_none"))
+            return
+        s.outlines = s.project.location, found
+        st.rerun()
+
+
+def _use_outline(as_mine: bool) -> None:
+    """Turn the chosen outline into a house part or an obstacle."""
+    s = st.session_state
+    number_ = int(s.selected[8:-1])
+    outline = _outlines()[number_]
+    if as_mine:
+        s.project, share = as_house(s.project, outline, t("house"))
+        s.selected = f"house[{len(s.project.house) - 1}]"
+        if share < WHOLE_ENOUGH:
+            s.map_note = t("outline_covers", share=number(100 * share, s.language))
+    else:
+        s.project = as_neighbour(s.project, outline, t("map_building"))
+        s.selected = f"obstacles[{len(s.project.obstacles) - 1}]"
+    s.outlines[1][number_] = None  # the others keep their numbers
 
 
 def _heights() -> None:
@@ -152,7 +197,8 @@ def _on_map(event: dict) -> None:
     before = s.project
     names = {"house": t("house"), "building": t("map_building"), "tree": t("map_tree"),
              "shape": t("map_shape")}
-    s.project, s.selected = answer(before, s.selected, event, names)
+    others = {f"outline[{i}]" for i, o in enumerate(_outlines()) if o is not None}
+    s.project, s.selected = answer(before, s.selected, event, names, others)
     change = event.get("change") or {}
     shape = change.get("kind") == "shape" or isinstance(_item(s.selected), Shape)
     if shape and s.project is before and change.get("do") in ("add", "move"):
@@ -164,7 +210,7 @@ def _item(id: str | None):
     if id is None:
         return None
     group, _, at = id.rstrip("]").partition("[")
-    items = getattr(st.session_state.project, group)
+    items = _outlines() if group == "outline" else getattr(st.session_state.project, group)
     return items[int(at)] if int(at) < len(items) else None
 
 
@@ -178,7 +224,8 @@ def _selected() -> None:
         s.selected = None
     ids = [None, *(f"{group}[{i}]" for group in ("house", "obstacles", "surfaces")
                    for i, x in enumerate(getattr(project, group))
-                   if group != "surfaces" or x.panel_count is not None or x.kwp is not None)]
+                   if group != "surfaces" or x.panel_count is not None or x.kwp is not None),
+           *(f"outline[{i}]" for i, o in enumerate(_outlines()) if o is not None)]
     if len(ids) == 1:
         return
     if s.selected not in ids:
@@ -188,6 +235,8 @@ def _selected() -> None:
         item = _item(id)
         if item is None:
             return t("nothing_selected")
+        if isinstance(item, Outline):
+            return f"{t('map_outline')} {int(id[8:-1]) + 1}" + (f": {item.name}" * bool(item.name))
         kind = {RoofPart: "house", Surface: "surface"}.get(type(item)) or KINDS[type(item)]
         return f"{t(f'map_{kind}')}: {item.name}"
 
@@ -199,6 +248,13 @@ def _selected() -> None:
             st.error(s.name_note)
             s.name_note = None
         if (item := _item(s.selected)) is None:
+            return
+        if isinstance(item, Outline):
+            st.write(t("outline_what"))
+            left, right = st.columns(2)
+            left.button(t("outline_house"), on_click=_use_outline, args=(True,), width="stretch")
+            right.button(t("outline_neighbour"), on_click=_use_outline, args=(False,),
+                         width="stretch")
             return
         _fields(s.selected, item)
         if isinstance(item, (Building, Tree, Shape)):

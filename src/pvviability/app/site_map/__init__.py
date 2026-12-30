@@ -19,9 +19,10 @@ from ...elevation import Ground
 from ...geo import metres_per_degree, rectangle_from, to_map, to_site
 from ...house import drawable_parts, drawable_surfaces, faces, part_mesh, start_on_face, without_surface
 from ...layout import Mesh, axes, field_corners, panel_corners
+from ...outlines import Outline
 from ...project import (
     Building, Obstacle, Project, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle,
-    monthly_transparency, with_value, without)
+    free_name, monthly_transparency, with_value, without)
 from ...scene import ROUND, house_mesh, obstacle_mesh, shadow, sun_position, triangulate
 from ...shading import free_standing_rows, outline_corners
 
@@ -76,6 +77,13 @@ def shapes(project: Project) -> list[dict]:
             # Panels that lie flat face no direction.
             "arrow": on_map([middle, ahead]) if surface.tilt_deg else None})
     return found
+
+
+def outline_shapes(outlines: list[Outline | None], name: str) -> list[dict]:
+    """Return outlines from OpenStreetMap, which lie below and can only be chosen."""
+    return [{"id": f"outline[{i}]", "kind": "outline", "name": o.name or name, "edit": "none",
+             "corners": [list(corner) for corner in o.corners]}
+            for i, o in enumerate(outlines) if o is not None]
 
 
 def shadows(project: Project, moment: pd.Timestamp, ground: Ground = Ground()) -> dict:
@@ -198,10 +206,11 @@ def apply_change(project: Project, change: dict, name: str = "") -> Project:
 
 
 def answer(project: Project, selected: str | None, event: dict,
-           names: dict[str, str]) -> tuple[Project, str | None]:
+           names: dict[str, str], others=frozenset()) -> tuple[Project, str | None]:
     """Return the project and the selected object after an event from the map.
 
-    names has the name for a new object of each kind. What was added is selected, and what was
+    names has the name for a new object of each kind, and others what can be selected besides
+    the objects of the project. What was added is selected, and what was
     removed is not selected any more.
     """
     selected = event.get("selected", selected)
@@ -214,7 +223,8 @@ def answer(project: Project, selected: str | None, event: dict,
         elif after is not project and change.get("do") == "remove":
             selected = None
         project = after
-    return project, selected if selected in {s["id"] for s in shapes(project)} else None
+    known = {s["id"] for s in shapes(project)} | others
+    return project, selected if selected in known else None
 
 
 def _add(project: Project, kind: str, corners: list, name: str) -> Project:
@@ -234,11 +244,7 @@ def _add(project: Project, kind: str, corners: list, name: str) -> Project:
         [(x, y)] = corners
         if kind != "tree" and project.house:
             values["rotation_deg"] = project.house[0].rotation_deg
-    names = {item.name for item in getattr(project, group)}
-    name, number = name or kind, 2
-    while name in names:
-        name = f"{_without_number(name)} {number}"
-        number += 1
+    name = free_name([item.name for item in getattr(project, group)], name or kind)
     cls = RoofPart if kind == "house" else next(c for c, k in KINDS.items() if k == kind)
     item = cls(name=name, x_m=round(x, 2), y_m=round(y, 2), **values)
     if kind != "house":
@@ -260,12 +266,6 @@ def _check_outline(corners: list) -> None:
         for c, d in edges[i + 2:len(edges) - (i == 0)]:
             if side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0:
                 raise ProjectError("The outline crosses itself.")
-
-
-def _without_number(name: str) -> str:
-    """Return a name without the number at its end."""
-    first, _, last = name.rpartition(" ")
-    return first if first and last.isdigit() else name
 
 
 def _move(project: Project, key: str, item, corners: list) -> Project:
@@ -367,7 +367,8 @@ def _editor():
 
 def site_map(project: Project, moment: pd.Timestamp, selected: str | None, key: str,
              on_event: Callable[[dict], None], texts: dict[str, str], language: str,
-             height: int = 520, ground: Ground = Ground()) -> None:
+             height: int = 520, ground: Ground = Ground(),
+             outlines: list[dict] = ()) -> None:
     """Show the map. on_event gets what the user did, for answer()."""
     count = f"{key}_answers"
 
@@ -380,6 +381,6 @@ def site_map(project: Project, moment: pd.Timestamp, selected: str | None, key: 
     place = project.location
     _editor()(key=key, on_event_change=event, data={
         "revision": revision_of(project), "origin": [place.latitude, place.longitude],
-        "scale": list(metres_per_degree(place)), "shapes": shapes(project),
+        "scale": list(metres_per_degree(place)), "shapes": [*outlines, *shapes(project)],
         "sun": shadows(project, moment, ground), "selected": selected, "height": height,
         "texts": texts, "language": language, "answers": st.session_state.get(count, 0)})

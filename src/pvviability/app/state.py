@@ -63,7 +63,7 @@ def start_session() -> None:
     s.folder, s.file = folders.last_folder(), None  # the file that the project came from
     s.spread = "range"  # how plots show it. It belongs to no project, and changes no result
     s.selected = s.map_note = s.name_note = None  # on the map
-    s.land = s.old_heights = None
+    s.land = s.old_heights = s.outlines = None
     s.shade_day, s.shade_time = dt.date(dt.date.today().year, 6, 21), dt.time(12)
     s.project = new_project(t("my_home"))
 
@@ -197,10 +197,13 @@ def missing() -> list[str]:
     """Name what the user still has to enter."""
     project, settings = st.session_state.project, st.session_state.settings
     place, use, money = project.location, project.household, project.finance
+    # On a drawn house, a surface without panels has no direction of its own to fill in.
+    needed = [x for x in surfaces() if not project.house or x.panel_count is not None
+              or x.kwp is not None]
     empty = {
         "place": None in (place.latitude, place.longitude),
-        "azimuth": any(s.azimuth_deg is None for s in surfaces()),
-        "tilt": any(s.tilt_deg is None for s in surfaces()),
+        "azimuth": any(s.azimuth_deg is None for s in needed),
+        "tilt": any(s.tilt_deg is None for s in needed),
         "size": any(s.panel_count is None and s.kwp is None for s in project.surfaces),
         "use": use.yearly_kwh is None and use.meter is None,
         "price": project.tariff.energy_price_per_kwh is None and settings.prices == "bill",

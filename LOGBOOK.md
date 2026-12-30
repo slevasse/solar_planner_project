@@ -276,6 +276,15 @@ The owner asked for changes after trying the tool. They are in the specification
 | D158 | The heights for the drawing always come from Copernicus, also when the horizon comes from PVGIS. With terrain switched off, nothing is loaded and the ground is flat | PVGIS gives only a horizon, no heights | Developer |
 | D159 | Heights that were set from the terrain can be put back as long as the project is open. Those that the user has changed since then stay | The button may change many objects at once | Developer |
 
+### 30 December 2026: step 5, building outlines
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D160 | Outlines come from the public Overpass server, are kept on the computer, and are asked for once per place | The server is free and shared | Developer |
+| D161 | A height in OpenStreetMap counts up to the ridge, and a number of floors up to where the roof begins, at 3 m per floor | This is how OpenStreetMap defines the two. Without either, a house gets walls of 3 m and a neighbour 5 m, marked as defaults | Developer |
+| D162 | The outlines are not saved in the project. Only what the user says is "My house" or "A neighbour" is | The project file should hold only what matters for the result | Developer |
+| D163 | With a drawn house but no panels, the tool asks only for the number of panels | Direction and pitch come from the house | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

@@ -9,6 +9,7 @@ const TURN_PX = 34
 const STEP_M = 0.1
 
 const LOOK = {
+  outline: { color: "#5c5c5c", fillColor: "#8d8d8d", fillOpacity: 0.25, weight: 2, dashArray: "5 4" },
   house: { color: "#7a4a1e", fillColor: "#ecd3b4", fillOpacity: 0.75, weight: 3 },
   building: { color: "#4a4a4a", fillColor: "url(#lines)", fillOpacity: 1, weight: 2 },
   tree: { color: "#1f6b2c", fillColor: "url(#dots)", fillOpacity: 1, weight: 2 },
@@ -149,7 +150,7 @@ class Editor {
     const gone = element("button", "tool", t.remove)
     gone.type = "button"
     gone.dataset.tool = "remove"
-    gone.disabled = !this.selected
+    gone.disabled = !this.selected || this.selected.startsWith("outline")
     gone.onclick = () => this.change({ do: "remove", id: this.selected })
     this.tools.append(gone)
     if (focused) this.tools.querySelector(`[data-tool=${focused}]`)?.focus()
@@ -159,7 +160,7 @@ class Editor {
   say(text) {
     const t = this.data.texts
     this.hint.textContent = text || (this.adding ? t[this.adding === "shape" ? "hint_shape" : "hint_add"]
-      : this.selected ? t.hint_selected : t.hint)
+      : !this.selected ? t.hint : this.selected.startsWith("outline") ? t.hint_outline : t.hint_selected)
   }
 
   start(kind) {
@@ -200,6 +201,7 @@ class Editor {
     const shape = e.target.shape
     if (!shape) return
     if (e.key === "Enter" || e.key === " ") this.select(shape.id)
+    else if (shape.edit === "none") return
     else if ((e.key === "Delete" || e.key === "Backspace") && shape.id === this.selected) this.change({ do: "remove", id: shape.id })
     else if (e.key.startsWith("Arrow") && shape.id === this.selected) {
       const far = e.shiftKey ? 10 * STEP_M : STEP_M
@@ -255,7 +257,7 @@ class Editor {
     shape.layer.addTo(this.drawn)
     shape.details.forEach(d => d.layer.addTo(this.drawn))
     // The names of panels are long, and would cover each other.
-    const always = shape.kind !== "surface" || chosen
+    const always = (shape.kind !== "surface" && shape.kind !== "outline") || chosen
     shape.layer.bindTooltip(element("span", "", shape.name), { permanent: always, direction: "center", className: "name", interactive: false })
     const node = shape.layer.getElement()
     node.shape = shape
@@ -269,7 +271,7 @@ class Editor {
       this.select(shape.id)
       node.focus({ preventScroll: true })
     })
-    if (chosen) {
+    if (chosen && shape.edit !== "none") {
       node.classList.add("chosen")
       this.hold(node, start => {
         const from = shape.at

@@ -400,10 +400,10 @@ def landscape_mesh(near: Elevation, reach_m: float = 5000) -> Mesh
 
 **Steps**
 
-- [ ] Failing tests on a stored reply: reads outlines and heights, survives missing and odd tags such as `height=12 m`, and reports a busy server in plain words. The request holds coordinates only, and a general client name.
-- [ ] Implement it, with a button **Show buildings from OpenStreetMap**. The outlines appear in grey. A click offers "My house" or "A neighbour".
-- [ ] "My house" makes a `RoofPart` from the smallest rectangle around the outline, and says so if the outline covers under 90% of it. "A neighbour" makes a `Shape` with the exact outline. A missing height gets the default, and is marked as one.
-- [ ] Update the table of what leaves the computer in the user guide. Run all tests, update logbook and status, commit.
+- [x] Failing tests on a stored reply: reads outlines and heights, survives missing and odd tags such as `height=12 m`, and reports a busy server in plain words. The request holds coordinates only, and a general client name.
+- [x] Implement it, with a button **Show buildings from OpenStreetMap**. The outlines appear in grey. A click offers "My house" or "A neighbour".
+- [x] "My house" makes a `RoofPart` from the smallest rectangle around the outline, and says so if the outline covers under 90% of it. "A neighbour" makes a `Shape` with the exact outline. A missing height gets the default, and is marked as one.
+- [x] Update the table of what leaves the computer in the user guide. Run all tests, update logbook and status, commit.
 
 ### Task 36: Guides, checks and acceptance
 

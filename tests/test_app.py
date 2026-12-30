@@ -13,7 +13,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 import pvviability.app  # noqa: E402
 from pvviability.analysis import Sources  # noqa: E402
 from pvviability.app import folders, state  # noqa: E402
-from pvviability.project import load_project  # noqa: E402
+from pvviability.project import load_project, with_value  # noqa: E402
 from pvviability.words import text  # noqa: E402
 
 MAIN = Path(pvviability.app.__file__).parent / "main.py"
@@ -478,6 +478,7 @@ def test_a_change_in_a_field_changes_the_picture_in_the_same_run(app):
     after = preview(app)
     assert "House" in [trace["name"] for trace in after["data"]] and after != before
     assert text("roof_quick") not in [e.label for e in app.expander]  # the house is drawn
+    assert text("missing_size") in shown(app) and text("missing_azimuth") not in shown(app)
 
 
 def test_panels_on_two_sides_make_two_surfaces(app):
@@ -630,3 +631,44 @@ def test_the_drawing_works_without_terrain(app, monkeypatch):
     app.session_state.settings.terrain = "none"
     app.run()
     assert text("terrain_not_loaded") not in shown(app)
+
+
+def test_buildings_from_openstreetmap(app, monkeypatch):
+    from pvviability.app import roof
+    from pvviability.geo import to_map
+    from pvviability.outlines import Outline
+    from pvviability.places import PlaceError
+    from pvviability.words import Message
+
+    def box(place, x, y, height):
+        return Outline(tuple(to_map(place, x + a, y + b) for a, b in (
+            (0, 0), (11, 0), (11, 7), (0, 7))), height, "")
+
+    def busy(*args, **kwargs):
+        raise PlaceError(Message("error_outlines_busy"))
+
+    with_house_drawn(app)
+    press(app, text("remove_selected"))
+    monkeypatch.setattr(roof, "buildings_near", busy)
+    press(app, text("show_outlines"))
+    assert text("error_outlines_busy") in shown(app)
+    monkeypatch.setattr(roof, "buildings_near", lambda place, cache: [
+        box(place, 0, 0, None), box(place, 30, 0, 9.0)])
+    press(app, text("show_outlines"))
+    assert not app.exception and app.session_state.project.house == ()
+    field(app, text("selected")).set_value("outline[0]").run()
+    press(app, text("outline_house"))
+    [part] = app.session_state.project.house
+    assert part.length_m == pytest.approx(11, abs=0.05) and app.session_state.selected == "house[0]"
+    field(app, text("selected")).set_value("outline[1]").run()
+    press(app, text("outline_neighbour"))
+    [shape] = app.session_state.project.obstacles
+    assert shape.height_m == 9 and app.session_state.selected == "obstacles[0]"
+    assert not app.exception
+    press(app, text("hide_outlines"))
+    assert text("show_outlines") in [b.label for b in app.button]
+    # Outlines belong to a place, so they go when it changes.
+    press(app, text("show_outlines"))
+    app.session_state.project = with_value(app.session_state.project, "location.latitude", 59.34)
+    app.run()
+    assert text("show_outlines") in [b.label for b in app.button] and not app.exception

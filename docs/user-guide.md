@@ -66,6 +66,8 @@ Everything is calculated on your computer. Only these things are sent:
 | What | To whom | When |
 | --- | --- | --- |
 | Coordinates | PVGIS, Open-Meteo | When you calculate |
+| Coordinates, as the names of map tiles | Copernicus data on Amazon's servers | When you draw the house, open Site and shade, or calculate |
+| Coordinates | OpenStreetMap (Overpass) | Only when you press **Show buildings from OpenStreetMap** |
 | The address you type | OpenStreetMap's search | When you press Search |
 | The area on the map | OpenStreetMap, and the public libraries that supply the map program | When you open a map |
 | Price zone and dates | ENTSO-E, and the European Central Bank for exchange rates | Only if you choose market prices |
