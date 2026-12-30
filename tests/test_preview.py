@@ -11,12 +11,12 @@ from conftest import VALLEY, valley
 
 from pvviability.elevation import Elevation, Ground, horizon_from
 from pvviability.project import Building, Location, Project, RoofPart, Surface
-from pvviability.scene import hours_of_sun, sun_position
+from pvviability.scene import hours_of_sun, landscape, sun_position
 from pvviability.shading import behind_terrain
 
 pytest.importorskip("plotly")
 from pvviability.scene_figure import (  # noqa: E402
-    landscape_figure, preview_figure, scene_figure)
+    SHADED, landscape_figure, preview_figure, scene_figure)
 
 STOCKHOLM = Location(59.33, 18.07)
 BOX = Building("Box", 0, -12, length_m=2, width_m=4, height_m=3)
@@ -96,17 +96,45 @@ def test_the_ground_slopes_in_both_views():
 def test_landscape_figure():
     line = np.arange(-5490, 5500, 90.0)
     x, y = (v.ravel() for v in np.meshgrid(line, line))
-    near = Elevation(x, y, 300 + 0.2 * x, 90, "test", "")
-    started = time.perf_counter()
-    figure = landscape_figure(drawn(), near, NOON.date())
-    assert time.perf_counter() - started < 1
-    land, path = trace(figure, "Ground"), trace(figure, "Sun")
-    assert max(land.z) == pytest.approx(1000, abs=20)
+    near = Elevation(x, y, 300 + 0.05 * x, 90, "test", "")
+    figure = landscape_figure(drawn(), landscape(near, near, 5000), NOON.date())
+    land, path = trace(figure, "Ground"), trace(figure, "Path of the sun")
+    assert np.min(land.z) == pytest.approx(50, abs=5) and np.max(land.z) == pytest.approx(550, abs=5)
     ratio, ranges = figure.layout.scene.aspectratio, figure.layout.scene
     scale = [r / (axis.range[1] - axis.range[0]) for r, axis in (
         (ratio.x, ranges.xaxis), (ratio.y, ranges.yaxis), (ratio.z, ranges.zaxis))]
     assert scale == pytest.approx([scale[0]] * 3)  # true proportions
-    assert len(path.x) > 50 and "House" in names(figure)
+    assert len(path.x) > 50
+    # Lines every 20 m, with a height on every 100 m. Both count from the sea.
+    assert land.contours.z.show and land.contours.z.size == 20 and land.contours.z.start % 20 == 0
+    heights = trace(figure, "Height above sea level")
+    assert set(heights.text) == {"100 m", "200 m", "300 m", "400 m", "500 m"}
+    for x, z, label in zip(heights.x, heights.z, heights.text):
+        assert 300 + 0.05 * x == pytest.approx(float(label.split()[0]), abs=5)
+        assert z == pytest.approx(float(label.split()[0]), abs=80)
+    assert "300 m" in trace(figure, "House").text[-1]
+
+
+def test_landscape_on_flat_land_and_in_the_polar_night():
+    x, y = (v.ravel() for v in np.meshgrid(np.arange(-5490, 5500, 90.0), np.arange(-5490, 5500, 90.0)))
+    near = Elevation(x, y, 0 * x, 90, "test", "")
+    dark = replace(drawn(), location=Location(69.65, 18.96))
+    figure = landscape_figure(dark, landscape(near, near, 5000), dt.date(2025, 12, 21))
+    assert not figure.frames and figure.layout.annotations
+    assert "0 m" in trace(figure, "House").text[-1]
+
+
+def test_mountain_shadows_move_over_the_landscape():
+    project, land = in_the_valley(), landscape(*valley(), 5000)
+    started = time.perf_counter()
+    figure = landscape_figure(project, land, dt.date(2026, 6, 21), "sv")
+    assert time.perf_counter() - started < 3
+    assert len(figure.to_json()) < 4_000_000
+    shares = {f.name: np.mean(np.asarray(f.data[0].surfacecolor) < SHADED) for f in figure.frames}
+    assert shares["06:30"] > 0.5 and shares["13:45"] < 0.1 and shares["20:30"] > 0.5
+    assert figure.layout.sliders[0].steps[0].label == figure.frames[0].name
+    # Every frame changes the land and the sun, and nothing else.
+    assert {tuple(figure.data[n].name for n in f.traces) for f in figure.frames} == {("Mark", "Sol")}
 
 
 # Mountains in front of the sun (VI-20)

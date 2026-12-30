@@ -6,12 +6,12 @@
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 87 | 4 | 7 | 4 | 102 |
+| Must | 90 | 2 | 7 | 3 | 102 |
 | Should | 12 | 3 | 0 | 0 | 15 |
 | Could | 2 | 0 | 0 | 1 | 3 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
 | Validation | 4 | 0 | 5 | 0 | 9 |
-| **All** | 119 | 7 | 12 | 5 | 143 |
+| **All** | 122 | 5 | 12 | 4 | 143 |
 
 The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. After them, what remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
@@ -155,9 +155,9 @@ The tool is complete from address to verdict, in the browser and on the command 
 | VI-16 | Done | Large numbers, a plot by month, the report, the command `run` and its CSV file |  |
 | VI-17 | Done | On production and sunlight by month, with the limits for the year in words |  |
 | VI-18 | Done | A band around the cash flow, and a plot of the net present values |  |
-| VI-19 | Partly | The ground has its real shape. The landscape shows only 5 km around | 42 |
-| VI-20 | Partly | At the house: the map, the 3D views and the page. The landscape has no shadows yet | 42 |
-| VI-21 | Missing | No contour lines | 42 |
+| VI-19 | Done | The landscape shows 5, 10 or 20 km to each side with contour lines and heights above sea level, and the near view the real shape of the ground | 41, 42 |
+| VI-20 | Done | Near the house, everything goes dark while the sun is behind the mountains. In the landscape, their shadows move over the land. Tested against the horizon at the mountain test site | 40, 42 |
+| VI-21 | Done | Thin and thick lines, with heights in metres above sea level | 42 |
 
 ## Quality and openness
 

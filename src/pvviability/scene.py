@@ -6,9 +6,10 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 import pvlib
+from scipy.ndimage import map_coordinates
 from scipy.spatial import cKDTree
 
-from .elevation import Elevation, Ground
+from .elevation import BENDING, EARTH_RADIUS_M, FAR_M, Elevation, Ground
 from .layout import Mesh, axes, check_fit, panel_corners
 from .localtime import timezone_of
 from .project import Location, Obstacle, Project, Surface, Tree
@@ -18,7 +19,10 @@ ROUND = 12           # sides of trunks and crowns
 CELLS_ACROSS = 4     # cells per panel for drawing shadows on it
 CELLS_UP = 6
 HOUSE_GAP_M = 0.05   # keeps the roof visibly behind the panels
-LANDSCAPE_CELL_M = 100
+LAND_POINTS = 101     # of the landscape, along each side
+CONTOURS = (5, 20), (10, 50), (20, 100), (50, 200), (100, 500), (200, 1000), (500, 2000)
+MOST_LINES = 30
+LOWEST_M = -1e6      # stands for no land at all
 LEAST_STEEP = 0.05   # of the sun against the ground, about 3 degrees
 SPLIT_M = 10         # longest edge of what throws a shadow on uneven ground
 RAY_STEPS = 48
@@ -162,16 +166,87 @@ def joined(meshes: list[Mesh]) -> Mesh:
                 np.concatenate([m.triangles + n for m, n in zip(meshes, first)]))
 
 
-def landscape_mesh(near: Elevation, reach_m: float = 5000) -> Mesh:
-    """Return the land around the site, with heights from the ground at the site itself."""
-    count = 2 * round(reach_m / LANDSCAPE_CELL_M) + 1
-    line = np.linspace(-reach_m, reach_m, count)
-    x, y = (v.ravel() for v in np.meshgrid(line, line))
-    # The average of nine cells, so that single roofs and trees do not stand out as spikes.
-    found = cKDTree(np.column_stack([near.x_m, near.y_m])).query(np.column_stack([x, y]), 9)[1]
-    height = near.height_m[found].mean(axis=1)
-    height = height - height[len(height) // 2]
-    return Mesh(np.column_stack([x, y, height]), _net(count))
+@dataclass(frozen=True, eq=False)
+class Land:
+    """The land around a site, in heights above sea level on square nets."""
+
+    line_m: np.ndarray     # (n,), from the site to the east and to the north
+    height_m: np.ndarray   # (n, n), rows from south to north
+    around_m: np.ndarray   # (m,), the same for the wider land, which also throws shade
+    around_height_m: np.ndarray
+
+
+def landscape(near: Elevation, far: Elevation, reach_m: float, shade_m: float = FAR_M) -> Land:
+    """Return the land out to reach_m to every side. Mountains count for shade out to shade_m."""
+    line = np.linspace(-reach_m, reach_m, LAND_POINTS)
+    widest = max(reach_m, min(shade_m, far.x_m.max(), far.y_m.max()))
+    count = int(np.ceil(widest / far.cell_m))
+    around = np.linspace(-widest, widest, 2 * count + 1)
+    inner = min(near.x_m.max(), near.y_m.max()) - 2 * near.cell_m
+    fine, coarse = (cKDTree(np.column_stack([part.x_m, part.y_m])) for part in (near, far))
+
+    def heights(line):
+        x, y = np.meshgrid(line, line)
+        points, found = np.column_stack([x.ravel(), y.ravel()]), np.empty(x.size)
+        close = np.abs(points).max(axis=1) <= inner
+        # The average of nine cells, so that single roofs and trees do not stand out as spikes.
+        found[close] = near.height_m[fine.query(points[close], 9)[1]].mean(axis=1)
+        distance, cells = coarse.query(points[~close], 4)
+        weight = 1 / np.maximum(distance, 1) ** 2
+        found[~close] = (far.height_m[cells] * weight).sum(axis=1) / weight.sum(axis=1)
+        return found.reshape(x.shape)
+
+    return Land(line, heights(line), around, heights(around))
+
+
+def land_in_sun(land: Land, azimuth_deg: float, elevation_deg: float) -> np.ndarray:
+    """Return which points of the land the sun reaches, in the shape of its heights.
+
+    The land is cut into strips that point towards the sun. In a strip, a point is in shade if
+    anything nearer the sun reaches above the ray to it. Heights are measured from the plane
+    through the site, so the curve of the earth lowers what is far away.
+    """
+    turn, slope = np.radians(azimuth_deg), np.tan(np.radians(elevation_deg))
+    east, north = np.sin(turn), np.cos(turn)
+    reach, step = land.line_m[-1], land.line_m[1] - land.line_m[0]
+    side = np.sqrt(2) * reach + step
+    top = land.around_height_m.max() - land.height_m.min()
+    farthest = min(np.sqrt(2) * land.around_m[-1], side + top / max(slope, 1e-3)) + step
+    along, across = np.arange(-side, farthest, step), np.arange(-side, side + step, step)
+    u, v = np.meshgrid(along, across)
+    x, y = u * east + v * north, u * north - v * east
+
+    height = _between(land.around_m, land.around_height_m, x, y)
+    inside = np.maximum(np.abs(x), np.abs(y)) <= reach
+    height[inside] = _between(land.line_m, land.height_m, x[inside], y[inside])
+    ray = height - _drop(x, y) - u * slope  # the same for all points on one ray
+    ray = np.maximum.accumulate(ray[:, ::-1], axis=1)[:, ::-1]
+    nearer = np.column_stack([ray[:, 1:], np.full(len(ray), -np.inf)])  # not the point itself
+
+    x, y = np.meshgrid(land.line_m, land.line_m)
+    u, v = x * east + y * north, x * north - y * east
+    highest = map_coordinates(nearer.clip(LOWEST_M), [(v + side) / step, (u + side) / step],
+                              order=1, mode="nearest")
+    return land.height_m - _drop(x, y) - u * slope >= highest
+
+
+def _between(line, heights, x, y) -> np.ndarray:
+    """Return heights between the points of a net, and far below everything outside it."""
+    step = line[1] - line[0]
+    return map_coordinates(heights, [(y - line[0]) / step, (x - line[0]) / step], order=1,
+                           cval=LOWEST_M)
+
+
+def _drop(x, y):
+    return BENDING * (x**2 + y**2) / (2 * EARTH_RADIUS_M)
+
+
+def contour_step(low_m: float, high_m: float) -> tuple[float, float]:
+    """Return the metres between contour lines, and between those with a height on them."""
+    for step in CONTOURS:
+        if high_m - low_m <= MOST_LINES * step[0]:
+            break
+    return step
 
 
 def sun_position(location: Location, moment: pd.Timestamp) -> pd.DataFrame:

@@ -3,13 +3,15 @@ import datetime as dt
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import VALLEY, valley
 
-from pvviability.elevation import Elevation, Ground
+from pvviability.elevation import Elevation, Ground, horizon_from
 from pvviability.localtime import timezone_of, to_local
 from pvviability.project import Building, Location, Project, Shape, Surface, Tree
 from pvviability.scene import (
-    footed, landscape_mesh, obstacle_mesh, panel_cells, shadow, sun_path, triangulate)
-from pvviability.shading import sun_directions
+    contour_step, footed, land_in_sun, landscape, obstacle_mesh, panel_cells, shadow, sun_path,
+    triangulate)
+from pvviability.shading import behind_terrain, sun_directions
 
 STOCKHOLM = Location(59.33, 18.07)
 BOX = Building("Box", 0, 0, length_m=2, width_m=4, height_m=3)
@@ -134,11 +136,69 @@ def test_walls_reach_down_to_the_sloping_ground():
         BOX).vertices.tolist()
 
 
-def test_landscape():
-    x, y = (v.ravel() for v in np.meshgrid(np.arange(-5490, 5500, 30.0), np.arange(-5490, 5500, 30.0)))
-    cells = Elevation(x, y, 100 + 0.1 * y, 30, "test", "")
-    mesh = landscape_mesh(cells)
-    assert np.abs(mesh.vertices[:, :2]).max() == pytest.approx(5000)
-    assert mesh.vertices[:, 2] == pytest.approx(0.1 * mesh.vertices[:, 1], abs=2)
-    assert len(mesh.triangles) < 25_000  # still turns smoothly in the browser
-    assert mesh.triangles.max() == len(mesh.vertices) - 1
+# The land around the site (VI-19, VI-20, VI-21)
+
+
+def plain(rise=lambda x, y: 0 * x):
+    """Return made-up land at 1,000 m, with more where rise says so."""
+    parts = []
+    for reach, cell in ((5500, 30.0), (20_000, 240.0)):
+        line = np.arange(-reach, reach + 1, cell)
+        x, y = (v.ravel() for v in np.meshgrid(line, line))
+        parts.append(Elevation(x, y, 1000.0 + rise(x, y), cell, "test", ""))
+    return parts
+
+
+@pytest.mark.parametrize("reach", (5000, 10_000, 20_000))
+def test_landscape_heights_are_above_sea_level(reach):
+    land = landscape(*plain(lambda x, y: 0.02 * x - 0.01 * y), reach)
+    assert land.height_m.shape == (101, 101) and land.line_m[[0, -1]].tolist() == [-reach, reach]
+    x, y = np.meshgrid(land.line_m, land.line_m)
+    assert land.height_m[1:-1, 1:-1] == pytest.approx(
+        (1000 + 0.02 * x - 0.01 * y)[1:-1, 1:-1], abs=6)
+
+
+def test_a_mountain_throws_its_shadow_away_from_the_sun():
+    tower = plain(lambda x, y: 500.0 * ((np.abs(x) <= 200) & (np.abs(y) <= 200)))
+    land = landscape(*tower, 5000)
+    end = 200 + 500 / np.tan(np.radians(20))  # 1,574 m
+    x, y = np.meshgrid(land.line_m, land.line_m)
+    for azimuth in (180, 90, 225):
+        lit = land_in_sun(land, azimuth, 20)
+        away = -np.sin(np.radians(azimuth)) * x - np.cos(np.radians(azimuth)) * y
+        across = np.cos(np.radians(azimuth)) * x - np.sin(np.radians(azimuth)) * y
+        shade = (np.abs(across) < 90) & (away > 350)
+        assert not lit[shade & (away < end - 120)].any()
+        assert lit[shade & (away > end + 220)].all()
+        assert lit[(np.abs(across) > 450) | (away < -450)].all()
+
+
+def test_mountains_outside_the_picture_throw_shade_into_it():
+    ridge = plain(lambda x, y: 1500.0 * ((y > -9000) & (y < -8000)))
+    land = landscape(*ridge, 5000)
+    lit = land_in_sun(land, 180, 10)[:, 50]
+    end = -8240 + 1500 / np.tan(np.radians(10))  # from the last high cell to 267 m north
+    assert not lit[land.line_m < end - 250].any() and lit[land.line_m > end + 250].all()
+    assert land_in_sun(landscape(*ridge, 5000, 6000), 180, 10).all()  # too far away to count
+
+
+def test_the_landscape_agrees_with_the_horizon_at_the_house():
+    heights = horizon_from(*valley())
+    project = Project("Test", VALLEY, (), horizon_deg=heights)
+    land, checked = landscape(*valley(), 5000), 0
+    for day in (dt.date(2026, 3, 20), dt.date(2026, 6, 21), dt.date(2026, 12, 21)):
+        sun = sun_path(VALLEY, day)
+        edge = np.interp(sun.azimuth, np.arange(len(heights)) * 360 / len(heights), heights,
+                         period=360)
+        for hidden, azimuth, elevation, top in zip(
+                behind_terrain(project, sun), sun.azimuth, sun.elevation, edge):
+            if abs(elevation - top) > 1.5:
+                assert land_in_sun(land, azimuth, elevation)[50, 50] != hidden
+                checked += 1
+    assert checked > 90
+
+
+@pytest.mark.parametrize("low, high, steps", [
+    (500, 2500, (100, 500)), (3, 43, (5, 20)), (10, 10, (5, 20)), (0, 8000, (500, 2000))])
+def test_contour_lines(low, high, steps):
+    assert contour_step(low, high) == steps

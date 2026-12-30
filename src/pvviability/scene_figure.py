@@ -7,12 +7,12 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from .elevation import Elevation, Ground
+from .elevation import Ground, Heights
 from .house import drawable_parts, drawable_surfaces, part_mesh, with_house
 from .project import Project, Tree, monthly_transparency
 from .scene import (
-    Mesh, footed, ground_mesh, house_mesh, joined, landscape_mesh, obstacle_mesh, panel_cells,
-    shadow, split, sun_path, sun_position)
+    Land, Mesh, contour_step, footed, ground_mesh, house_mesh, joined, land_in_sun, obstacle_mesh,
+    panel_cells, shadow, split, sun_path, sun_position)
 from .shading import behind_terrain, free_standing_rows
 from .words import month_names, text
 
@@ -26,8 +26,9 @@ LIT = np.array([46, 110, 190])
 DARK = np.array([18, 26, 46])
 MANY = 30                   # objects. More are drawn as a few traces, or the view gets slow
 HOME_M = 40                 # around the house. The view starts here on a large site
-LANDSCAPE_M = 5000
-LAND = [[0, "#c9dcb8"], [0.35, "#9dbb86"], [0.7, "#b8a483"], [1, "#efece6"]]
+LABELS_APART = 0.16         # of the reach of the landscape
+SHADED = 110                # colours of the landscape below this number are in shade
+LAND = [[0, "#64756a"], [0.4, "#8a9599"], [0.47, "#a9c795"], [0.75, "#d6c9a0"], [1, "#f6f3ec"]]
 
 
 def scene_figure(project: Project, day: dt.date, minutes: int = 15,
@@ -67,42 +68,98 @@ def preview_figure(project: Project, moment: pd.Timestamp, language: str = "en",
     return figure
 
 
-def landscape_figure(project: Project, near: Elevation, day: dt.date,
-                     language: str = "en") -> go.Figure:
-    """Return the land for 5 km around in true proportions, with the path of the sun above it."""
-    land, reach = landscape_mesh(near, LANDSCAPE_M), LANDSCAPE_M
-    x, y, z = land.vertices.T.astype("float32")
-    i, j, k = land.triangles.T
-    sun = sun_path(project.location, day, 15)
-    turn, height = np.radians(sun.azimuth), np.radians(sun.elevation)
-    figure = go.Figure([
-        go.Mesh3d(x=x, y=y, z=z, i=i, j=j, k=k, intensity=z, name=text("ground", language),
-                  colorscale=LAND, showscale=False, hoverinfo="name",
-                  lighting={"ambient": 0.55, "diffuse": 0.9, "specular": 0.02},
-                  lightposition={"x": -1e5, "y": 1e5, "z": 1e5}),
-        go.Scatter3d(x=[0, 0], y=[0, 0], z=[0, 0.12 * reach], name=text("house", language),
-                     mode="lines+text", text=["", text("house", language)],
-                     textfont={"size": 16}, line={"width": 6, "color": "#b03030"},
+def landscape_figure(project: Project, land: Land, day: dt.date, language: str = "en",
+                     minutes: int = 15) -> go.Figure:
+    """Return the land around in true proportions, with contour lines, for one day.
+
+    The sun moves along its path, and the shadows of the mountains move with it.
+    """
+    reach, low, high = land.line_m[-1], land.height_m.min(), land.height_m.max()
+    home = float(land.height_m[len(land.line_m) // 2, len(land.line_m) // 2])
+    sun = sun_path(project.location, day, minutes)
+    turn, height = np.radians(sun.azimuth.to_numpy()), np.radians(sun.elevation.to_numpy())
+    x, y = reach * np.sin(turn) * np.cos(height), reach * np.cos(turn) * np.cos(height)
+    z = home + reach * np.sin(height)
+    share = (land.height_m - low) / max(high - low, 1)
+
+    def colours(i):
+        lit = land_in_sun(land, sun.azimuth.iloc[i], sun.elevation.iloc[i]) if len(sun) else False
+        return np.where(lit, SHADED + 10 + (245 - SHADED) * share, (SHADED - 10) * share).astype("uint8")
+
+    def marker(i):
+        return go.Scatter3d(x=x[[i]], y=y[[i]], z=z[[i]])
+
+    start = int(np.argmax(sun.elevation)) if len(sun) else None
+    step, labelled = contour_step(low, high)
+    line = land.line_m.astype("float32")
+    shape = {"x": line, "y": line, "z": land.height_m.round(1).astype("float32")}
+    first = float(np.ceil(low / labelled) * labelled)
+    moving = [go.Surface(
+        **shape, name=text("ground", language), surfacecolor=colours(start), cmin=0, cmax=255,
+        colorscale=LAND, showscale=False, hovertemplate="%{z:.0f} m<extra></extra>",
+        contours={"z": _lines(np.ceil(low / step) * step, high, step, 1)},
+        lighting={"ambient": 0.6, "diffuse": 0.7, "specular": 0.02, "roughness": 1},
+        lightposition={"x": -1e5, "y": 1e5, "z": 1e5})]
+    if len(sun):
+        moving.append(marker(start).update(name=text("sun", language), mode="markers", marker={
+            "size": 14, "color": "#f5b301"}, hoverinfo="name"))
+    fixed = [
+        # A little higher than the land, or the thin lines would cover the thick ones.
+        go.Surface(**shape | {"z": shape["z"] + 0.003 * reach}, hidesurface=True, showscale=False,
+                   hoverinfo="skip",
+                   contours={"z": _lines(first + 0.003 * reach, high, labelled, 4)}),
+        _heights(land, first, labelled, text("contour_heights", language)),
+        go.Scatter3d(x=[0, 0], y=[0, 0], z=[home, home + 0.3 * reach], name=text("house", language),
+                     mode="lines+text", text=["", f"{text('house', language)}, {home:.0f} m"],
+                     textfont={"size": 16, "color": "#8c1f1f"},
+                     line={"width": 6, "color": "#b03030"},
                      hoverinfo="name"),
-        go.Scatter3d(x=reach * np.sin(turn) * np.cos(height),
-                     y=reach * np.cos(turn) * np.cos(height), z=reach * np.sin(height),
-                     name=text("sun", language), mode="lines+markers",
-                     marker={"size": [6 if t.minute == 0 else 0 for t in sun.index],
+        go.Scatter3d(x=x, y=y, z=z, name=text("sun_path", language), mode="lines+markers",
+                     marker={"size": [5 if t.minute == 0 else 0 for t in sun.index],
                              "color": "#f5b301"},
                      line={"width": 4, "color": "#f5b301"},
                      customdata=[f"{t:%H:%M}" for t in sun.index],
                      hovertemplate="%{customdata}<extra></extra>"),
-        _north(np.zeros(2), reach, Ground(), text("north", language), float(z.max()))])
-    axis, low = {"visible": False}, float(z.min())
-    high = max(float(z.max()), reach * float(np.sin(height).max()) if len(sun) else 0.0, 1.0)
+        _north(np.zeros(2), reach, Ground(), text("north", language), float(high))]
+    figure = go.Figure(moving + fixed)
+    labels = [f"{t:%H:%M}" for t in sun.index]
+    figure.frames = [go.Frame(data=[go.Surface(surfacecolor=colours(i)), marker(i)], traces=[0, 1],
+                              name=label) for i, label in enumerate(labels)]
+    _add_controls(figure, labels, start, language)
+
+    axis, top = {"visible": False}, max([high, *z]) + 0.05 * reach
     figure.update_layout(showlegend=False, uirevision="land",
-                         margin={"l": 0, "r": 0, "t": 0, "b": 0}, scene={
+                         margin={"l": 0, "r": 0, "t": 0, "b": 90}, scene={
         "xaxis": axis | {"range": [-reach, reach]}, "yaxis": axis | {"range": [-reach, reach]},
-        "zaxis": axis | {"range": [low, 1.02 * high]}, "aspectmode": "manual",
-        "aspectratio": {"x": 1.6, "y": 1.6, "z": 0.8 * (1.02 * high - low) / reach},
+        "zaxis": axis | {"range": [low, top]}, "aspectmode": "manual",
+        "aspectratio": {"x": 1.6, "y": 1.6, "z": 0.8 * (top - low) / reach},
         "camera": {"eye": {"x": 0.7, "y": -1.7, "z": 1.0},
                    "center": {"x": 0, "y": 0, "z": -0.2}}})
     return figure
+
+
+def _lines(first: float, last: float, step: float, width: float) -> dict:
+    return {"show": bool(first <= last), "start": first, "end": last, "size": step,
+            "color": "#6b5a45", "width": width, "highlight": False}
+
+
+def _heights(land: Land, first: float, step: float, name: str) -> go.Scatter3d:
+    """Write heights where the thick lines cross eight directions from the house."""
+    reach, lift = land.line_m[-1], 0.012 * land.line_m[-1]
+    ground = Ground(heights=Heights(land.line_m, land.height_m))
+    distance = np.linspace(0, 0.97 * reach, 400)
+    found = []
+    for turn in np.radians(np.arange(0, 360, 45)):
+        x, y = distance * np.sin(turn), distance * np.cos(turn)
+        level = np.floor((ground.at(x, y) - first) / step)
+        for i in np.flatnonzero(np.diff(level)):
+            at = np.array([x[i], y[i], first + step * max(level[i], level[i + 1])])
+            if np.hypot(*at[:2]) > LABELS_APART * reach and all(
+                    np.linalg.norm(at - other) > LABELS_APART * reach for other in found):
+                found.append(at)
+    x, y, z = np.array(found).reshape(-1, 3).T
+    return go.Scatter3d(x=x, y=y, z=z + lift, mode="text", text=[f"{v:.0f} m" for v in z],
+                        name=name, textfont={"size": 13, "color": "#33291c"}, hoverinfo="skip")
 
 
 class _Scene:

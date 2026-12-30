@@ -147,12 +147,12 @@ land_in_sun(land, azimuth, elevation) -> np.ndarray[bool]     # by following ray
 contour_step(low, high) -> tuple[float, float]   # metres between lines, and between labelled lines
 ```
 
-- [ ] Test: a single made-up peak throws a shadow of the right length and direction, within one cell. Mountains outside the picture throw shade into it.
-- [ ] Test: at the house, `land_in_sun` agrees with the horizon for every quarter of an hour of three days at the test site, except within 1.5° of the horizon.
-- [ ] Test: 2,000 m of difference gives lines every 100 m with labels every 500 m, and 40 m gives lines every 5 m with labels every 10 m or 20 m. Labels are metres above sea level.
-- [ ] Implement with a Plotly surface, whose contour lines are built in. Labels are texts where the labelled lines cross eight directions from the house. Hovering shows the height. The house is labelled with its height.
-- [ ] The same slider and playback as in the near view, with the land in shade drawn darker. At most 4 MB for a day.
-- [ ] A choice of 5, 10 or 20 km, with one point per 100, 200 or 400 m.
+- [x] Test: a single made-up peak throws a shadow of the right length and direction, within one cell. Mountains outside the picture throw shade into it.
+- [x] Test: at the house, `land_in_sun` agrees with the horizon for every quarter of an hour of three days at the test site, except within 1.5° of the horizon.
+- [x] Test: 2,000 m of difference gives lines every 100 m with labels every 500 m, and 40 m gives lines every 5 m with labels every 10 m or 20 m. Labels are metres above sea level.
+- [x] Implement with a Plotly surface, whose contour lines are built in. Labels are texts where the labelled lines cross eight directions from the house. Hovering shows the height. The house is labelled with its height.
+- [x] The same slider and playback as in the near view, with the land in shade drawn darker. At most 4 MB for a day.
+- [x] A choice of 5, 10 or 20 km, with one point per 100, 200 or 400 m.
 
 ### Task 43: All buildings within a distance
 

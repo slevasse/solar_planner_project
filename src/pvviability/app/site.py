@@ -9,7 +9,7 @@ import streamlit as st
 
 from .. import charts
 from ..project import Building, ProjectError, Shape, Tree, check_project
-from ..scene import hours_of_sun, sun_path
+from ..scene import hours_of_sun, landscape, sun_path
 from ..scene_figure import CONFIG, landscape_figure, scene_figure
 from ..words import Message, month_names, number
 from .result import plot
@@ -69,11 +69,16 @@ def _scene() -> None:
                                 format_func=label_of("view_{}".format), required=True,
                                 disabled=not ready, key="scene_view")
     if view == "landscape" and ready:
-        figure = landscape_figure(project, found.terrain.near, day, s.language)
+        reach = st.segmented_control(t("landscape_km"), (5, 10, 20), default=5, required=True,
+                                     format_func="{} km".format, key="landscape_km")
+        shown = landscape(found.terrain.near, found.terrain.far, 1000 * reach,
+                          1000 * s.project.horizon_km)
+        figure = landscape_figure(project, shown, day, s.language)
     else:
-        view, figure = "near", scene_figure(project, day, language=s.language, ground=ground())
+        view, reach = "near", None
+        figure = scene_figure(project, day, language=s.language, ground=ground())
     figure.update_layout(height=640)
-    st.plotly_chart(figure, theme=None, width="stretch", key=f"scene {view} {day}",
+    st.plotly_chart(figure, theme=None, width="stretch", key=f"scene {view} {reach} {day}",
                     config=CONFIG)
     st.caption(t("scene_note" if view == "near" else "landscape_note"))
     if project.horizon_deg is not None:

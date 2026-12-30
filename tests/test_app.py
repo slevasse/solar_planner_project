@@ -623,6 +623,8 @@ def test_the_ground_follows_the_terrain_and_heights_only_when_asked(app, monkeyp
     view.set_value("landscape").run()
     assert not app.exception and text("landscape_note") in shown(app)
     assert len(app.get("plotly_chart")) == 2
+    app.segmented_control(key="landscape_km").set_value(20).run()
+    assert not app.exception and len(app.get("plotly_chart")) == 2
 
 
 class ValleySource:

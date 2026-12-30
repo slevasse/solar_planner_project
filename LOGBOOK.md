@@ -393,6 +393,16 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D200 | The drawn walls reach the ground also where the user typed a height that leaves a gap. The shadow follows the calculation, which counts from the typed height | The drawing should look right, but must not show shade that is not counted (D170) | Developer |
 | D201 | On a large site, the 3D view starts near the house | With buildings 500 m away, the house would be a dot | Developer |
 
+### 30 December 2026: the landscape in step 6 (Task 42)
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D202 | The landscape is one surface of 101 × 101 points for 5, 10 or 20 km to each side. The points stand 100, 200 or 400 m apart. Heights are metres above sea level | The owner asked for heights above sea level and chose the three distances. The same number of points keeps every choice equally fast | Developer |
+| D203 | Contour lines have an even step between 5 and 500 m, chosen so that there are at most 30. Every fourth or fifth line is thicker and has its height written on it in up to eight directions from the house | More lines run together on steep land. Below 5 m, the satellite heights are not exact enough | Developer |
+| D204 | The shadows of the mountains are found by following rays over the land, not from the horizon of the house. At the house, both agree for every quarter of an hour of three days, except when the sun is within 1.5° of the ridge | The horizon only holds at the house. Mountains outside the picture count too, out to the distance that the user chose for the horizon | Developer |
+| D205 | The curve of the earth is counted from the house. Far from it, the sun stands up to 0.2° differently, which is not counted | At 20 km this moves a shadow by a few metres at noon, much less than one cell | Developer |
+| D206 | One day of the landscape is about 1.1 MB, and it is drawn in 0.3 s. Only the colours of the land and the place of the sun change during playback | The limit was 4 MB | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.
