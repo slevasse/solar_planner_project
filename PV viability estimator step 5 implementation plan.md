@@ -274,19 +274,19 @@ Right is `rotation_deg` + 90°, and front faces `rotation_deg`.
 
 **Steps**
 
-- [ ] Failing geometry tests. A gable part of 10 × 8 m with 3 m walls, 45° pitch and rotation 90° has faces towards 180° (`right`) and 0° (`left`), each 10 × 5.657 m, and a ridge at 7 m. A square hip roof is a pyramid. A hip roof with length < width raises `ProjectError`, as do part names used twice and a surface that names an unknown part or face.
-- [ ] Implement `faces`, `planes`, `part_mesh` and `with_house`. Call `with_house` first in `check_project`, `simulate` and `scene_figure`, so that everything after it sees ordinary surfaces.
-- [ ] Failing shade tests:
+- [x] Failing geometry tests. A gable part of 10 × 8 m with 3 m walls, 45° pitch and rotation 90° has faces towards 180° (`right`) and 0° (`left`), each 10 × 5.657 m, and a ridge at 7 m. A square hip roof is a pyramid. A hip roof with length < width raises `ProjectError`, as do part names used twice and a surface that names an unknown part or face.
+- [x] Implement `faces`, `planes`, `part_mesh` and `with_house`. Call `with_house` first in `check_project`, `simulate` and `scene_figure`, so that everything after it sees ordinary surfaces.
+- [x] Failing shade tests:
   - A flat-roofed part gives exactly the same `direct_share` and `sky_share` as a `Building` of the same size.
   - A gable part never shades panels on its own faces.
   - In an L-shaped house, the crossing part shades the nearer panels more than the farther ones.
   - 10,000 random rays against a triangle test of `part_mesh` give no differences, as was done for D28.
-- [ ] Implement the crossing test for `planes`. Every part is convex, so a ray crosses it when it enters the last plane before it leaves the first. Lift panel points 5 cm off their face. House parts are opaque.
-- [ ] Failing fit tests: on a hip end of 8 m width, panels that stick out over the hips do not fit. Panels inside a crossing part do not fit. `fill_face` never returns a field with a panel that does not fit, and on a plain gable face it finds as many as `check_fit`.
-- [ ] Implement them, and use `panels_that_fit` for the warning when a surface has a part. The warning gives the number of panels that do not fit.
-- [ ] `test_old_file_gives_same_production` from Task 26 still passes. A project with a house survives saving and loading.
-- [ ] Speed (QU-6): one year, 20 panels, 10 obstacles and 3 house parts stay under 30 seconds.
-- [ ] Add `examples/stockholm_l_house.json`. Run all tests, update logbook and status, commit.
+- [x] Implement the crossing test for `planes`. Every part is convex, so a ray crosses it when it enters the last plane before it leaves the first. Lift panel points 5 cm off their face. House parts are opaque.
+- [x] Failing fit tests: on a hip end of 8 m width, panels that stick out over the hips do not fit. Panels inside a crossing part do not fit. `fill_face` never returns a field with a panel that does not fit, and on a plain gable face it finds as many as `check_fit`.
+- [x] Implement them, and use `panels_that_fit` for the warning when a surface has a part. The warning gives the number of panels that do not fit.
+- [x] `test_old_file_gives_same_production` from Task 26 still passes. A project with a house survives saving and loading.
+- [x] Speed (QU-6): one year, 20 panels, 10 obstacles and 3 house parts stay under 30 seconds.
+- [x] Add `examples/stockholm_l_house.json`. Run all tests, update logbook and status, commit.
 
 ### Task 32: Map editor
 

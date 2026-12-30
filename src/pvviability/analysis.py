@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .economics import CashFlow
+from .house import with_house
 from .matching import Period, build_period, with_battery
 from .prices import PriceSource
 from .production import ProductionResult, simulate
@@ -81,6 +82,7 @@ def simulate_production(project: Project, sources: Sources, years: tuple[int, in
                         progress: Progress = no_progress) -> Simulated:
     """Return the production over the long weather record."""
     warnings = check_project(project)
+    project = with_house(project)
     progress(0.05, "weather")
     weather = sources.long_term.fetch(project.location, *years)
     terrain = None

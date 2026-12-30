@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pvlib
 
-from .layout import axes, check_fit, panel_corners
+from .layout import Mesh, axes, check_fit, panel_corners
 from .localtime import timezone_of
 from .project import Location, Obstacle, Project, Surface, Tree
 from .shading import direct_share, outline_corners, sun_directions
@@ -16,12 +16,6 @@ ROUND = 12           # sides of trunks and crowns
 CELLS_ACROSS = 4     # cells per panel for drawing shadows on it
 CELLS_UP = 6
 HOUSE_GAP_M = 0.05   # keeps the roof visibly behind the panels
-
-
-@dataclass(frozen=True)
-class Mesh:
-    vertices: np.ndarray   # (points, 3) in metres
-    triangles: np.ndarray  # (triangles, 3), numbers of the points
 
 
 @dataclass(frozen=True)
@@ -57,8 +51,8 @@ def house_mesh(project: Project, surface: Surface) -> Mesh | None:
     Its size is that of the roof if it is known, and otherwise of the panels with margins. It is
     for show only: it lies behind the panels, so it gives them no shade.
     """
-    if surface.row_spacing_m is not None or surface.z_m <= 0 or surface.tilt_deg > 80:
-        return None  # panels on the ground or on a wall
+    if surface.part is not None or surface.row_spacing_m is not None or surface.z_m <= 0 or surface.tilt_deg > 80:
+        return None  # on a house part that is drawn itself, on the ground, or on a wall
     right, up, normal = axes(surface.tilt_deg, surface.azimuth_deg)
     fit = check_fit(project, surface)
     width = surface.roof_width_m or fit.needed_width_m

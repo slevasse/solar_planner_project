@@ -95,6 +95,8 @@ A project is one JSON file. See [examples/stockholm.json](examples/stockholm.jso
 
 - `location`: latitude and longitude in degrees, north and east positive.
 - `surfaces`: one entry per roof or ground surface. `tilt_deg` is 0 for flat and 90 for vertical. `azimuth_deg` is clockwise from north: 90 is east, 180 is south and 270 is west. Give either `panel_count` or `kwp`.
+- `house` is optional: the parts of the house, each with a centre, a length, a width, a `wall_height_m` and a `roof` that is `flat`, `single`, `gable` or `hip`. See [examples/stockholm_l_house.json](examples/stockholm_l_house.json). Parts may overlap, and they shade each other's panels. `rotation_deg` is the compass direction of the length, along the ridge.
+- A surface with `part` and `face` lies on that roof and gets its pitch, direction and place from it. The faces are `top` on a flat roof, `slope` on a single slope, `left` and `right` on a gable roof, and `left`, `right`, `front` and `back` on a hipped roof, as seen along the length. `across_m` and `up_m` move the panels on the face.
 - `obstacles` is optional. See [examples/stockholm_shaded.json](examples/stockholm_shaded.json). Each has a `kind`: `building`, `tree` or `shape`. Positions are in metres from a point you choose, with `x_m` to the east and `y_m` to the north. The same goes for a surface, whose position is the middle of its lowest edge.
 - `transparency_pct` runs from 0 (blocks all light) to 100 (no effect), as one number or as twelve for January to December.
 - `growth_m_per_year` makes a tree grow. Only the verdict counts it.

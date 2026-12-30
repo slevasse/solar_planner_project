@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from .analysis import Analysis, Simulated
+from .house import outline_on_face
 from .layout import check_fit, panel_corners
 from .localtime import to_local
 from .project import Project
@@ -326,7 +327,12 @@ def layout_chart(done: Simulated, number_: int, language: str = "en") -> Chart:
             name=text("panel_loses", language, number=i, share=percent(value / 100, language, 1)),
             hoverinfo="name")
     fit = check_fit(project, surface)
-    if surface.roof_width_m and surface.roof_length_m and surface.row_spacing_m is None:
+    if surface.part is not None:
+        x, y = outline_on_face(project, surface).T
+        figure.add_scatter(x=np.r_[x, x[0]], y=np.r_[y, y[0]], mode="lines", showlegend=False,
+                           name=surface.name, line={"color": MUTED, "width": 1.5},
+                           hoverinfo="skip")
+    elif surface.roof_width_m and surface.roof_length_m and surface.row_spacing_m is None:
         half, low = surface.roof_width_m / 2, -surface.edge_margin_m
         figure.add_shape(type="rect", x0=-half, x1=half, y0=low, y1=low + surface.roof_length_m,
                          line={"color": MUTED, "width": 1.5}, layer="below")

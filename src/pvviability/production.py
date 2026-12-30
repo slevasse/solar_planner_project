@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pvlib
 
+from .house import with_house
 from .irradiance import surface_irradiance
 from .layout import axes, panel_corners, panel_count, panel_points
 from .project import Panel, Project, Surface
@@ -97,6 +98,7 @@ def string_power(panel_power: np.ndarray) -> np.ndarray:
 
 def simulate(project: Project, weather: pd.DataFrame) -> ProductionResult:
     """Calculate hourly production. Every surface feeds the same inverter."""
+    project = with_house(project)
     stages = {name: 0.0 for name in
               ("sunlight", "shading", "reflection", "low_light", "temperature")}
     panel_shading, sunlight = [], []
@@ -140,7 +142,7 @@ def simulate(project: Project, weather: pd.DataFrame) -> ProductionResult:
 def _light_per_panel(project: Project, surface: Surface, light: pd.DataFrame) -> list:
     """Return the light on each panel, or one entry for all of them if nothing gives shade."""
     free_standing = any(s.row_spacing_m is not None for s in project.surfaces)
-    if not project.obstacles and project.horizon_deg is None and not free_standing:
+    if not (project.obstacles or project.house or free_standing) and project.horizon_deg is None:
         return [light]
     sun = light[["sun_azimuth", "sun_elevation"]].set_axis(["azimuth", "elevation"], axis=1)
     _, _, normal = axes(surface.tilt_deg, surface.azimuth_deg)

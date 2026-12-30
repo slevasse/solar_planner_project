@@ -7,7 +7,7 @@ from typing import get_args, get_type_hints
 import pandas as pd
 import streamlit as st
 
-from .. import library
+from .. import house, inputs, library
 from ..cli import TERRAIN
 from ..inputs import from_rules, in_words, unit_of
 from ..project import (
@@ -20,7 +20,7 @@ from .state import (
     bound, cache_dir, edit, energy_only, explain, label_of, missing, read_numbers, rules_for,
     setting, t, token_of)
 
-ELSEWHERE = ("name", "meter", "peak_fees")  # shown in another way or on another page
+ELSEWHERE = ("name", "meter", "peak_fees", "part", "face")  # shown in another way or on another page
 
 
 def show() -> None:
@@ -67,7 +67,10 @@ def show() -> None:
 def _group(section: str, owner, path: str = "") -> None:
     kinds = get_type_hints(type(owner))
     for f in fields(owner):
-        if f.name not in ELSEWHERE:
+        on_part = getattr(owner, "part", None) is not None
+        # The place of panels on a house part follows from the house.
+        hidden = f.name in (house.DERIVED if on_part else inputs.ON_FACE)
+        if f.name not in ELSEWHERE and not hidden:
             group = path.split("[")[0] or section
             _field(f"{path or section}.{f.name}", f"field.{group}.{f.name}", kinds[f.name],
                    optional=f.default is None or f.default is MISSING)

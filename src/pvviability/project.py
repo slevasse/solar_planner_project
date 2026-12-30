@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .words import Message
 
-SOURCES = ("user", "default", "data service")
+SOURCES = ("user", "default", "data service", "house")  # house: follows from the house parts
 LEAF_MONTHS = range(5, 11)  # May to October
 
 
@@ -54,6 +54,36 @@ class Surface:
     roof_width_m: float | None = None
     roof_length_m: float | None = None
     edge_margin_m: float = 0.3
+    # A surface on a face of a house part gets its pitch, direction, place and roof size from
+    # there. across_m counts from the middle of the face to the middle of the panel field, and
+    # up_m from the lowest edge of the face. None: the margin, or centred on a flat roof.
+    part: str | None = None
+    face: str | None = None
+    across_m: float = 0.0
+    up_m: float | None = None
+
+
+ROOFS = ("flat", "single", "gable", "hip")
+
+
+@dataclass(frozen=True)
+class RoofPart:
+    """A part of the house with one roof. x_m and y_m are its centre.
+
+    The ridge runs along the length, and rotation_deg is the compass direction of the length.
+    A single slope falls to the right of that direction.
+    """
+
+    name: str
+    x_m: float
+    y_m: float
+    length_m: float
+    width_m: float
+    wall_height_m: float  # up to the lowest edge of the roof
+    roof: str = "gable"
+    pitch_deg: float = 27.0
+    rotation_deg: float = 0.0
+    z_m: float = 0.0
 
 
 # Obstacles stand on height z_m, with their centre (or outline origin) at x_m and y_m.
@@ -269,6 +299,7 @@ class Project:
     inverter: Inverter = Inverter()
     losses: Losses = Losses()
     obstacles: tuple[Obstacle, ...] = ()
+    house: tuple[RoofPart, ...] = ()
     # Height of the terrain in degrees, at equal steps clockwise from north.
     horizon_deg: tuple[float, ...] | None = None
     goal: str = "verdict"  # or "energy": only sunlight and electricity, and nothing about money
@@ -376,7 +407,7 @@ def load_project(path: Path) -> Project:
         raise ProjectError(f"{path} is not a valid project file: {e}") from e
 
     _check_keys(Project, raw, "project")
-    for name in ("surfaces", "obstacles"):
+    for name in ("surfaces", "obstacles", "house"):
         if not isinstance(raw.get(name, []), list):
             raise ProjectError(f"{name} must be a list.")
     sections = {name: _build(cls, raw[name], name) for name, cls in _SECTIONS.items()
@@ -388,6 +419,8 @@ def load_project(path: Path) -> Project:
                        for i, s in enumerate(raw["surfaces"])),
         obstacles=tuple(_build_obstacle(o, f"obstacles[{i}]")
                         for i, o in enumerate(raw.get("obstacles", []))),
+        house=tuple(_build(RoofPart, part, f"house[{i}]")
+                    for i, part in enumerate(raw.get("house", []))),
         horizon_deg=_tuples(raw.get("horizon_deg")),
         **{name: raw[name] for name in ("goal", "country", "price_year") if name in raw},
         **sections)
@@ -409,7 +442,8 @@ def save_project(project: Project, path: Path) -> None:
 
 def check_project(project: Project) -> list[str]:
     """Raise ProjectError for impossible values, and return warnings for unusual ones."""
-    from .layout import check_fit  # layout itself needs the classes above
+    from .house import with_house  # these need the classes above
+    from .layout import check_fit
 
     _check_number("latitude", project.location.latitude, -90, 90)
     _check_number("longitude", project.location.longitude, -180, 180)
@@ -440,11 +474,15 @@ def check_project(project: Project) -> list[str]:
 
     if not project.surfaces:
         raise ProjectError(Message("error_no_surface"))
+    project = with_house(project)
     warnings = []
     for s in project.surfaces:
         warnings += _check_surface(s, p)
         fit = check_fit(project, s)
-        if fit.fits is False:
+        if fit.fits is False and s.part is not None:
+            warnings.append(Message("warn_fit_face", count=fit.panels, name=s.name,
+                                    outside=fit.outside, most=fit.most_panels))
+        elif fit.fits is False:
             warnings.append(Message(
                 "warn_fit", count=fit.panels, name=s.name,
                 needed_width=round(fit.needed_width_m, 1),
@@ -714,7 +752,7 @@ def _source_fields(project: Project) -> list[str]:
     """Return the key of every value whose source is recorded."""
     owners = {name: owner for name in ("location", *_SECTIONS)
               if (owner := getattr(project, name)) is not None}
-    for name in ("surfaces", "obstacles"):
+    for name in ("surfaces", "obstacles", "house"):
         owners |= {f"{name}[{i}]": item for i, item in enumerate(getattr(project, name))}
     skipped = ("name", "panel_count", "kwp")  # always entered by the user, or left out on purpose
     keys = [f"{key}.{f.name}" for key, owner in owners.items()

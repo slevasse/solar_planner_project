@@ -16,6 +16,8 @@ The code is in [irradiance.py](../src/pvviability/irradiance.py), [shading.py](.
 - **Sunlight:** hourly horizontal sunlight from PVGIS, without its terrain shade. It already contains the effect of clouds.
 - **On the tilted surface:** direct light by geometry, sky light with the Muneer model, and light reflected from the ground, which is assumed to reflect 20%.
 - **Direct shade:** a ray is followed from six points on every panel to the sun, every hour. Each obstacle on the way lets through its own share of the light. Terrain blocks everything.
+- **House:** every part of the house is a convex shape between flat planes. A ray crosses it if it enters the last plane before it leaves the first one. Panels stand 5 cm out from their roof. A part never shades its own roof faces, but it shades the panels on other parts.
+- **Fit on a roof face:** a panel fits if it lies wholly inside the face, with the margin along every edge, slanted hips included, and does not touch another part of the house that cuts through the roof.
 - **Terrain:** heights from Copernicus, in cells of 30 m out to 5.5 km and of 240 m out to 60 km. For each of 48 directions, seven rays go out from the ground at the site. Each finds the highest angle above the horizontal, lowered for the curve of the earth and the bending of light, and the seven are averaged. Land closer than 100 m is left out, because the heights there include the house itself and its neighbours.
 - **Sky shade:** the same rays towards every part of the sky give the share of sky light that is lost.
 - **Reflection:** the Martin and Ruiz model.

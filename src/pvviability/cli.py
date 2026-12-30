@@ -18,6 +18,8 @@ from .analysis import Analysis, Simulated, Sources, analyse, simulate_production
 from .conclusion import verdict_lines
 from .consumption import read_meter
 from .elevation import CopernicusSource
+from .house import DERIVED, can_turn
+from .inputs import ON_FACE
 from .layout import check_fit
 from .localtime import timezone_of, to_local
 from .open_meteo import OpenMeteoSource
@@ -456,6 +458,9 @@ def _report(done: Simulated) -> str:
 def _shading_lines(project: Project, result: ProductionResult) -> list[str]:
     count = len(project.obstacles)
     included = [f"{count} obstacle{'s' if count > 1 else ''}"] if count else []
+    if project.house:
+        parts = len(project.house)
+        included.append(f"{parts} house part{'s' if parts > 1 else ''}")
     if project.horizon_deg is not None:
         included.append("the terrain horizon")
     if any(s.row_spacing_m is not None for s in project.surfaces):
@@ -492,8 +497,13 @@ def _inputs(project: Project) -> list[str]:
     for i, s in enumerate(project.surfaces):
         size = f"{s.kwp} kWp" if s.kwp is not None else f"{s.panel_count} panels"
         lines.append(f"  {f'Surface "{s.name}"':<32}{size}, tilt {s.tilt_deg}°, "
-                     f"azimuth {s.azimuth_deg}° (user)")
-        lines += _details(project, f"surfaces[{i}]", s, ("tilt_deg", "azimuth_deg"))
+                     f"azimuth {s.azimuth_deg}° "
+                     f"({'user' if can_turn(s) else 'from the house'})")
+        lines += _details(project, f"surfaces[{i}]", s, (
+            "tilt_deg", "azimuth_deg", *(DERIVED if s.part else ON_FACE)))
+    for i, part in enumerate(project.house):
+        lines.append(f'  House part "{part.name}"')
+        lines += _details(project, f"house[{i}]", part)
     for i, o in enumerate(project.obstacles):
         lines.append(f'  {type(o).__name__} "{o.name}"')
         lines += _details(project, f"obstacles[{i}]", o)

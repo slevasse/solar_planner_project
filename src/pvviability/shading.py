@@ -7,8 +7,9 @@ that the ray crosses lets through its own share of the light.
 import numpy as np
 import pandas as pd
 
+from .house import part_mesh, planes
 from .layout import panel_corners, panel_points
-from .project import Building, Obstacle, Project, Shape, Tree, monthly_transparency
+from .project import Building, Obstacle, Project, RoofPart, Shape, Tree, monthly_transparency
 
 SKY_STEP_AZIMUTH_DEG = 3
 SKY_STEP_ELEVATION_DEG = 2
@@ -81,14 +82,17 @@ def blocked_sky(project: Project, azimuth_deg: np.ndarray, elevation_deg: np.nda
 
     The result has shape (elevations, azimuths). Terrain is left out.
     """
-    points = np.concatenate([panel_points(panel_corners(project, s)).reshape(-1, 3)
-                             for s in project.surfaces]).mean(axis=0, keepdims=True)
+    points = [panel_points(panel_corners(project, s)).reshape(-1, 3) for s in project.surfaces]
+    if project.house:  # the middle of two roof faces is inside the house
+        points = np.stack([p.mean(axis=0) for p in points])
+    else:
+        points = np.concatenate(points).mean(axis=0, keepdims=True)
     above_level = np.maximum(elevation_deg, 0.01)  # crosses() needs rays that climb
     azimuth, elevation = (grid.ravel() for grid in np.meshgrid(azimuth_deg, above_level))
-    seen = np.ones(len(azimuth))
+    seen = np.ones((len(points), len(azimuth)))
     for hit, transparency in _hits(project, points, sun_directions(azimuth, elevation)):
-        seen *= np.where(hit[0], transparency[month - 1], 1)
-    return 1 - seen.reshape(len(elevation_deg), len(azimuth_deg))
+        seen *= np.where(hit, transparency[month - 1], 1)
+    return 1 - seen.mean(axis=0).reshape(len(elevation_deg), len(azimuth_deg))
 
 
 def apply_shading(light: pd.DataFrame, direct_share, sky_share) -> pd.DataFrame:
@@ -127,6 +131,29 @@ def crosses(obstacle: Obstacle, points: np.ndarray, directions: np.ndarray) -> n
                  lambda d: _crosses_prism(corners + base[:2], obstacle, points, d))
 
 
+def crosses_part(part: RoofPart, points: np.ndarray, directions: np.ndarray) -> np.ndarray:
+    """Return whether each ray crosses a part of the house."""
+    corners = part_mesh(part).vertices
+    middle = (corners.min(axis=0) + corners.max(axis=0)) / 2
+    reach = np.linalg.norm(corners - middle, axis=1).max()
+    return _near(middle, reach, points, directions,
+                 lambda d: crosses_planes(planes(part), points, d))
+
+
+def crosses_planes(planes: np.ndarray, points: np.ndarray, directions: np.ndarray) -> np.ndarray:
+    """Test a convex solid: a ray crosses it if it enters the last plane before it leaves one."""
+    enter = np.zeros((len(points), len(directions)))
+    leave = np.full_like(enter, np.inf)
+    beside = np.zeros(enter.shape, dtype=bool)
+    for *normal, distance in planes:
+        speed, room = directions @ normal, distance - points @ normal
+        out, into = speed > 1e-12, speed < -1e-12
+        leave[:, out] = np.minimum(leave[:, out], room[:, None] / speed[out])
+        enter[:, into] = np.maximum(enter[:, into], room[:, None] / speed[into])
+        beside |= (room < 0)[:, None] & ~(out | into)
+    return (leave > enter + 1e-9) & ~beside
+
+
 def outline_corners(obstacle: Building | Shape) -> np.ndarray:
     """Return the corners seen from above, turned but not yet moved to their place."""
     if isinstance(obstacle, Building):
@@ -143,6 +170,8 @@ def _hits(project: Project, points, directions):
     """Yield which rays each obstacle and panel row blocks, with its monthly transparency."""
     for obstacle in project.obstacles:
         yield crosses(obstacle, points, directions), monthly_transparency(obstacle)
+    for part in project.house:
+        yield crosses_part(part, points, directions), (0.0,) * 12
     for corners in _free_standing_rows(project):
         yield _crosses_rectangle(corners, points, directions), (0.0,) * 12
 

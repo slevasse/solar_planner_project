@@ -5,9 +5,12 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from .analysis import Analysis, Progress, no_progress
+from .house import can_turn
 from .matching import _refine
 from .production import simulate
+from .project import ProjectError
 from .value import yearly_value
+from .words import Message
 
 AZIMUTHS, TILTS = (90, 120, 150, 180, 210, 240, 270), (10, 25, 40, 55)
 FINE_AZIMUTH, FINE_TILT = 15, 8
@@ -29,6 +32,8 @@ def best_direction(a: Analysis, number: int = 0, progress: Progress = no_progres
     net present value. The value comes from the matched period.
     """
     surface = a.project.surfaces[number]
+    if not can_turn(surface):
+        raise ProjectError(Message("error_cannot_turn", name=surface.name))
     long_term = a.simulated.production.yearly().mean()
     matched = a.period.frame["production_kwh"].sum() / a.period.years
     step = round(a.period.step_hours * 60)

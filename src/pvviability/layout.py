@@ -1,11 +1,11 @@
 """Where every panel is, in metres from the site origin: x east, y north, z up."""
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
-from .project import Project, Surface
+from .project import Project, ProjectError, Surface
 
 EARTH_RADIUS_M = 6_371_000
 POINTS_ACROSS = 2
@@ -20,6 +20,13 @@ class Fit:
     needed_width_m: float    # with margins
     needed_length_m: float
     most_panels: int | None  # with the same panel direction, gaps and margins
+    outside: int = 0         # panels off the face of a house part, or inside another part
+
+
+@dataclass(frozen=True)
+class Mesh:
+    vertices: np.ndarray   # (points, 3) in metres
+    triangles: np.ndarray  # (triangles, 3), numbers of the points
 
 
 def axes(tilt_deg: float, azimuth_deg: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -48,7 +55,7 @@ def panel_corners(project: Project, surface: Surface) -> np.ndarray:
     upper right and upper left.
     """
     right, up, _ = axes(surface.tilt_deg, surface.azimuth_deg)
-    width, depth = _panel_size(project, surface)
+    width, depth = panel_size(project, surface)
     if surface.row_spacing_m is None:
         next_row = up * (depth + surface.gap_m)
     else:
@@ -68,7 +75,7 @@ def panel_corners(project: Project, surface: Surface) -> np.ndarray:
 
 def check_fit(project: Project, surface: Surface) -> Fit:
     """Compare the space that the panels need with the size of the roof."""
-    width, depth = _panel_size(project, surface)
+    width, depth = panel_size(project, surface)
     step_across, step_up = width + surface.gap_m, depth + surface.gap_m
     if surface.row_spacing_m is not None:
         depth *= math.cos(math.radians(surface.tilt_deg))  # as seen from above
@@ -77,6 +84,9 @@ def check_fit(project: Project, surface: Surface) -> Fit:
     columns = math.ceil(count / surface.rows)
     needed_width = (columns - 1) * step_across + width + margins
     needed_length = (surface.rows - 1) * step_up + depth + margins
+    if surface.part is not None:
+        return _fit_on_face(project, surface, Fit(
+            None, count, columns, needed_width, needed_length, None))
     if surface.roof_width_m is None or surface.roof_length_m is None:
         return Fit(None, count, columns, needed_width, needed_length, None)
 
@@ -90,6 +100,18 @@ def check_fit(project: Project, surface: Surface) -> Fit:
         needed_length_m=needed_length,
         most_panels=how_many(surface.roof_width_m, width, step_across)
         * how_many(surface.roof_length_m, depth, step_up))
+
+
+def _fit_on_face(project: Project, surface: Surface, fit: Fit) -> Fit:
+    from .house import fill_face, panels_that_fit  # house needs the functions above
+
+    outside = int((~panels_that_fit(project, surface)).sum())
+    try:
+        most = fill_face(project, surface).panel_count
+    except ProjectError:
+        most = 0
+    return replace(fit, fits=outside == 0, outside=outside,
+                   most_panels=most if outside else max(most, fit.panels))
 
 
 def roof_from_corners(corners: list[tuple[float, float]]) -> tuple[float, float, float]:
@@ -113,7 +135,7 @@ def roof_from_corners(corners: list[tuple[float, float]]) -> tuple[float, float,
 
 def suggest_rows(project: Project, surface: Surface) -> int:
     """Return how many rows to split the panels into, from the roof width if it is known."""
-    width, _ = _panel_size(project, surface)
+    width, _ = panel_size(project, surface)
     columns = 10
     if surface.roof_width_m is not None:
         space = surface.roof_width_m - 2 * surface.edge_margin_m - width
@@ -121,7 +143,7 @@ def suggest_rows(project: Project, surface: Surface) -> int:
     return math.ceil(panel_count(project, surface) / columns)
 
 
-def _panel_size(project: Project, surface: Surface) -> tuple[float, float]:
+def panel_size(project: Project, surface: Surface) -> tuple[float, float]:
     """Return the size of a panel across and up the slope."""
     size = project.panel.width_m, project.panel.length_m
     return size[::-1] if surface.landscape else size

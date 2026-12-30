@@ -16,6 +16,7 @@ UNITS = {  # by the ending of the field name, longest first
     "_deg": "°", "_pct": "%", "_m": "m", "_a": "A", "_c": "°C", "_w": "W"}
 MONEY = ("installed_cost", "battery_cost", "other_costs", "subsidy", "yearly_costs",
          "inverter_replacement_cost", "battery_replacement_cost", "removal_cost", "loan_amount")
+ON_FACE = ("part", "face", "across_m", "up_m")  # only for panels on a house part
 KINDS = {Building: "buildings", Tree: "trees", Shape: "shapes"}
 
 
@@ -68,13 +69,17 @@ def all_inputs(project: Project, rules: Rules | None = None, language: str = "en
 
     def add(title, group, path, owner):
         for f in fields(owner):
-            if f.name != "name" and not (group == "surfaces" and value_of(
-                    project, f"{path}.{f.name}") is None and f.name in ("kwp", "panel_count")):
+            unused = group == "surfaces" and (
+                owner.part is None if f.name in ON_FACE else
+                f.name in ("kwp", "panel_count") and getattr(owner, f.name) is None)
+            if f.name != "name" and not unused:
                 rows.append(_row(project, title, group, f.name, rules, language, path))
 
     add(t("step_place"), "location", "location", project.location)
     for i, s in enumerate(project.surfaces):
         add(f"{t('surfaces')}: {s.name}", "surfaces", f"surfaces[{i}]", s)
+    for i, part in enumerate(project.house):
+        add(f"{t('house_part')}: {part.name}", "house", f"house[{i}]", part)
     for i, o in enumerate(project.obstacles):
         add(f"{t(KINDS[type(o)])}: {o.name}", "obstacles", f"obstacles[{i}]", o)
     energy_only = ("panel", "inverter", "losses")
@@ -108,7 +113,7 @@ def in_words(value, language: str, name: str = "") -> str:
         return text("not_set" if name != "peak_fees" else "none", language)
     if isinstance(value, bool):
         return text("yes" if value else "no", language)
-    if name in ("contract", "country", "strategy"):
+    if name in ("contract", "country", "strategy", "roof", "face"):
         return text(f"{name}_{value}", language)
     if name == "meter":
         days = len(value.kwh) * value.step_minutes / 1440

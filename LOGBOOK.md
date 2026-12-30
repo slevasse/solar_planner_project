@@ -235,6 +235,15 @@ The owner asked for changes after trying the tool. They are in the specification
 | D137 | Failures with the terrain are now translated in full | The Swedish interface showed them in English | Developer |
 | D138 | The tool reads the elevation files with about 60 lines of its own code, instead of the package rasterio that D114 chose | A trial of the container showed that rasterio needs a system library that small Linux systems lack, and its files do not install on macOS 13, nor on Intel Macs with macOS 14. The tool would not have started there at all. All tiles have one simple layout. On four real tiles, the cells are identical to those from GDAL. It also saves a download of 40 MB | Developer |
 
+### 30 December 2026: step 5, house parts
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D139 | Panels on a house part stand 5 cm out from the roof | The rays then start outside the roof, and the drawing shows the panels clearly on top | Developer |
+| D140 | Panels on a sloping face always lie on the roof. Free-standing rows are only possible on a flat roof, where they keep their own pitch and direction and are centred | Racks on a sloping roof are rare, and one simple rule is easier to understand | Developer |
+| D141 | Values that follow from the house are marked "from the house" as their source. The direction suggestion skips such surfaces | The user cannot change them one by one. Suggesting that the house should be turned helps nobody | Developer |
+| D142 | Filling a face keeps to full rows of equal length, and tries eight starting heights within a row | Matches how the panels are drawn and counted. On faces cut by another part, a hand-made layout may hold more | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

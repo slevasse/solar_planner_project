@@ -16,6 +16,7 @@ from ..jobs import Job
 from ..localtime import to_local
 from ..report import report_html
 from ..spread import KINDS
+from ..house import can_turn
 from ..suggest import best_direction
 from ..cli import TERRAIN
 from ..weather import HorizonError, WeatherGapError
@@ -203,6 +204,8 @@ def _period(a) -> None:
 def _suggestion(a) -> None:
     """Offer to look for a better direction and pitch (PR-6)."""
     s = st.session_state
+    if not _turnable(a):
+        return  # the direction of every surface follows from the house
     st.write(f"**{t('suggest_title')}**")
     st.caption(t("suggest_note"))
     job = s.get("suggest_job")
@@ -213,7 +216,7 @@ def _suggestion(a) -> None:
             st.info(t("cancelled") if job.cancelled else explain(job.error))
         else:
             currency = a.project.finance.currency
-            for surface, best in zip(a.project.surfaces, job.result):
+            for surface, best in zip(_turnable(a).values(), job.result):
                 st.success(t(
                     "suggest_result", name=surface.name, azimuth=f"{best.azimuth_deg:g}",
                     tilt=f"{best.tilt_deg:g}", best=money(best.saving, currency, s.language),
@@ -223,12 +226,16 @@ def _suggestion(a) -> None:
         st.button(t("suggest_start"), on_click=_start_suggestion, args=(a,))
 
 
+def _turnable(a) -> dict:
+    return {i: s for i, s in enumerate(a.project.surfaces) if can_turn(s)}
+
+
 def _start_suggestion(a) -> None:
-    count = len(a.project.surfaces)
+    numbers = list(_turnable(a))
 
     def work(progress):
-        return [best_direction(a, i, lambda share, step, i=i: progress(
-            (i + share) / count, step)) for i in range(count)]
+        return [best_direction(a, number, lambda share, step, i=i: progress(
+            (i + share) / len(numbers), step)) for i, number in enumerate(numbers)]
 
     st.session_state.suggest_job, st.session_state.suggest_for = Job(work), a
 

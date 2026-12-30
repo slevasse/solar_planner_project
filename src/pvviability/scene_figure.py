@@ -5,6 +5,7 @@ import datetime as dt
 import numpy as np
 import plotly.graph_objects as go
 
+from .house import part_mesh, with_house
 from .layout import panel_corners
 from .project import Project, Tree, monthly_transparency
 from .scene import Mesh, house_mesh, obstacle_mesh, panel_cells, shadow, sun_path
@@ -21,14 +22,16 @@ DARK = np.array([18, 26, 46])
 def scene_figure(project: Project, day: dt.date, minutes: int = 15,
                  language: str = "en") -> go.Figure:
     """Return the scene for one day, with a time slider and playback."""
+    project = with_house(project)
     sun = sun_path(project.location, day, minutes)
     meshes = [obstacle_mesh(o) for o in project.obstacles]
     clear = [monthly_transparency(o)[day.month - 1] for o in project.obstacles]
     cells = [panel_cells(project, s, sun) for s in project.surfaces]
     panels = [_cell_mesh(c.corners) for c in cells]
     houses = [house_mesh(project, s) for s in project.surfaces]
+    parts = [part_mesh(part) for part in project.house]
 
-    everything = np.concatenate([m.vertices for m in [*meshes, *panels, *filter(None, houses)]])
+    everything = np.concatenate([m.vertices for m in [*meshes, *panels, *parts, *filter(None, houses)]])
     centre = (everything.min(axis=0) + everything.max(axis=0))[:2] / 2
     reach = max(15.0, 1.3 * np.abs(everything[:, :2] - centre).max())
 
@@ -38,12 +41,14 @@ def scene_figure(project: Project, day: dt.date, minutes: int = 15,
                     opacity=max(0.1, 1 - c))
               for m, o, c in zip(meshes, project.obstacles, clear)]
     fixed += [_draw(m, text("house", language), "#d9cbb8") for m in houses if m]
+    fixed += [_draw(m, part.name, "#d9cbb8") for m, part in zip(parts, project.house)]
     if project.horizon_deg is not None:
         fixed.append(_terrain(project.horizon_deg, centre, reach, text("terrain", language)))
 
     casts = [(m, c) for m, c in zip(meshes, clear) if c < 1]
     casts += [(house or _cell_mesh(panel_corners(project, s)), 0.0)
-              for s, house in zip(project.surfaces, houses)]
+              for s, house in zip(project.surfaces, houses) if s.part is None]
+    casts += [(m, 0.0) for m in parts]
 
     def moving(i, complete=True):
         """Return what changes with time. Playback steps leave out what stays the same."""
