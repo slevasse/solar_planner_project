@@ -353,6 +353,11 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | F23 | A forest that is created in two steps with different distances counts as two where the pieces meet | 476 instead of 510 kWh a year in one example, 7% less. Remove the created forests before choosing a larger distance. Found by the independent review | Open |
 | F24 | Pressing "Apply" under the table of obstacles marks all values as the user's own | Guessed heights then look known, and objects no longer follow the terrain when they are moved. Older than this step. Found by the independent review | Open |
 | F25 | After the place is changed, objects keep the ground heights of the old place | Until "Set heights from the terrain" is pressed. Found by the independent review | Open |
+| F26 | A building of unknown height that grew on steep ground does not shrink again on flat ground | 10.3 m instead of 6.6 m after moving it there and back. Found by the independent review | Open |
+| F27 | In polar night, the page says that the sun does not rise above the mountains, also on flat land | 21 December at 69.65° N. Only the words are wrong. Found by the independent review | Open |
+| F28 | Underground buildings, and those marked as "no building", are created like others | Their tags are not looked at. Found by the independent review | Open |
+| F29 | The note that forests got 20 m does not say how many | D227 promised a number for the unknown kind of tree, which it gives, but not for the height. Found by the independent review | Open |
+| F30 | The size of an answer from OpenStreetMap has no limit | A large forest comes whole before it is cut. Not measured. Found by the independent review | Open |
 
 ### 30 December 2026: planning step 6
 
