@@ -19,7 +19,7 @@ from pvviability.shading import crosses, crosses_part, sun_directions  # noqa: E
 from pvviability.outlines import Outline  # noqa: E402
 from pvviability.standing import base_of, set_heights  # noqa: E402
 from pvviability.project import (  # noqa: E402
-    Building, Household, Location, Project, RoofPart, Shape, Surface, Tree, check_project)
+    Building, Forest, Household, Location, Project, RoofPart, Shape, Surface, Tree, check_project)
 
 STOCKHOLM = Location(59.33, 18.07)
 HOUSE = RoofPart("House", 0, 0, 10, 8, 3, rotation_deg=90)
@@ -351,6 +351,24 @@ def test_all_three_agree_on_real_ground(time):
     compare_shade(project, pd.Timestamp(time, tz="Europe/Paris"), ground, 0.04, 40000)
 
 
+FOREST = Forest("Wood", ((-70, 25), (-10, 30), (60, 22), (75, 120), (-60, 110)), 14, holes=(
+    ((0, 50), (30, 50), (35, 80), (-5, 85)),), x_m=3, y_m=4, evergreen=True)
+
+
+@pytest.mark.parametrize("time", ["2025-12-21 12:00", "2025-06-21 08:30", "2025-06-21 13:00"])
+@pytest.mark.parametrize("real", [False, True])
+def test_the_shade_of_a_forest_is_the_same_everywhere(time, real):
+    south = Forest("South", ((-90, -40), (60, -30), (50, -120), (-80, -100)), 16)
+    ground = ground_near(valley()[0]) if real else Ground()
+    project = replace(EVERYTHING, obstacles=(*EVERYTHING.obstacles, FOREST, south),
+                      location=VALLEY if real else STOCKHOLM)
+    if real:
+        project, _ = set_heights(project, ground)
+    moment = pd.Timestamp(time, tz="Europe/Paris")
+    # On real ground, the drawn pieces are 30 m wide, and the ground bends within them.
+    compare_shade(project, moment, ground, 0.04 if real else 0.03, 20000)
+
+
 def compare_shade(EVERYTHING, moment, ground, limit, count=6000):
     pytest.importorskip("plotly")
     from pvviability.house import with_house
@@ -365,7 +383,7 @@ def compare_shade(EVERYTHING, moment, ground, limit, count=6000):
                               np.zeros(count)])
     points[:, 2] = ground.at(*points[:, :2].T) + 0.03
     sun = pd.DataFrame({k: [drawn[k]] for k in ("azimuth", "elevation")}, index=[moment])
-    shaded = direct_share(with_house(EVERYTHING), points, sun)[:, 0] < 0.999
+    shaded = direct_share(with_house(EVERYTHING), points, sun, ground)[:, 0] < 0.999
 
     def inside(corners):
         """Return which points lie in a convex outline, whichever way around it goes."""
@@ -374,8 +392,18 @@ def compare_shade(EVERYTHING, moment, ground, limit, count=6000):
                  - (np.roll(y, -1) - y) * (points[:, :1] - x))
         return (turns >= 0).all(axis=1) | (turns <= 0).all(axis=1)
 
-    on_map = np.any([inside([to_site(EVERYTHING.location, *c) for c in ring])
-                     for shape in drawn["shapes"] for ring in shape["rings"]], axis=0)
+    def turns(ring):
+        """Return how often a ring goes around each point. The map fills where the sum is not 0."""
+        line = np.array([to_site(EVERYTHING.location, *c) for c in ring])
+        counted = np.zeros(len(points), dtype=int)
+        for (ax, ay), (bx, by) in zip(line, np.roll(line, -1, axis=0)):
+            left = (bx - ax) * (points[:, 1] - ay) - (by - ay) * (points[:, 0] - ax)
+            up, down = (ay <= points[:, 1]) & (by > points[:, 1]), (ay > points[:, 1]) & (by <= points[:, 1])
+            counted += (up & (left > 0)).astype(int) - (down & (left < 0)).astype(int)
+        return counted
+
+    on_map = np.any([sum(turns(ring) for ring in shape["rings"]) != 0
+                     for shape in drawn["shapes"]], axis=0)
     in_3d = np.zeros(len(points), dtype=bool)
     for cast in (t for t in figure.data if t.name == "Shadow"):
         flat = np.column_stack([cast.x, cast.y]).astype(float)
@@ -387,6 +415,30 @@ def compare_shade(EVERYTHING, moment, ground, limit, count=6000):
         # A drawn crown has corners, and a drawn shadow lies 2 cm above the ground.
         assert (seen != shaded).sum() <= limit * shaded.sum(), (
             name, (seen & ~shaded).sum(), (shaded & ~seen).sum(), shaded.sum())
+
+
+def test_forests_are_drawn_moved_and_reshaped():
+    wood = [(20, 20), (60, 25), (50, 70)]
+    p = apply_change(DRAWN, change(DRAWN, "add", wood, kind="forest"), "Forest", Ground(0, -0.1))
+    made = p.obstacles[-1]
+    assert isinstance(made, Forest) and made.name == "Forest" and made.height_m == 20
+    assert (made.x_m, made.y_m) == pytest.approx((20, 20), abs=0.02) and len(made.outline) == 3
+    assert p.source_of("obstacles[3].outline") == "user"
+    assert p.source_of("obstacles[3].height_m") == "default"
+    p = replace(p, obstacles=(replace(made, holes=(((10, 10), (20, 12), (15, 20)),)), *p.obstacles[:3]))
+    # A forest lies below everything else, also when it was drawn last, and shows its clearings.
+    drawn = shapes(replace(p, obstacles=p.obstacles[::-1]))
+    assert drawn[0]["kind"] == "forest" and len(drawn[0]["holes"]) == 1
+    moved = apply_change(p, change(p, "move", on_site(p, shape_of(p, "obstacles[0]")) + [5, -3],
+                                   id="obstacles[0]"))
+    assert moved.obstacles[0].x_m == pytest.approx(25, abs=0.02)
+    assert moved.obstacles[0].holes == p.obstacles[0].holes  # they hang on the same point
+    corners = on_site(p, shape_of(p, "obstacles[0]"))
+    corners[1] += [10, 0]
+    wider = apply_change(p, change(p, "move", corners, id="obstacles[0]"))
+    assert wider.obstacles[0].outline[1] == pytest.approx((50, 5), abs=0.03)
+    crossed = apply_change(DRAWN, change(DRAWN, "add", [(0, 0), (9, 9), (9, 0), (0, 9)], kind="forest"), "F")
+    assert crossed == DRAWN
 
 
 def test_a_drawing_from_before_a_removal_cannot_point_at_another_object():

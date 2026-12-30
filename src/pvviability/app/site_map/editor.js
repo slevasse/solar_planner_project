@@ -8,6 +8,8 @@ const LEAST_M = 0.3
 const TURN_PX = 34
 const STEP_M = 0.1
 const MANY = 30 // objects. With more, their names would cover the map
+const MOST_HANDLES = 80 // corners. A shape with more can only be moved as a whole
+const OUTLINED = ["shape", "forest"] // drawn corner by corner
 const AROUND_M = 60 // the first view shows the house and what is this near
 
 const LOOK = {
@@ -16,6 +18,7 @@ const LOOK = {
   building: { color: "#4a4a4a", fillColor: "url(#lines)", fillOpacity: 1, weight: 2 },
   tree: { color: "#1f6b2c", fillColor: "url(#dots)", fillOpacity: 1, weight: 2 },
   shape: { color: "#6a3d85", fillColor: "url(#crosses)", fillOpacity: 1, weight: 2 },
+  forest: { color: "#2f5d2a", fillColor: "url(#forest)", fillOpacity: 1, weight: 2 },
   surface: { color: "#0b3d91", fillColor: "url(#panels)", fillOpacity: 1, weight: 2 },
 }
 const PATTERNS = `
@@ -23,6 +26,8 @@ const PATTERNS = `
     <rect width="8" height="8" fill="#d6d6d6" fill-opacity=".7"/><path d="M0 0V8" stroke="#4a4a4a" stroke-width="2"/></pattern>
   <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse">
     <rect width="9" height="9" fill="#bfe3c1" fill-opacity=".7"/><circle cx="4.5" cy="4.5" r="1.7" fill="#1f6b2c"/></pattern>
+  <pattern id="forest" width="14" height="14" patternUnits="userSpaceOnUse">
+    <rect width="14" height="14" fill="#a9cf9b" fill-opacity=".55"/><path d="M4 2l3 7H1zM11 7l3 7H8z" fill="#2f5d2a" fill-opacity=".8"/></pattern>
   <pattern id="crosses" width="10" height="10" patternUnits="userSpaceOnUse">
     <rect width="10" height="10" fill="#e6d5ef" fill-opacity=".7"/><path d="M2 2l6 6M8 2l-6 6" stroke="#6a3d85" stroke-width="1.3"/></pattern>
   <pattern id="panels" width="7" height="11" patternUnits="userSpaceOnUse">
@@ -153,7 +158,7 @@ class Editor {
     const t = this.data.texts
     const focused = this.root.getRootNode().activeElement?.dataset?.tool
     this.tools.setAttribute("aria-label", t.tools)
-    this.tools.replaceChildren(...["house", "building", "tree", "shape"].map(kind => {
+    this.tools.replaceChildren(...["house", "building", "tree", "forest", "shape"].map(kind => {
       const button = element("button", `tool ${kind}`, t[kind])
       button.type = "button"
       button.dataset.tool = kind
@@ -173,7 +178,7 @@ class Editor {
 
   say(text) {
     const t = this.data.texts
-    this.hint.textContent = text || (this.adding ? t[this.adding === "shape" ? "hint_shape" : "hint_add"]
+    this.hint.textContent = text || (this.adding ? t[OUTLINED.includes(this.adding) ? "hint_shape" : "hint_add"]
       : !this.selected ? t.hint : this.selected.startsWith("outline") ? t.hint_outline : t.hint_selected)
   }
 
@@ -187,15 +192,15 @@ class Editor {
 
   clicked(point) {
     if (!this.adding) return this.select(null)
-    if (this.adding !== "shape") return this.finish([point])
+    if (!OUTLINED.includes(this.adding)) return this.finish([point])
     const near = p => this.map.latLngToContainerPoint(this.onMap(p))
       .distanceTo(this.map.latLngToContainerPoint(this.onMap(point))) < 12
     if (this.corners.length > 2 && near(this.corners[0])) return this.finish(this.corners)
     if (this.corners.length && near(this.corners.at(-1))) return
     this.corners.push(point)
     this.sketch.clearLayers()
-    L.polyline(this.corners.map(p => this.onMap(p)), { ...LOOK.shape, fill: false, interactive: false }).addTo(this.sketch)
-    this.corners.forEach(p => L.circleMarker(this.onMap(p), { ...LOOK.shape, fillColor: "#fff", radius: 5, interactive: false }).addTo(this.sketch))
+    L.polyline(this.corners.map(p => this.onMap(p)), { ...LOOK[this.adding], fill: false, interactive: false }).addTo(this.sketch)
+    this.corners.forEach(p => L.circleMarker(this.onMap(p), { ...LOOK[this.adding], fillColor: "#fff", radius: 5, interactive: false }).addTo(this.sketch))
   }
 
   finish(corners) {
@@ -208,7 +213,7 @@ class Editor {
     if (e.key === "Escape" && this.adding) return this.start(null)
     if (this.adding && e.key === "Enter" && !e.target.dataset?.tool) {
       e.preventDefault()
-      if (this.adding !== "shape") return this.finish([this.metres(this.map.getCenter())])
+      if (!OUTLINED.includes(this.adding)) return this.finish([this.metres(this.map.getCenter())])
       if (this.corners.length > 2) return this.finish(this.corners)
       return
     }
@@ -267,6 +272,7 @@ class Editor {
         for (const at of [[from, to], head]) shape.details.push({ at, layer: L.polyline([[0, 0]], { color, weight, interactive: false, smoothFactor: 0, className: "arrow" }) })
       }
     }
+    shape.gaps = (shape.holes || []).map(hole => hole.map(([lat, lng]) => this.metres({ lat, lng })))
     this.place(shape, shape.at)
     shape.layer.addTo(this.drawn)
     shape.details.forEach(d => d.layer.addTo(this.drawn))
@@ -302,7 +308,7 @@ class Editor {
     if (shape.edit === "circle") {
       shape.layer.setLatLng(this.onMap(at[0]))
       shape.layer.setRadius(this.pixels(at[0], at[1]))
-    } else shape.layer.setLatLngs(at.map(p => this.onMap(p)))
+    } else shape.layer.setLatLngs([at, ...shape.gaps.map(gap => along ? gap.map(along) : gap)].map(ring => ring.map(p => this.onMap(p))))
     for (const detail of shape.details) {
       if (along === null) detail.layer.remove()
       else detail.layer.setLatLngs(detail.at.map(p => this.onMap(along ? along(p) : p)))
@@ -351,7 +357,7 @@ class Editor {
         const far = Math.max(LEAST_M, long(add(point, shape.at[0], -1)))
         this.place(shape, [shape.at[0], add(shape.at[0], [far, 0])], null)
       })
-    } else if (shape.edit === "polygon") {
+    } else if (shape.edit === "polygon" && shape.at.length <= MOST_HANDLES) {
       shape.at.forEach((_, k) => handle("size", () => shape.at[k], () => point =>
         this.place(shape, shape.at.map((p, i) => i === k ? point : p), null)))
       if (shape.at.length < 40) shape.at.forEach((_, k) => handle("extra", () => between(shape.at[k], shape.at[(k + 1) % shape.at.length]), () => {

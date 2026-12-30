@@ -9,10 +9,10 @@ import plotly.graph_objects as go
 
 from .elevation import Ground, Heights
 from .house import drawable_parts, drawable_surfaces, part_mesh, with_house
-from .project import Project, Tree, monthly_transparency
+from .project import Forest, Project, Tree, monthly_transparency
 from .scene import (
-    Land, Mesh, contour_step, footed, ground_mesh, house_mesh, joined, land_in_sun, obstacle_mesh,
-    panel_cells, shadow, split, sun_path, sun_position)
+    Land, Mesh, cast_levels, contour_step, footed, forest_mesh, ground_mesh, house_mesh, joined,
+    land_in_sun, obstacle_mesh, panel_cells, shadow, split, sun_path, sun_position)
 from .shading import behind_terrain, free_standing_rows
 from .words import month_names, text
 
@@ -24,6 +24,7 @@ GROUND = np.array([226, 232, 214])
 SHADE = np.array([120, 128, 118])
 LIT = np.array([46, 110, 190])
 DARK = np.array([18, 26, 46])
+GREEN = {Tree: "#5d8a4a", Forest: "#4a7340"}
 MANY = 30                   # objects. More are drawn as a few traces, or the view gets slow
 HOME_M = 40                 # around the house. The view starts here on a large site
 LABELS_APART = 0.16         # of the reach of the landscape
@@ -168,8 +169,9 @@ class _Scene:
     def __init__(self, project, surfaces, house, sun, month, language, ground):
         project = replace(project, surfaces=surfaces, house=house)
         self.surfaces, self.sun, self.language, self.ground = surfaces, sun, language, ground
-        plain = [obstacle_mesh(o) for o in project.obstacles]
-        meshes = [footed(m, ground) for m in plain]
+        plain = [obstacle_mesh(o, ground) for o in project.obstacles]
+        meshes = [m if isinstance(o, Forest) else footed(m, ground)
+                  for m, o in zip(plain, project.obstacles)]
         clear = [monthly_transparency(o)[month - 1] for o in project.obstacles]
         self.cells = [panel_cells(project, s, sun, ground) for s in surfaces]
         self.panels = [_cell_mesh(c.corners) for c in self.cells]
@@ -182,6 +184,7 @@ class _Scene:
                                          *meshes, *self.panels, *parts, *filter(None, houses)])])
         self.centre = (everything.min(axis=0) + everything.max(axis=0))[:2] / 2
         self.reach = max(15.0, 1.3 * np.abs(everything[:, :2] - self.centre).max())
+        self.highest = everything[:, 2].max()
         own = [*self.panels, *parts]
         self.home = np.concatenate([m.vertices for m in own]).mean(axis=0) if own else np.r_[
             self.centre, 0]
@@ -190,7 +193,7 @@ class _Scene:
 
         self.hidden = behind_terrain(project, sun)
         self.fixed = [_north(self.centre, self.reach, ground, text("north", language))]
-        looks = [("#5d8a4a" if isinstance(o, Tree) else "#b9a48c", max(0.1, 1 - c))
+        looks = [(GREEN.get(type(o), "#b9a48c"), max(0.1, 1 - c))
                  for o, c in zip(project.obstacles, clear)]
         names = [o.name for o in project.obstacles]
         if len(meshes) <= MANY:
@@ -208,7 +211,8 @@ class _Scene:
                                        text("terrain", language)))
 
         # The drawn walls may reach deeper than the calculation counts, so they throw no shadow.
-        self.casts = [(m, c) for m, c in zip(plain, clear) if c < 1]
+        forests = [isinstance(o, Forest) for o in project.obstacles]
+        self.casts = [(m, c) for m, c, forest in zip(plain, clear, forests) if c < 1 and not forest]
         self.casts += [(m, 0.0) for m in plain_parts]
         # Only what the calculation counts: a roof that is not drawn as a house part gives no
         # shade there. Plotly cuts long shadows off at the edge of the view.
@@ -218,6 +222,9 @@ class _Scene:
                       for share in dict.fromkeys(c for _, c in self.casts)]
         if ground.heights is not None:
             self.casts = [(split(m), share) for m, share in self.casts]
+        # Forests come in small pieces already.
+        self.casts += [(forest_mesh(o, ground, cast_levels(ground)), c)
+                       for o, c in zip(project.obstacles, clear) if isinstance(o, Forest) and c < 1]
 
     def moving(self, i, complete=True):
         """Return what changes with time. Playback steps leave out what stays the same."""
@@ -256,7 +263,7 @@ class _Scene:
     def layout(self) -> dict:
         axis, (x, y), reach = {"visible": False}, self.centre, self.reach
         heights = ground_mesh(self.ground, self.centre, reach).vertices[:, 2]
-        low, high = min(0, heights.min()), max(reach, heights.max())
+        low, high = min(0, heights.min()), max(reach, heights.max(), self.highest)
         return {"showlegend": False, "scene": {
             "xaxis": axis | {"range": [x - reach, x + reach]},
             "yaxis": axis | {"range": [y - reach, y + reach]},

@@ -8,7 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from .. import charts
-from ..project import Building, ProjectError, Shape, Tree, check_project
+from ..project import Building, Forest, ProjectError, Shape, Tree, check_project
 from ..scene import hours_of_sun, landscape, sun_path
 from ..scene_figure import CONFIG, landscape_figure, scene_figure
 from ..words import Message, month_names, number
@@ -17,7 +17,7 @@ from .state import (
     bound, edit, explain, ground, label_of, land, missing, project_input, read_numbers, surfaces,
     t, with_horizon)
 
-KINDS = {"buildings": Building, "trees": Tree, "shapes": Shape}
+KINDS = {"buildings": Building, "trees": Tree, "forests": Forest, "shapes": Shape}
 DEFAULTS = {"trunk_height_m": 2.0, "crown_diameter_m": 5.0}  # when left empty
 
 
@@ -138,8 +138,8 @@ def _obstacles() -> None:
         tables = {}
         for kind, cls in KINDS.items():
             st.write(f"**{t(kind)}**")
-            if kind == "shapes":
-                st.caption(t("shapes_note"))
+            if kind in ("forests", "shapes"):
+                st.caption(t("shapes_note") + (" " + t("holes_note") if kind == "forests" else ""))
             old = [o for o in s.project.obstacles if isinstance(o, cls)]
             tables[kind] = st.data_editor(
                 _table(cls, old), num_rows="dynamic", hide_index=True, width="stretch",
@@ -173,7 +173,7 @@ def _table(cls, obstacles) -> pd.DataFrame:
     table = pd.DataFrame(rows, columns=[f.name for f in fields(cls)])
     for f in fields(cls):
         table[f.name] = table[f.name].astype(
-            "object" if f.name in ("name", "outline", "transparency_pct")
+            "object" if f.name in ("name", "outline", "holes", "transparency_pct")
             else bool if f.name == "evergreen" else float)
     return table
 
@@ -181,6 +181,8 @@ def _table(cls, obstacles) -> pd.DataFrame:
 def _to_cell(name: str, value):
     if name == "outline":
         return written_corners(value)
+    if name == "holes":
+        return written_holes(value)
     if name == "transparency_pct":
         values = value if isinstance(value, tuple) else () if value is None else (value,)
         return " ".join(f"{v:g}" for v in values)
@@ -192,7 +194,7 @@ def _columns(cls) -> dict:
     config = {}
     for f in fields(cls):
         label = t("name") if f.name == "name" else t(f"field.obstacles.{f.name}")
-        if f.name in ("name", "outline"):
+        if f.name in ("name", "outline", "holes"):
             config[f.name] = st.column_config.TextColumn(label)
         elif f.name == "transparency_pct":
             config[f.name] = st.column_config.TextColumn(f"{label} (%)")
@@ -220,7 +222,7 @@ def _read(cls, table: pd.DataFrame) -> list:
             raise ProjectError(Message(
                 "error_row", row=str(at_row), table=Message(kind), names=tuple(
                     Message("name" if n == "name" else f"field.obstacles.{n}") for n in lacking)))
-        for name, read in (("outline", corners_from), ("transparency_pct", read_numbers)):
+        for name, read in (("outline", corners_from), ("holes", holes_from), ("transparency_pct", read_numbers)):
             if name in values:
                 values[name] = read(str(values[name]))
         found.append(cls(**{k: v for k, v in DEFAULTS.items() if k in row} | values))
@@ -242,6 +244,15 @@ def corners_from(written: str):
         return tuple(tuple(float(v) for v in pair.split(",")) for pair in written.split())
     except ValueError:
         return written
+
+
+def written_holes(holes) -> str:
+    return "; ".join(map(written_corners, holes))
+
+
+def holes_from(written: str):
+    """Read the corners of several clearings, with a semicolon between them."""
+    return tuple(corners_from(part) for part in written.split(";") if part.strip())
 
 
 def shadow_ruler(use=None) -> None:

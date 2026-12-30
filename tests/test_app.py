@@ -16,7 +16,7 @@ import pvviability.app  # noqa: E402
 from pvviability.analysis import Sources  # noqa: E402
 from pvviability.app import folders, state  # noqa: E402
 from pvviability.elevation import Ground  # noqa: E402
-from pvviability.project import load_project, with_value  # noqa: E402
+from pvviability.project import Forest, load_project, with_value  # noqa: E402
 from pvviability.words import text  # noqa: E402
 
 MAIN = Path(pvviability.app.__file__).parent / "main.py"
@@ -634,6 +634,30 @@ def test_the_ground_follows_the_terrain_and_heights_only_when_asked(app, monkeyp
     assert len(app.get("plotly_chart")) == 2
     app.segmented_control(key="landscape_km").set_value(20).run()
     assert not app.exception and len(app.get("plotly_chart")) == 2
+
+
+def test_forests_have_fields_and_a_table_like_other_obstacles(app):
+    with_house_drawn(app)
+    app.session_state.project = replace(app.session_state.project, obstacles=(
+        Forest("Wood", ((0.0, 0.0), (50.0, 0.0), (50.0, 40.0), (0.0, 40.0)), x_m=20.0, y_m=-60.0),))
+    app.session_state.selected = "obstacles[0]"
+    app.run()
+    assert not app.exception and f"{text('map_forest')}: Wood" in str(
+        field(app, text("selected")).options)
+    label = text("field.obstacles.holes")
+    field(app, label).set_value("10,10 20,10 20,20; 30,30 40,30 40,35").run()
+    [wood] = app.session_state.project.obstacles
+    assert len(wood.holes) == 2 and wood.holes[1][2] == (40.0, 35.0)
+    field(app, label).set_value("1,1 2,2").run()  # no clearing
+    assert app.session_state.project.obstacles == (wood,) and app.error
+    field(app, label).set_value("").run()
+    assert app.session_state.project.obstacles[0].holes == ()
+    field(app, text("field.obstacles.height_m") + " (m)").set_value(25.0).run()
+    visit(app, "site")
+    assert not app.exception
+    [b for b in app.button if b.label == text("apply")][0].click().run()
+    [wood] = app.session_state.project.obstacles
+    assert isinstance(wood, Forest) and wood.height_m == 25 and not app.exception
 
 
 class ValleySource:

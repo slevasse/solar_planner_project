@@ -276,14 +276,14 @@ def crosses_planes(planes: np.ndarray, points: np.ndarray, directions: np.ndarra
     return (leave > enter + 1e-9) & ~beside
 
 
-def outline_corners(obstacle: Building | Shape) -> np.ndarray:
+def outline_corners(obstacle: Building | Shape | Forest) -> np.ndarray:
     """Return the corners seen from above, turned but not yet moved to their place."""
     if isinstance(obstacle, Building):
         w, l = obstacle.width_m / 2, obstacle.length_m / 2
         outline = np.array([(-w, -l), (w, -l), (w, l), (-w, l)])
     else:
         outline = np.array(obstacle.outline, dtype=float)
-    turn = np.radians(obstacle.rotation_deg)
+    turn = np.radians(getattr(obstacle, "rotation_deg", 0))  # a forest has none
     clockwise = np.array([[np.cos(turn), np.sin(turn)], [-np.sin(turn), np.cos(turn)]])
     return outline @ clockwise.T
 

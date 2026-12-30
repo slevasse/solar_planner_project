@@ -18,7 +18,9 @@ from pvviability.production import simulate
 from pvviability.project import (
     Building, Forest, Location, Project, ProjectError, Surface, check_project, load_project,
     monthly_transparency, save_project)
-from pvviability.shading import blocked_sky, direct_share, forest_height, sky_share
+from pvviability.scene import forest_shadow, obstacle_mesh
+from pvviability.shading import (
+    blocked_sky, direct_share, forest_area, forest_height, sky_share)
 from pvviability.weather import HorizonData, HorizonError
 
 PLACE = Location(59.33, 18.07)
@@ -243,3 +245,65 @@ def test_a_place_in_the_valley_can_be_calculated_with_a_forest():
     project = replace(site(wood), location=VALLEY)
     assert sky_share(project, points, FLAT, ground).shape == (1, 12)
     assert (sky_share(project, points, FLAT, ground) < 1).all()
+
+
+# Drawn
+
+
+RING = Forest("Ring", ((-70, 20), (80, 25), (90, 160), (-20, 130), (-90, 150)), 18,
+              holes=(((-10, 60), (40, 60), (40, 100), (-10, 100)),), x_m=5, y_m=-3)
+
+
+@pytest.mark.parametrize("ground", [Ground(), Ground(0.1, -0.2), ground_near(valley()[0])],
+                         ids=("flat", "slope", "real"))
+def test_the_mesh_of_a_forest(ground):
+    mesh = obstacle_mesh(RING, ground)
+    x, y, z = mesh.vertices.T
+    above = z - ground.at(x, y)
+    assert np.minimum(abs(above), abs(above - 18)).max() < 1e-6  # on the ground, or at the top
+    a, b, c = (mesh.vertices[mesh.triangles[:, i]] for i in range(3))
+    top = (above[mesh.triangles] > 1).all(axis=1)
+    size = np.abs((b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0]) / 2
+    assert size[top].sum() == pytest.approx(forest_area(RING).area, rel=1e-6)
+    # Nothing covers the clearing, and it has walls.
+    middle = (a + b + c)[top][:, :2] / 3
+    assert not shapely.contains_xy(shapely.box(-4, 58, 44, 96), *middle.T).any()
+    walls = mesh.vertices[mesh.triangles[size < 1e-6]].reshape(-1, 3)
+    assert (np.hypot(walls[:, 0] - -5, walls[:, 1] - 57) < 0.01).any()
+    if ground.heights is not None:  # the top bends with the ground
+        edges = np.linalg.norm(a[top] - b[top], axis=1)
+        assert edges.max() < 50
+
+
+def test_the_shadow_of_a_forest_has_a_hole_where_its_clearing_is():
+    high = forest_shadow(RING, Ground(), 180.0, 60.0)
+    away = 18 / np.tan(np.radians(60))
+    assert forest_area(RING).difference(high).area < 0.1 and len(high.interiors) == 1
+    [gap] = high.interiors
+    assert shapely.Polygon(gap).area == pytest.approx(50 * (40 - away), rel=0.01)
+    assert not len(forest_shadow(RING, Ground(), 180.0, 20.0).interiors)  # the sun is too low
+
+
+def test_forests_in_the_live_view_and_over_a_day():
+    pytest.importorskip("plotly")
+    from pvviability.scene_figure import preview_figure, scene_figure
+
+    ground = ground_near(valley()[0])
+    turn = np.linspace(0, 2 * np.pi, 200, endpoint=False)
+    far = 330 + 60 * np.sin(9 * turn)
+    large = Forest("Large", tuple(zip(far * np.sin(turn), far * np.cos(turn))), holes=(
+        ((-60, -60), (60, -60), (60, 60), (-60, 60)),))
+    project = replace(site(large, Building("Shed", 20, 20, 5, 5, 3)), location=VALLEY)
+    moment = pd.Timestamp("2026-06-21 15:00", tz="Europe/Paris")
+    preview_figure(project, moment, ground=ground)
+    started = time.perf_counter()
+    figure = preview_figure(project, moment + pd.Timedelta(minutes=15), ground=ground)
+    assert time.perf_counter() - started < 0.5
+    drawn = next(t for t in figure.data if t.name == "Large")
+    assert drawn.opacity == pytest.approx(0.96) and max(drawn.z) <= figure.layout.scene.zaxis.range[1]
+    winter = preview_figure(project, pd.Timestamp("2026-01-21 12:00", tz="Europe/Paris"), ground=ground)
+    assert next(t for t in winter.data if t.name == "Large").opacity == pytest.approx(0.64)
+    started = time.perf_counter()
+    day = scene_figure(project, moment.date(), ground=ground)
+    assert time.perf_counter() - started < 6
+    assert len(day.to_json()) < 12_000_000

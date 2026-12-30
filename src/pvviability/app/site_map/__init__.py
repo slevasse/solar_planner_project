@@ -13,6 +13,7 @@ from importlib.resources import files
 
 import numpy as np
 import pandas as pd
+import shapely
 import streamlit as st
 
 from ...elevation import Ground
@@ -21,9 +22,9 @@ from ...house import drawable_parts, drawable_surfaces, faces, part_mesh, start_
 from ...layout import Mesh, axes, field_corners
 from ...outlines import Outline
 from ...project import (
-    Building, Obstacle, Project, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle,
+    Building, Forest, Obstacle, Project, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle,
     free_name, monthly_transparency, with_value, without)
-from ...scene import ROUND, obstacle_mesh, shadow, sun_position, triangulate
+from ...scene import ROUND, forest_shadow, obstacle_mesh, shadow, sun_position, triangulate
 from ...standing import follow, stand
 from ...shading import behind_terrain, free_standing_rows, outline_corners
 
@@ -31,12 +32,12 @@ LOWEST_SUN_DEG = 3      # below this, shadows are drawn as if the sun stood here
 ARROW_M = 3.0
 SAME_M = 0.01           # smaller changes come from rounding, not from the user
 SAME_DEG = 0.05
-KINDS = {Building: "building", Tree: "tree", Shape: "shape"}
+KINDS = {Building: "building", Tree: "tree", Shape: "shape", Forest: "forest"}
 NEW = {  # starting sizes, which the user sees and can change
     "house": {"length_m": 10.0, "width_m": 8.0, "wall_height_m": 3.0},
     "building": {"length_m": 8.0, "width_m": 6.0, "height_m": 5.0},
     "tree": {"height_m": 8.0, "crown_diameter_m": 5.0, "trunk_height_m": 2.0},
-    "shape": {"height_m": 3.0}}
+    "shape": {"height_m": 3.0}, "forest": {"height_m": 20.0}}
 
 
 # What is drawn
@@ -60,7 +61,12 @@ def shapes(project: Project) -> list[dict]:
             corners = outline_corners(obstacle) + [obstacle.x_m, obstacle.y_m]
         found.append({"id": f"obstacles[{i}]", "kind": KINDS[type(obstacle)],
                       "name": obstacle.name, "corners": on_map(corners),
-                      "edit": {Tree: "circle", Shape: "polygon"}.get(type(obstacle), "box")})
+                      "edit": {Tree: "circle", Shape: "polygon", Forest: "polygon"}.get(
+                          type(obstacle), "box")})
+        if isinstance(obstacle, Forest):
+            found[-1]["holes"] = [on_map(np.array(hole) + [obstacle.x_m, obstacle.y_m])
+                                  for hole in obstacle.holes]
+    found.sort(key=lambda s: s["kind"] != "forest")  # below what stands in it
     possible = drawable_parts(project)
     for i, part in enumerate(project.house):
         found.append({"id": f"house[{i}]", "kind": "house", "name": part.name,
@@ -110,8 +116,13 @@ def shadows(project: Project, moment: pd.Timestamp, ground: Ground = Ground()) -
             result["shapes"].append({"id": id, "strength": strength, "rings": rings})
 
     for i, obstacle in enumerate(project.obstacles):
-        add(f"obstacles[{i}]", 1 - monthly_transparency(obstacle)[moment.month - 1],
-            *_solids(obstacle))
+        strength = 1 - monthly_transparency(obstacle)[moment.month - 1]
+        if not isinstance(obstacle, Forest):
+            add(f"obstacles[{i}]", strength, *_solids(obstacle))
+        elif strength > 0:
+            rings = _rings(forest_shadow(obstacle, ground, azimuth, max(elevation, LOWEST_SUN_DEG)))
+            result["shapes"].append({"id": f"obstacles[{i}]", "strength": strength, "rings": [
+                [list(to_map(place, x, y)) for x, y in ring] for ring in rings]})
     for i, part in drawable_parts(project).items():
         add(f"house[{i}]", 1.0, part_mesh(part).vertices)
     for i, surface in drawable_surfaces(project).items():
@@ -131,6 +142,13 @@ def _solids(obstacle: Obstacle) -> list[np.ndarray]:
     half = len(vertices) // 2
     return [np.concatenate([vertices[t], vertices[t + half]])
             for t in triangulate(outline_corners(obstacle))]
+
+
+def _rings(shape: shapely.Geometry) -> list[np.ndarray]:
+    """Return the outlines counter-clockwise and the holes clockwise, as the map fills them."""
+    return [shapely.get_coordinates(ring)[:-1]
+            for part in shapely.get_parts(shapely.orient_polygons(shape))
+            for ring in (part.exterior, *part.interiors)]
 
 
 def _cast(vertices: np.ndarray, azimuth: float, elevation: float,
@@ -259,7 +277,7 @@ def _add(project: Project, kind: str, corners: list, name: str) -> Project:
     values = dict(NEW[kind])
     group = "house" if kind == "house" else "obstacles"
     entered = ["x_m", "y_m"]
-    if kind == "shape":
+    if kind in ("shape", "forest"):
         _check_outline(corners)
         x, y = corners[0]
         values["outline"] = tuple((round(a - x, 2), round(b - y, 2)) for a, b in corners)
@@ -302,7 +320,7 @@ def _move(project: Project, key: str, item, corners: list) -> Project:
     if isinstance(item, Tree):
         (x, y), rim = corners
         new = {"x_m": x, "y_m": y, "crown_diameter_m": 2 * math.dist((x, y), rim)}
-    elif isinstance(item, Shape):
+    elif isinstance(item, (Shape, Forest)):
         old = outline_corners(item) + [item.x_m, item.y_m]
         new = np.array(corners)
         if old.shape == new.shape and np.abs((new - old) - (new - old)[0]).max() < SAME_M:
@@ -310,8 +328,8 @@ def _move(project: Project, key: str, item, corners: list) -> Project:
             new = {"x_m": item.x_m + x, "y_m": item.y_m + y}
         else:
             _check_outline(corners)
-            turn = replace(item, rotation_deg=-item.rotation_deg,
-                           outline=tuple(map(tuple, new - [item.x_m, item.y_m])))
+            turn = Shape("", tuple(map(tuple, new - [item.x_m, item.y_m])), 1,
+                         rotation_deg=-getattr(item, "rotation_deg", 0))
             outline = tuple((round(float(x), 2), round(float(y), 2))
                             for x, y in outline_corners(turn))
             _check_obstacle(replace(item, outline=outline))

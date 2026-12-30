@@ -23,13 +23,15 @@ from ..outlines import (
     without_created)
 from ..places import PlaceError
 from ..project import (
-    ROOFS, Building, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle)
+    ROOFS, Building, Forest, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle)
 from ..scene import sun_position
 from ..scene_figure import preview_figure
 from ..shading import behind_terrain
 from ..words import number
 from . import pictures
-from .site import corners_from, direction, shadow_ruler, sunlight, terrain_note, written_corners
+from .site import (
+    corners_from, direction, holes_from, shadow_ruler, sunlight, terrain_note, written_corners,
+    written_holes)
 from .site_map import KINDS, answer, outline_shapes, remove, site_map
 from .site_map.live import live_scene
 from .state import (
@@ -45,7 +47,7 @@ NARROW = 736                # pixels, for what does not need the full page
 LONGEST_WAIT_S = 60         # for the terrain, before new objects are created without it
 WHOLE_ENOUGH = 0.9          # share of a rectangle, below which the user is told
 RACK_PITCH, RACK_SPACING_M = 15.0, 2.5
-MAP_TEXTS = ("tools", "house", "building", "tree", "shape", "surface", "remove", "hint",
+MAP_TEXTS = ("tools", "house", "building", "tree", "shape", "forest", "surface", "remove", "hint",
              "hint_add", "hint_shape", "hint_selected", "hint_outline", "outline", "sun", "night",
              "hidden")
 
@@ -264,11 +266,12 @@ def _on_map(event: dict) -> None:
     s = st.session_state
     before = s.project
     names = {"house": t("house"), "building": t("map_building"), "tree": t("map_tree"),
-             "shape": t("map_shape")}
+             "shape": t("map_shape"), "forest": t("map_forest")}
     others = {f"outline[{i}]" for i, o in enumerate(_outlines()) if o is not None}
     s.project, s.selected = answer(before, s.selected, event, names, others, ground())
     change = event.get("change") or {}
-    shape = change.get("kind") == "shape" or isinstance(_item(s.selected), Shape)
+    shape = change.get("kind") in ("shape", "forest") or isinstance(
+        _item(s.selected), (Shape, Forest))
     if shape and s.project is before and change.get("do") in ("add", "move"):
         s.map_note = t("outline_crosses")
 
@@ -375,6 +378,9 @@ def _one(key: str, item, group: str, name: str, may_be_empty: bool) -> None:
     elif name == "outline":
         bound(st.text_input, f"field.{at}", label, written_corners(value),
               lambda new: change(corners_from(new)), help=t("shapes_note"))
+    elif name == "holes":
+        bound(st.text_input, f"field.{at}", label, written_holes(value),
+              lambda new: change(holes_from(new)), help=t("holes_note"))
     elif name == "transparency_pct":
         values = value if isinstance(value, tuple) else () if value is None else (value,)
         bound(st.text_input, f"field.{at}", label, " ".join(f"{v:g}" for v in values),
@@ -398,7 +404,7 @@ def _change(key: str, value) -> None:
         item = _item(key.rpartition(".")[0])
         if isinstance(item, RoofPart):
             house.check_part(item)
-        elif isinstance(item, (Building, Tree, Shape)):
+        elif isinstance(item, (Building, Tree, Shape, Forest)):
             _check_obstacle(item)
         elif item.part is not None:
             house.with_house(replace(s.project, surfaces=(item,)))

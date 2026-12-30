@@ -7,7 +7,7 @@ import numpy as np
 import shapely
 
 from .elevation import Ground
-from .project import Building, Obstacle, Project, RoofPart, Tree, with_value
+from .project import Building, Forest, Obstacle, Project, RoofPart, Tree, with_value
 from .shading import outline_corners
 
 CLEAR_M = 3.0        # a building of unknown height rises at least this far above all ground
@@ -69,6 +69,8 @@ def stand(project: Project, key: str, ground: Ground) -> Project:
     object also shows above the highest ground under it.
     """
     item = _item(project, key)
+    if isinstance(item, Forest):
+        return project  # it follows the ground by itself
     if key.startswith("house"):
         corners = _touching(project, item)
     elif _on_house(project, item):
@@ -90,7 +92,8 @@ def stand(project: Project, key: str, ground: Ground) -> Project:
 
 def follow(project: Project, key: str, ground: Ground) -> Project:
     """Stand an object on the ground again after a change, if its height came from there."""
-    if project.source_of(f"{key}.z_m") != "data service":
+    if isinstance(_item(project, key), Forest) or (
+            project.source_of(f"{key}.z_m") != "data service"):
         return project
     if key.startswith("house"):  # parts that touch share one level
         for i in range(len(project.house)):

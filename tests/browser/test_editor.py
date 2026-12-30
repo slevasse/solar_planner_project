@@ -133,6 +133,24 @@ def test_add_a_building_drag_it_and_remove_it(editor):
     assert editor.obstacles == []
 
 
+def test_a_forest_is_drawn_corner_by_corner_moved_and_reshaped(editor):
+    editor.page.locator("[data-tool=forest]").click()
+    corners = [editor.on_map(*at) for at in ((0.7, 0.1), (0.9, 0.1), (0.9, 0.3), (0.7, 0.3))]
+    for corner in corners:
+        editor.page.mouse.click(*corner)
+    editor.does(lambda: editor.page.keyboard.press("Enter"))
+    [wood] = editor.obstacles
+    assert len(wood["outline"]) == 4 and wood["height_m"] == 20 and "trunk_height_m" not in wood
+    forest = editor.shape("obstacles[0]")
+    assert forest.get_attribute("fill") == "url(#forest)"
+    assert editor.page.locator(".handle.size").count() == 4
+    editor.drag(editor.spot("obstacles[0]", 0.3, 0.6), (40, 30))
+    moved = editor.obstacles[0]
+    assert moved["outline"] == wood["outline"] and moved["x_m"] > wood["x_m"]
+    editor.drag(editor.handle("size", 2), (30, 30))
+    assert editor.obstacles[0]["outline"][2] != wood["outline"][2]
+
+
 def test_tree_and_shape(editor):
     editor.add("tree", 0.12, 0.3)
     crown = editor.obstacles[0]["crown_diameter_m"]

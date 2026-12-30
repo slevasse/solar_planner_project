@@ -13,6 +13,8 @@
 .tool.building::before { content: "▧ "; }
 .tool.tree::before { content: "● "; color: #1f6b2c; }
 .tool.tree[aria-pressed="true"]::before { color: inherit; }
+.tool.forest::before { content: "▲ "; color: #2f5d2a; }
+.tool.forest[aria-pressed="true"]::before { color: inherit; }
 .tool.shape::before { content: "⬠ "; }
 .map { width: 100%; border: 1px solid #b8b8b8; border-radius: 6px; isolation: isolate; }
 .hint { font-size: 0.875rem; min-height: 1.4em; margin-top: 4px; color: #595959; }

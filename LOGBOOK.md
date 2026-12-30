@@ -426,6 +426,14 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D218 | The ground is only loaded for the calculation if there is a forest, always from Copernicus, and never if the terrain is left out | Projects without forests give the same numbers as before and need no more downloads. PVGIS has no ground heights | Developer |
 | D219 | The report and the command line write out at most 12 corners, and otherwise how many there are | A forest can have hundreds. The project file holds them all | Developer |
 
+### 30 December 2026: forests on the map and in 3D (Task 45)
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D220 | On uneven ground, a forest is drawn in pieces of 30 m, or up to about 400 pieces for a large one, whose corners follow the ground | The ground itself is known in cells of 30 m. Smaller pieces would slow the views down without showing more | Developer |
+| D221 | The map shows the shadow of a forest as one shape, with a hole where light falls into a clearing. The shade on the map, in 3D and in the calculation is compared at 20,000 points, on flat and on real ground | The owner wants to check the shading on the map (D171), so it must be the same everywhere | Developer |
+| D222 | Forests lie below everything else on the map, and a forest with more than 80 corners can only be moved as a whole there | A house in a clearing must stay easy to click, and hundreds of handles would hide the map | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

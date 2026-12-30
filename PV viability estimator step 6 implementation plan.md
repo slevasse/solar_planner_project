@@ -203,10 +203,10 @@ simulate(project, weather, ground=Ground()); Simulated(..., ground: Ground)
 
 **Covers:** SH-15, VI-3, VI-5, UX-10. **Files:** `scene.py`, `scene_figure.py`, `app/site_map/__init__.py`, `editor.js`, `app/roof.py`, `app/site.py`, text files. **Tests:** `test_scene.py`, `test_site_map.py`, `test_editor.py`, `test_app.py`.
 
-- [ ] Test: `obstacle_mesh(forest, ground)` has a top at the height of the trees above the ground, and open clearings.
-- [ ] Test: the shadow of a forest on the map and in 3D equals the calculation, with the test of D171.
-- [ ] The map: a tool "Forest", drawn like a free shape, with its own pattern. Corners can be moved, and clearings move with the forest.
-- [ ] The table and the fields under Site and shade and in the step Roof show forests like other obstacles, transparency included.
+- [x] Test: `obstacle_mesh(forest, ground)` has a top at the height of the trees above the ground, and open clearings.
+- [x] Test: the shadow of a forest on the map and in 3D equals the calculation, with the test of D171.
+- [x] The map: a tool "Forest", drawn like a free shape, with its own pattern. Corners can be moved, and clearings move with the forest.
+- [x] The table and the fields under Site and shade and in the step Roof show forests like other obstacles, transparency included.
 
 ### Task 46: Forests from OpenStreetMap
 

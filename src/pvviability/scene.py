@@ -2,23 +2,29 @@
 
 import datetime as dt
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
 import pvlib
+import shapely
 from scipy.ndimage import map_coordinates
 from scipy.spatial import cKDTree
 
 from .elevation import BENDING, EARTH_RADIUS_M, FAR_M, Elevation, Ground
 from .layout import Mesh, axes, check_fit, panel_corners
 from .localtime import timezone_of
-from .project import Location, Obstacle, Project, Surface, Tree
-from .shading import behind_terrain, direct_share, outline_corners, sun_directions
+from .project import Forest, Location, Obstacle, Project, Surface, Tree
+from .shading import (
+    behind_terrain, direct_share, forest_area, outline_corners, sun_directions)
 
 ROUND = 12           # sides of trunks and crowns
 CELLS_ACROSS = 4     # cells per panel for drawing shadows on it
 CELLS_UP = 6
 HOUSE_GAP_M = 0.05   # keeps the roof visibly behind the panels
+FOREST_CELL_M = 30   # widest piece of the top of a forest on uneven ground
+FOREST_CELLS = 400   # at most about this many. A large forest gets wider pieces
+FOREST_LEVELS = 4
 LAND_POINTS = 101     # of the landscape, along each side
 CONTOURS = (5, 20), (10, 50), (20, 100), (50, 200), (100, 500), (200, 1000), (500, 2000)
 MOST_LINES = 30
@@ -34,7 +40,9 @@ class PanelCells:
     lit: np.ndarray      # (cells, times), share of direct light from 0 to 1
 
 
-def obstacle_mesh(obstacle: Obstacle) -> Mesh:
+def obstacle_mesh(obstacle: Obstacle, ground: Ground = Ground()) -> Mesh:
+    if isinstance(obstacle, Forest):
+        return forest_mesh(obstacle, ground)
     base = np.array([obstacle.x_m, obstacle.y_m, obstacle.z_m])
     if not isinstance(obstacle, Tree):
         corners = outline_corners(obstacle)
@@ -53,6 +61,56 @@ def obstacle_mesh(obstacle: Obstacle) -> Mesh:
     rings = [_ring(level * ROUND, (level + 1) * ROUND, ROUND) for level in range(len(levels) - 1)]
     return Mesh(np.concatenate([trunk.vertices, crown]),
                 np.concatenate([trunk.triangles, *(r + len(trunk.vertices) for r in rings)]))
+
+
+@lru_cache(maxsize=64)
+def forest_mesh(forest: Forest, ground: Ground, levels: int = 1) -> Mesh:
+    """Return the top and the sides of a forest, cut into pieces that follow uneven ground.
+
+    levels is the number of pieces from the bottom to the top of a side.
+    """
+    area = forest_area(forest)
+    if ground.heights is None:
+        pieces = area
+    else:
+        size = max(FOREST_CELL_M, np.sqrt(area.area / FOREST_CELLS))
+        x1, y1, x2, y2 = area.bounds
+        west, south = (v.ravel() for v in np.meshgrid(
+            np.arange(x1, x2 + size, size), np.arange(y1, y2 + size, size)))
+        pieces = shapely.intersection(area, shapely.box(west, south, west + size, south + size))
+    triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(pieces))
+    corners = shapely.get_coordinates(triangles).reshape(-1, 4, 2)[:, :3]
+    points, at = np.unique(corners.reshape(-1, 2).round(4), axis=0, return_inverse=True)
+    at = at.reshape(-1, 3)
+    at = at[(at != np.roll(at, 1, axis=1)).all(axis=1)]
+    # An edge of only one triangle lies on the outline, and there is a side below it.
+    edges = at[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+    _, first, count = np.unique(np.sort(edges, axis=1), axis=0, return_index=True, return_counts=True)
+    a, b = edges[first[count == 1]].T
+    base = ground.at(*points.T) * np.ones(len(points))
+    rings = [np.column_stack([points, base + forest.height_m * k / levels])
+             for k in range(levels, -1, -1)]
+    sides = [np.concatenate([np.column_stack([a + low, b + low, b + low - len(points)]),
+                             np.column_stack([a + low, b + low - len(points), a + low - len(points)])])
+             for low in len(points) * np.arange(1, levels + 1)]
+    return Mesh(np.concatenate(rings), np.concatenate([at, *sides]))
+
+
+@lru_cache(maxsize=32)
+def forest_shadow(forest: Forest, ground: Ground, azimuth_deg: float,
+                  elevation_deg: float) -> shapely.Geometry:
+    """Return the shadow of a forest on the ground as one shape, the ground under it included."""
+    mesh = forest_mesh(forest, ground, cast_levels(ground))
+    points = shadow(mesh, azimuth_deg, elevation_deg, ground)[:, :2]
+    triangles = shapely.polygons(points[mesh.triangles])
+    whole = shapely.union_all(triangles[shapely.area(triangles) > 1e-6])
+    # Take away the slits between pieces, and corners that nobody can see.
+    return whole.buffer(0.05, join_style="mitre").buffer(-0.05, join_style="mitre").simplify(0.05)
+
+
+def cast_levels(ground: Ground) -> int:
+    """Return how many pieces the side of a forest needs, so that its shadow bends with the ground."""
+    return 1 if ground.heights is None else FOREST_LEVELS
 
 
 def house_mesh(project: Project, surface: Surface) -> Mesh | None:

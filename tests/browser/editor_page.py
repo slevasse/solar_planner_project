@@ -27,8 +27,8 @@ def on_event(event):
 
 
 site_map(s.project, pd.Timestamp("2025-06-21 15:00", tz="Europe/Stockholm"), s.selected, "map",
-         on_event, {k: k for k in ("tools", "house", "building", "tree", "shape", "surface", "remove",
-                                   "hint", "hint_add", "hint_shape", "hint_selected", "sun",
+         on_event, {k: k for k in ("tools", "house", "building", "tree", "shape", "forest", "surface",
+                                   "remove", "hint", "hint_add", "hint_shape", "hint_selected", "sun",
                                    "night")}, "en")
 st.button("Run again")
 st.checkbox("Slow", key="slow")
