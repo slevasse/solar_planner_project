@@ -2,6 +2,7 @@
 
 from .analysis import Analysis, Simulated
 from .spread import yearly_spread
+from .weather import PVGIS_NAME
 from .words import Message, money, number, percent, text, translate
 
 GROUPS = {"tab_energy": ("production", "per_kwp", "shade", "self", "covered", "saving"),
@@ -84,7 +85,9 @@ def data_sources(a: Analysis | Simulated, language: str = "en") -> list[str]:
     if a.project.horizon_deg is None:
         lines.append(Message("no_terrain"))
     elif a.project.source_of("horizon_deg") == "data service":
-        lines.append(Message("source_terrain"))
+        # Only PVGIS gave terrain before the source was kept.
+        source = done.terrain.source if done.terrain else PVGIS_NAME
+        lines.append(Message("source_terrain" if source == PVGIS_NAME else "source_copernicus"))
     if isinstance(a, Simulated):
         return [translate(line, language) for line in lines]
     if any(n.key == "note_typical_use" for n in a.period.notes if isinstance(n, Message)):

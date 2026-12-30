@@ -375,3 +375,51 @@ def test_token_from_the_computer(app, monkeypatch):
     assert state.token_of(app.session_state.settings) == "FROM-ENV"
     app.session_state.settings.token = "TYPED"
     assert state.token_of(app.session_state.settings) == "TYPED"
+
+
+def test_where_the_terrain_comes_from(tmp_path, monkeypatch):
+    from pvviability.elevation import CopernicusSource
+    from pvviability.weather import PvgisSource
+
+    monkeypatch.setenv("PVVIABILITY_CACHE", str(tmp_path))
+    project = state.Project("Home", state.Location(59.33, 18.07), ())
+
+    def horizon(**settings):
+        return state.make_sources(project, state.Settings(**settings)).horizon
+
+    assert isinstance(horizon(), CopernicusSource)
+    assert isinstance(horizon(weather="open-meteo"), CopernicusSource)
+    assert isinstance(horizon(terrain="pvgis"), PvgisSource)
+    assert horizon(terrain="none") is None
+
+
+@pytest.mark.parametrize("terrain, other", [("copernicus", "pvgis"), ("pvgis", "copernicus")])
+def test_ways_around_missing_terrain(app, terrain, other):
+    from pvviability.weather import HorizonError
+    from pvviability.words import Message
+
+    fill_in(app)
+    app.session_state.settings.terrain = terrain
+    app.session_state.failure = HorizonError(Message("error_horizon", reason="No network."))
+    visit(app, "result")
+    assert "No network." in shown(app)
+    press(app, text(f"use_terrain_{other}"))
+    assert app.session_state.settings.terrain == other
+
+    app.session_state.job, app.session_state.failure = None, HorizonError("x")
+    visit(app, "result")
+    press(app, text("skip_terrain"))
+    assert app.session_state.settings.terrain == "none"
+
+
+def test_leaving_pvgis_keeps_the_terrain(app):
+    from pvviability.weather import WeatherError
+    from pvviability.words import Message
+
+    fill_in(app)
+    app.session_state.settings.terrain = "pvgis"
+    app.session_state.failure = WeatherError(Message("error_pvgis"))
+    visit(app, "result")
+    press(app, text("use_open_meteo"))
+    settings = app.session_state.settings
+    assert (settings.weather, settings.terrain) == ("open-meteo", "copernicus")

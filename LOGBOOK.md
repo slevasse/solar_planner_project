@@ -224,6 +224,17 @@ The owner asked for changes after trying the tool. They are in the specification
 | D131 | The four steps come from search results that agree with each other. The page says that the official instructions go first | ENTSO-E's help page refuses automatic reading. Someone must compare the steps with it before release | Developer |
 | D132 | A token stored on the computer as `ENTSOE_TOKEN` is used in the interface too, unless another is typed | The command line works this way, and the token does not have to be pasted each time. It is still never written to a file (D84) | Developer |
 
+### 30 December 2026: step 5, terrain without PVGIS
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D133 | The licence of Copernicus WorldDEM-30 allows everyone to use, adapt and share the data, free and without a time limit. The required credit line is in the README, the interface and the report | Read in full at its source on 30 December 2026. Produced using copernicus worlddem-30 © dlr e.v. 2010-2014 and © airbus defence and space gmbh 2014-2018 provided under copernicus by the european union and esa; all rights reserved. The README also carries the required sentence about liability | Developer |
+| D134 | The horizon is the average of seven rays for each of 48 directions, not the highest point within the direction | The highest point makes narrow peaks fill 7.5°. At Chamonix it gave an average of 19.9° instead of 19.0°, so it overstated the shade | Developer |
+| D135 | A missing tile counts as sea, except the tile with the site itself. Then the tool stops with a message | The free data has no tiles for some land, such as Armenia. A house is never in the sea, so a silent flat horizon would be wrong there | Developer |
+| D136 | The terrain setting has three choices: Copernicus, PVGIS or none. After a failure, the tool offers the other source as well as going on without | Neither service is always up. The two can also be compared this way | Developer |
+| D137 | Failures with the terrain are now translated in full | The Swedish interface showed them in English | Developer |
+| D138 | The tool reads the elevation files with about 60 lines of its own code, instead of the package rasterio that D114 chose | A trial of the container showed that rasterio needs a system library that small Linux systems lack, and its files do not install on macOS 13, nor on Intel Macs with macOS 14. The tool would not have started there at all. All tiles have one simple layout. On four real tiles, the cells are identical to those from GDAL. It also saves a download of 40 MB | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

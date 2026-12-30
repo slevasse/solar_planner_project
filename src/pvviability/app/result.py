@@ -17,6 +17,7 @@ from ..localtime import to_local
 from ..report import report_html
 from ..spread import KINDS
 from ..suggest import best_direction
+from ..cli import TERRAIN
 from ..weather import HorizonError, WeatherGapError
 from ..words import Message, money, translate
 from .state import bound, calculate, collect_job, explain, go_to, label_of, outdated, setting, t, with_file
@@ -291,10 +292,13 @@ def _failure() -> None:
         around("fill_gaps", accept_gaps=True)
     elif isinstance(error, HorizonError):
         st.write(explain(error))
-        around("skip_terrain", terrain=False)
+        other = "copernicus" if s.settings.terrain == "pvgis" else "pvgis"
+        around(f"use_terrain_{other}", terrain=other)
+        around("skip_terrain", terrain="none")
     elif key == "error_pvgis" and s.settings.weather == "pvgis":
         st.write(explain(error))
-        around("use_open_meteo", weather="open-meteo", terrain=False)  # both are from PVGIS
+        terrain = "copernicus" if s.settings.terrain == "pvgis" else s.settings.terrain
+        around("use_open_meteo", weather="open-meteo", terrain=terrain)
     elif key == "error_open_meteo" and s.settings.weather != "open-meteo":
         st.write(explain(error))
         around("skip_recent", recent=False)
@@ -304,5 +308,6 @@ def _failure() -> None:
         st.write(t("unexpected", error=f"{type(error).__name__}: {error}"))
     st.button(t("recalculate"), on_click=calculate)
     with st.expander(t("data_sources")):
-        setting(st.checkbox, "terrain", t("use_terrain"))
+        setting(st.radio, "terrain", t("use_terrain"), options=TERRAIN,
+            format_func=label_of("terrain_{}".format))
         setting(st.checkbox, "recent", t("use_recent"))

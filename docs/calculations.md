@@ -16,6 +16,7 @@ The code is in [irradiance.py](../src/pvviability/irradiance.py), [shading.py](.
 - **Sunlight:** hourly horizontal sunlight from PVGIS, without its terrain shade. It already contains the effect of clouds.
 - **On the tilted surface:** direct light by geometry, sky light with the Muneer model, and light reflected from the ground, which is assumed to reflect 20%.
 - **Direct shade:** a ray is followed from six points on every panel to the sun, every hour. Each obstacle on the way lets through its own share of the light. Terrain blocks everything.
+- **Terrain:** heights from Copernicus, in cells of 30 m out to 5.5 km and of 240 m out to 60 km. For each of 48 directions, seven rays go out from the ground at the site. Each finds the highest angle above the horizontal, lowered for the curve of the earth and the bending of light, and the seven are averaged. Land closer than 100 m is left out, because the heights there include the house itself and its neighbours.
 - **Sky shade:** the same rays towards every part of the sky give the share of sky light that is lost.
 - **Reflection:** the Martin and Ruiz model.
 - **Panel temperature:** the Faiman model, set from the panel's nominal operating temperature.
@@ -71,4 +72,6 @@ The verdict is "worth it" if at least 80% of the futures have a positive net pre
 | VA-5: shadow edges | Hand-calculated shadow of a box, within 5 cm | Passes |
 | VA-6: energy balance | Energy in equals energy out in every step | Passes |
 | VA-7: cost per kWh | Against PVGIS | Waiting for PVGIS |
+| VA-9: terrain | Made-up terrain with a known answer | Passes, within 0.5° |
+| VA-9: terrain | Against the PVGIS horizon, one flat and one mountain site | Waiting for PVGIS |
 | VA-8: cash flow | Three cases in an independent [spreadsheet](../validation/economics_cases.xlsx) | Passes |

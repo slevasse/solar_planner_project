@@ -14,9 +14,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from .analysis import Analysis, Simulated, Sources, analyse, simulate_production, with_terrain
+from .analysis import Analysis, Simulated, Sources, analyse, simulate_production, terrain_of, with_terrain
 from .conclusion import verdict_lines
 from .consumption import read_meter
+from .elevation import CopernicusSource
 from .layout import check_fit
 from .localtime import timezone_of, to_local
 from .open_meteo import OpenMeteoSource
@@ -34,6 +35,7 @@ from .weather import (
 from .words import money, number, percent, text
 
 LIFETIME_YEARS = 25
+TERRAIN = ("copernicus", "pvgis", "none")
 
 STAGE_LABELS = {
     "sunlight": "what the sunlight could give at rated power",
@@ -90,7 +92,9 @@ def main(argv: list[str] | None = None, source: WeatherSource | None = None,
               "Add --accept-gaps to fill them with the average of other years.",
               sep="\n", file=sys.stderr)
     except HorizonError as e:
-        print(f"Error: {e}\nAdd --no-horizon to leave hills and mountains out.", file=sys.stderr)
+        other = "copernicus" if args.terrain == "pvgis" else "pvgis"
+        print(f"Error: {e}\nAdd --terrain {other} to take the terrain "
+              "from another source, or --no-horizon to leave hills and mountains out.", file=sys.stderr)
     except (ProjectError, WeatherError, PriceError, RuleError, TableError) as e:
         print(f"Error: {e}", file=sys.stderr)
     except OSError as e:
@@ -182,7 +186,14 @@ def _sources(args: argparse.Namespace, source) -> Sources:
         weather = PvgisFile(args.weather_file)
     elif args.weather == "open-meteo":
         weather = source or OpenMeteoSource(cache)
-    return Sources(weather, None if args.no_horizon else pvgis)
+    return Sources(weather, _terrain_source(args, source))
+
+
+def _terrain_source(args: argparse.Namespace, source: HorizonSource | None) -> HorizonSource | None:
+    if args.no_horizon or args.terrain == "none":
+        return None
+    cache = args.cache or default_cache_dir(sys.platform, os.environ)
+    return source or (PvgisSource if args.terrain == "pvgis" else CopernicusSource)(cache)
 
 
 def _scene(project: Project, args: argparse.Namespace, source: HorizonSource, recent) -> int:
@@ -195,9 +206,9 @@ def _scene(project: Project, args: argparse.Namespace, source: HorizonSource, re
         print('Error: the 3D view needs Plotly. Install it with: python -m pip install plotly',
               file=sys.stderr)
         return 1
-    if project.horizon_deg is None and not args.no_horizon:
-        cache = args.cache or default_cache_dir(sys.platform, os.environ)
-        project = with_terrain(project, source or PvgisSource(cache))
+    terrain = _terrain_source(args, source)
+    if project.horizon_deg is None and terrain is not None:
+        project = with_terrain(project, terrain_of(project.location, terrain))
     html = scene_figure(project, args.date).to_html(include_plotlyjs=True, auto_play=False)
     args.out.write_text(html, encoding="utf-8")
     print(f"Saved the 3D view to {args.out}. Open it in a browser.")
@@ -248,6 +259,8 @@ def _parser() -> argparse.ArgumentParser:
     for command in (run, verdict, scene):
         command.add_argument("--cache", type=Path, metavar="DIR",
                              help="folder for downloaded data")
+        command.add_argument("--terrain", choices=TERRAIN, default=TERRAIN[0],
+                             help="where hills and mountains come from (default: copernicus)")
         command.add_argument("--no-horizon", action="store_true",
                              help="leave out shade from hills and mountains")
     for command in (run, verdict):

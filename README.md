@@ -76,7 +76,8 @@ pvviability scene examples/stockholm_shaded.json --date 2026-06-21 --out scene.h
 | `--weather-file FILE` | Use hourly data downloaded from the PVGIS website, with slope 0 and radiation components |
 | `--cache DIR` | Keep downloaded weather in another folder |
 | `--accept-gaps` | Fill weather gaps over 3 hours with the average of other years |
-| `--no-horizon` | Leave out shade from hills and mountains |
+| `--terrain pvgis` | Take the terrain from PVGIS instead of Copernicus. `none` leaves it out |
+| `--no-horizon` | Leave out shade from hills and mountains, like `--terrain none` |
 
 ## Validation against PVGIS
 
@@ -97,7 +98,7 @@ A project is one JSON file. See [examples/stockholm.json](examples/stockholm.jso
 - `obstacles` is optional. See [examples/stockholm_shaded.json](examples/stockholm_shaded.json). Each has a `kind`: `building`, `tree` or `shape`. Positions are in metres from a point you choose, with `x_m` to the east and `y_m` to the north. The same goes for a surface, whose position is the middle of its lowest edge.
 - `transparency_pct` runs from 0 (blocks all light) to 100 (no effect), as one number or as twelve for January to December.
 - `growth_m_per_year` makes a tree grow. Only the verdict counts it.
-- `horizon_deg` is optional: the height of the terrain in degrees, at equal steps clockwise from north. Without it, the terrain comes from PVGIS.
+- `horizon_deg` is optional: the height of the terrain in degrees, at equal steps clockwise from north. Without it, the terrain is calculated from Copernicus heights.
 - `rows` splits the panels into rows. Add `row_spacing_m` for free-standing rows on flat ground, measured from the front of one row to the front of the next.
 - `roof_width_m` and `roof_length_m` are optional sizes of the roof across and up the slope. With both, the tool checks that the panels fit.
 - `per_panel` under `inverter` is `true` for optimisers or microinverters. Otherwise the panels of a surface form one string, and shaded panels can hold back the rest.
@@ -112,7 +113,8 @@ When the tool saves a project, it writes out every value and lists the ones you 
 
 ## Data sources
 
-- Sunlight, weather and terrain: PVGIS, European Commission, Joint Research Centre.
+- Sunlight and weather: PVGIS, European Commission, Joint Research Centre. It is also the second source for terrain.
+- Terrain: calculated by this tool from [Copernicus GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved". The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
 - Recent sunlight and weather: [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0, with sunlight from EUMETSAT CM SAF SARAH-3 and weather from the Copernicus Climate Change Service.
 - Typical household: house SFH11 in [WPuQ](https://zenodo.org/records/5642902) by Schlemminger and others, CC BY 4.0, scaled.
 - Typical price pattern: averaged ratios derived from [Ember](https://ember-energy.org/data/european-wholesale-electricity-price-data/), CC BY 4.0, based on ENTSO-E.

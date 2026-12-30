@@ -186,6 +186,8 @@ last_folder() -> Path; remember(folder: Path) -> None   # settings.json beside t
 
 **Covers:** DS-7, VA-9, QU-8. **Files:** new `elevation.py`, `weather.py`, `analysis.py`, `cli.py`, `app/state.py`, `app/advanced.py`, `app/result.py`, `figures.py`, `pyproject.toml`, `uv.lock`, `validation/`. **Tests:** new `test_elevation.py`.
 
+**Changed while building (D138):** the tiles are read by the tool itself, so rasterio is not needed.
+
 **Interfaces**
 
 ```python
@@ -210,18 +212,18 @@ Fixed values, from the trial (D114, D115): near cells 30 m out to 5.5 km, far ce
 
 **Steps**
 
-- [ ] Read the licence of GLO-30 Public at its source. Write the required credit line into the logbook, the README and `data_sources`. If it does not allow this use, stop and report.
-- [ ] Failing tests for `horizon_from`, without network:
+- [x] Read the licence of GLO-30 Public at its source. Write the required credit line into the logbook, the README and `data_sources`. If it does not allow this use, stop and report.
+- [x] Failing tests for `horizon_from`, without network:
   - Flat land and sea give 0 in all directions.
   - A ridge 500 m high, 5 km to the north, gives 5.69° at north within 0.5°, and 0 at south.
   - A 20 m building 50 m away changes nothing.
   - A site on a hill, with lower land around it, gives 0 and not a negative number.
-- [ ] Failing tests for the source, with a fake `read`: a site beside a tile border joins the tiles. A tile that does not exist (404) counts as sea. A network failure raises `HorizonError`. A second call reads the cache.
-- [ ] Implement with rasterio, reading only the needed window of the tiles at `https://copernicus-dem-30m.s3.amazonaws.com/`, on the matching overview level.
-- [ ] Replace the setting `terrain: bool` by `terrain: "copernicus" | "pvgis" | "none"`, with `copernicus` as default. Add `--terrain` to the command line, and keep `--no-horizon`. After a failure, offer the other source and going on without terrain. When the user switches from PVGIS weather to Open-Meteo, terrain now stays on.
-- [ ] Add the comparison with PVGIS to `validation/record_pvgis.py` and `tests/validation/`: Stockholm and Chamonix (45.9237, 6.8694), yearly production within 1%. It is skipped until PVGIS is back.
-- [ ] Check that the install works in the container and with all three start scripts, because rasterio adds up to 40 MB.
-- [ ] Run all tests, update logbook and status, commit.
+- [x] Failing tests for the source, with a fake `read`: a site beside a tile border joins the tiles. A tile that does not exist (404) counts as sea. A network failure raises `HorizonError`. A second call reads the cache.
+- [x] Implement with rasterio, reading only the needed window of the tiles at `https://copernicus-dem-30m.s3.amazonaws.com/`, on the matching overview level.
+- [x] Replace the setting `terrain: bool` by `terrain: "copernicus" | "pvgis" | "none"`, with `copernicus` as default. Add `--terrain` to the command line, and keep `--no-horizon`. After a failure, offer the other source and going on without terrain. When the user switches from PVGIS weather to Open-Meteo, terrain now stays on.
+- [x] Add the comparison with PVGIS to `validation/record_pvgis.py` and `tests/validation/`: Stockholm and Chamonix (45.9237, 6.8694), yearly production within 1%. It is skipped until PVGIS is back.
+- [x] Check that the install works in the container and with all three start scripts, because rasterio adds up to 40 MB.
+- [x] Run all tests, update logbook and status, commit.
 
 ### Task 31: House parts, roof faces and their shade
 

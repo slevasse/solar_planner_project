@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from .. import library
+from ..cli import TERRAIN
 from ..inputs import from_rules, in_words, unit_of
 from ..project import (
     CONTRACTS, COUNTRIES, STRATEGIES, Battery, PeakFee, ProjectError, Surface, check_project, value_of)
@@ -266,7 +267,8 @@ def _data_sources() -> None:
                      setattr(s.settings, "last_year", new[1])),
         min_value=PVGIS_YEARS[0], max_value=PVGIS_YEARS[1])
     setting(st.checkbox, "accept_gaps", t("accept_gaps"))
-    setting(st.checkbox, "terrain", t("use_terrain"))
+    setting(st.radio, "terrain", t("use_terrain"), options=TERRAIN,
+            format_func=label_of("terrain_{}".format), help=t("terrain_help"))
     if energy_only():
         return
     setting(st.checkbox, "recent", t("use_recent"))

@@ -85,13 +85,29 @@ def test_own_horizon_replaces_the_download(capsys, tmp_path):
     assert "3° to 7° (user)" in capsys.readouterr().out
 
 
+def test_terrain_source_can_be_chosen(tmp_path):
+    from pvviability.cli import _parser, _sources
+    from pvviability.elevation import CopernicusSource
+    from pvviability.weather import PvgisSource
+
+    def horizon(*options):
+        args = _parser().parse_args([*RUN, "--cache", str(tmp_path), *options])
+        return _sources(args, None).horizon
+
+    assert isinstance(horizon(), CopernicusSource)
+    assert isinstance(horizon("--weather", "open-meteo"), CopernicusSource)
+    assert isinstance(horizon("--terrain", "pvgis"), PvgisSource)
+    assert horizon("--terrain", "none") is None and horizon("--no-horizon") is None
+
+
 def test_missing_horizon_is_explained(capsys):
     class NoHorizon(FakeSource):
         def fetch_horizon(self, location):
             raise WeatherError("PVGIS could not be reached.")
 
     assert main(RUN, source=NoHorizon()) == 1
-    assert "--no-horizon" in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert "--no-horizon" in said and "--terrain pvgis" in said
 
 
 def test_year_to_year_spread_needs_two_years(capsys):

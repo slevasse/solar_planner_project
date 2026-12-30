@@ -6,12 +6,12 @@
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 79 | 2 | 7 | 7 | 95 |
+| Must | 80 | 2 | 7 | 6 | 95 |
 | Should | 11 | 3 | 0 | 1 | 15 |
 | Could | 2 | 0 | 0 | 1 | 3 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
-| Validation | 4 | 0 | 4 | 1 | 9 |
-| **All** | 110 | 5 | 11 | 10 | 136 |
+| Validation | 4 | 0 | 5 | 0 | 9 |
+| **All** | 111 | 5 | 12 | 8 | 136 |
 
 The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. After them, what remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
@@ -74,7 +74,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | DS-4 | Done | Stored in UTC, and shown in local time in the CSV file, the gap messages and the 3D view |  |
 | DS-5 | Done | Gaps are reported, filled or refused | |
 | DS-6 | Done | Cached with source, database and date | |
-| DS-7 | Missing | Terrain comes from PVGIS only, so it is unavailable while PVGIS is offline | 30 |
+| DS-7 | Done | Calculated from Copernicus GLO-30 in 1 to 2 seconds, tried at four real places. PVGIS is the second source |  |
 
 ## Production and shading
 
@@ -193,4 +193,4 @@ The tool is complete from address to verdict, in the browser and on the command 
 | VA-6 | Done | Every step balances, with random data at 60 and 15 minutes |  |
 | VA-7 | Built, not proven | Tests written, no PVGIS data yet | 6 |
 | VA-8 | Done | Three cases in an independent spreadsheet, within 0.1% |  |
-| VA-9 | Missing | The comparison with PVGIS waits for the service | 30 |
+| VA-9 | Built, not proven | Passes for made-up terrain with known answers. The comparison with PVGIS waits for the service | 24 |

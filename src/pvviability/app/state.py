@@ -15,6 +15,7 @@ import streamlit as st
 
 from ..analysis import Sources, analyse, simulate_production
 from ..cli import default_cache_dir
+from ..elevation import CopernicusSource
 from ..jobs import Job
 from ..localtime import timezone_of
 from ..open_meteo import OpenMeteoSource
@@ -40,7 +41,7 @@ class Settings:
     first_year: int = PVGIS_YEARS[0]
     last_year: int = PVGIS_YEARS[1]
     accept_gaps: bool = False
-    terrain: bool = True
+    terrain: str = "copernicus"  # or "pvgis" or "none"
     recent: bool = True
     prices: str = "bill"  # or "entsoe" or "file"
     price_file: bytes | None = None
@@ -221,7 +222,8 @@ def make_sources(project: Project, settings: Settings) -> Sources:
     elif settings.prices == "file" and settings.price_file:
         prices = with_file(settings.price_file, "prices.csv", lambda path: read_prices(
             path, timezone_of(project.location), settings.price_unit))
-    return Sources(weather, pvgis if settings.terrain else None,
+    terrain = {"copernicus": CopernicusSource(cache), "pvgis": pvgis}.get(settings.terrain)
+    return Sources(weather, terrain,
                    recent if settings.recent else None, market, prices)
 
 

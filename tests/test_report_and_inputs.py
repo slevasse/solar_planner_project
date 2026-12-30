@@ -15,6 +15,7 @@ from pvviability.places import likely_zone  # noqa: E402
 from pvviability.project import (  # noqa: E402
     Battery, Building, Finance, PeakFee, ProjectError, Shape, Tree)
 from pvviability.report import report_html  # noqa: E402
+from pvviability.weather import HorizonData  # noqa: E402
 from pvviability.words import texts, translate  # noqa: E402
 
 FULL = replace(
@@ -56,6 +57,18 @@ def test_report_lists_every_input_and_source(result, language):
     for rule in result.rules.applied(result.project.finance.start_date).values():
         assert rule["source"] in shown
     assert "<b>&" not in html and "Home <b>&" in shown  # the user's text is never run as code
+
+
+@pytest.mark.parametrize("source, words", [
+    ("PVGIS 5.3", "Joint Research Centre"), ("Copernicus GLO-30", "all rights reserved")])
+def test_the_terrain_is_credited(source, words):
+    class Terrain:
+        def fetch_horizon(self, location):
+            return HorizonData((0.0, 5.0), source, "2026-12-30")
+
+    done = simulate_production(FULL, Sources(Weather(), Terrain()), (2021, 2021))
+    assert done.terrain.source == source
+    assert any(words in line for line in data_sources(done))
 
 
 def test_report_can_compare(result):

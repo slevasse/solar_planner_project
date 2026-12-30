@@ -12,12 +12,12 @@ from .economics import CashFlow
 from .matching import Period, build_period, with_battery
 from .prices import PriceSource
 from .production import ProductionResult, simulate
-from .project import Obstacle, Project, ProjectError, Tree, check_project
+from .project import Location, Obstacle, Project, ProjectError, Tree, check_project
 from .rules import Rules, load_rules
 from .value import YearlyValue, yearly_value
 from .verdict import Scenario, Verdict, judge
 from .weather import (
-    Gap, HorizonError, HorizonSource, WeatherData, WeatherError, WeatherSource, fill_gaps)
+    Gap, HorizonData, HorizonError, HorizonSource, WeatherData, WeatherError, WeatherSource, fill_gaps)
 from .words import Message
 
 GROWTH_WEATHER_YEARS = 3
@@ -47,6 +47,7 @@ class Simulated:
     years: tuple[int, int]
     production: ProductionResult
     warnings: tuple[str, ...]
+    terrain: HorizonData | None = None  # as downloaded. None: left out, or the user's own
 
     @property
     def simulated(self) -> "Simulated":
@@ -82,12 +83,14 @@ def simulate_production(project: Project, sources: Sources, years: tuple[int, in
     warnings = check_project(project)
     progress(0.05, "weather")
     weather = sources.long_term.fetch(project.location, *years)
+    terrain = None
     if project.horizon_deg is None and sources.horizon is not None:
-        project = with_terrain(project, sources.horizon)
+        terrain = terrain_of(project.location, sources.horizon)
+        project = with_terrain(project, terrain)
     frame, gaps = fill_gaps(weather.frame, *years, accept_long=accept_gaps)
     progress(0.25, "production")
     return Simulated(project, weather, frame, gaps, years, simulate(project, frame),
-                     tuple(warnings))
+                     tuple(warnings), terrain)
 
 
 def analyse(project: Project, sources: Sources, years: tuple[int, int],
@@ -157,10 +160,13 @@ def grown(obstacle: Obstacle, years: float) -> Obstacle:
                    crown_diameter_m=obstacle.crown_diameter_m * (crown + more) / crown)
 
 
-def with_terrain(project: Project, source: HorizonSource) -> Project:
+def terrain_of(location: Location, source: HorizonSource) -> HorizonData:
     try:
-        horizon = source.fetch_horizon(project.location)
+        return source.fetch_horizon(location)
     except WeatherError as e:
-        raise HorizonError(f"{Message('error_horizon')} {e}") from e
-    return replace(project, horizon_deg=horizon.heights_deg,
+        raise HorizonError(Message("error_horizon", reason=e)) from e
+
+
+def with_terrain(project: Project, terrain: HorizonData) -> Project:
+    return replace(project, horizon_deg=terrain.heights_deg,
                    sources=project.sources | {"horizon_deg": "data service"})
