@@ -162,8 +162,13 @@ The requirements specification and the step 1 plan were written on this date. Th
 | D101 | Downloads get their language and project when the page is drawn, not when the button is pressed | Streamlit makes the file outside the session, so the report, the hours and the project file never arrived in a real browser. The tests without a browser had not shown it. A test now forbids the pattern | Developer |
 | D102 | The tool itself checks for unfinished rows in the obstacle tables. No column is marked as required in Streamlit | Streamlit drops a row that lacks a required value without saying so. The result then lacked the shade of that tree or building. Now the message names the row and what is missing. Blank rows are skipped | Developer |
 
+### 30 December 2026: publishing
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D103 | slevasse maintains the Swedish rule file (answers Q5) | EC-12 asks for a named person | Owner |
+| D104 | Commits carry GitHub's no-reply address. The 26 commits made before the first push were rewritten, so their IDs changed | The repository is public, and GitHub refused a push that would show a private address. Nothing had been published, so nobody was affected | Owner |
+
 ## Waiting for the owner
 
-| No. | Question | Proposed answer |
-| --- | --- | --- |
-| Q5 | Who maintains the Swedish rule file? EC-12 asks for a named person | You, unless someone else takes it on |
+Nothing at the moment.

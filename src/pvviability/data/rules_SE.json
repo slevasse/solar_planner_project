@@ -2,7 +2,7 @@
   "country": "Sweden",
   "currency": "SEK",
   "last_checked": "2026-12-29",
-  "maintainer": "Not named yet",
+  "maintainer": "slevasse (GitHub)",
   "note": "Exported electricity earns no tax reduction since 1 January 2026, lag (2025:539).",
   "rules": {
     "vat_pct": [

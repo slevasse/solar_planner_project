@@ -6,12 +6,12 @@
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 72 | 3 | 6 | 1 | 82 |
+| Must | 73 | 2 | 6 | 1 | 82 |
 | Should | 10 | 3 | 0 | 1 | 14 |
 | Could | 2 | 0 | 0 | 0 | 2 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
 | Validation | 4 | 0 | 4 | 0 | 8 |
-| **All** | 102 | 6 | 10 | 2 | 120 |
+| **All** | 103 | 5 | 10 | 2 | 120 |
 
 The tool is complete from address to verdict, in the browser and on the command line. What remains before a release needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
@@ -113,7 +113,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | EC-9 | Done | 1,000 outcomes or more, the same every time |  |
 | EC-10 | Done | Separate growth rates |  |
 | EC-11 | Done | Negative prices cost money, and exports can be stopped |  |
-| EC-12 | Partly | Age warning works. No maintainer named yet, see Q5 in the logbook | 24 |
+| EC-12 | Done | Age warning works. slevasse maintains the Swedish file (D103) | 24 |
 | EC-13 | Done | Asked for in the last step of the setup |  |
 | EC-14 | Done | Any number of peak-power fees, entered by the user |  |
 
