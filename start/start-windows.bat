@@ -6,6 +6,8 @@ set "UV_VERSION=0.14.0"
 if not exist ".uv\uv.exe" (
     echo First start: downloading what is needed. This takes a few minutes.
     set "UV_UNMANAGED_INSTALL=%CD%\.uv"
+    rem Windows PowerShell cannot load its modules when it inherits the path of PowerShell 7.
+    set "PSModulePath="
     powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/%UV_VERSION%/install.ps1 | iex"
 )
 if not exist ".uv\uv.exe" (

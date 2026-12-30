@@ -6,12 +6,12 @@
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 73 | 2 | 6 | 1 | 82 |
+| Must | 74 | 1 | 6 | 1 | 82 |
 | Should | 10 | 3 | 0 | 1 | 14 |
 | Could | 2 | 0 | 0 | 0 | 2 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
 | Validation | 4 | 0 | 4 | 0 | 8 |
-| **All** | 103 | 5 | 10 | 2 | 120 |
+| **All** | 104 | 4 | 10 | 2 | 120 |
 
 The tool is complete from address to verdict, in the browser and on the command line. What remains before a release needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
@@ -152,7 +152,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | QU-9 | Partly | Automatic tests exist. No PVGIS responses stored yet | 6 |
 | QU-10 | Done | Terms explained, in English and Swedish. A few built-in words of Streamlit stay in English |  |
 | QU-11 | Done | Everything is calculated locally | |
-| OS-1 | Partly | Licence in place. Not published | 24 |
+| OS-1 | Done | Licence in place. Published on GitHub on 30 December 2026 | 24 |
 | OS-2 | Done | All 49 packages are compatible, checked by a script |  |
 | OS-3 | Built, not proven | Start scripts for three systems. Only the Linux one has been run | 24 |
 | OS-4 | Done | No paid service or ads | |

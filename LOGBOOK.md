@@ -168,6 +168,7 @@ The requirements specification and the step 1 plan were written on this date. Th
 | --- | --- | --- | --- |
 | D103 | slevasse maintains the Swedish rule file (answers Q5) | EC-12 asks for a named person | Owner |
 | D104 | Commits carry GitHub's no-reply address. The 26 commits made before the first push were rewritten, so their IDs changed | The repository is public, and GitHub refused a push that would show a private address. Nothing had been published, so nobody was affected | Owner |
+| D105 | The Windows start script clears `PSModulePath` before it runs the uv installer | The script failed on GitHub's Windows computer. Likely cause, not yet confirmed: Windows PowerShell inherits the module path of PowerShell 7 and then cannot run `Get-ExecutionPolicy`, which the installer needs | Developer |
 
 ## Waiting for the owner
 
