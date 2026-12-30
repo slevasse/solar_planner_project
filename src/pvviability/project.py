@@ -271,6 +271,7 @@ class Project:
     obstacles: tuple[Obstacle, ...] = ()
     # Height of the terrain in degrees, at equal steps clockwise from north.
     horizon_deg: tuple[float, ...] | None = None
+    goal: str = "verdict"  # or "energy": only sunlight and electricity, and nothing about money
     country: str = "SE"  # whose tax rules apply. "other" means the user enters them
     price_year: int = 2025  # the year whose sun, use and prices are compared hour by hour
     household: Household | None = None
@@ -286,6 +287,11 @@ class Project:
         if s.kwp is not None:
             return s.kwp
         return s.panel_count * self.panel.power_w / 1000
+
+    def surface_area_m2(self, s: Surface) -> float:
+        """Return the area of the panels themselves, without gaps."""
+        return (self.surface_kwp(s) * 1000 / self.panel.power_w
+                * self.panel.length_m * self.panel.width_m)
 
     @property
     def total_kwp(self) -> float:
@@ -313,6 +319,8 @@ class Project:
         default = next(f.default for f in fields(owner) if f.name == name)
         return "default" if default is not MISSING and getattr(owner, name) == default else "user"
 
+
+GOALS = ("verdict", "energy")
 
 # The parts of a project file that are one group of values.
 _SECTIONS = {
@@ -381,7 +389,7 @@ def load_project(path: Path) -> Project:
         obstacles=tuple(_build_obstacle(o, f"obstacles[{i}]")
                         for i, o in enumerate(raw.get("obstacles", []))),
         horizon_deg=_tuples(raw.get("horizon_deg")),
-        **{name: raw[name] for name in ("country", "price_year") if name in raw},
+        **{name: raw[name] for name in ("goal", "country", "price_year") if name in raw},
         **sections)
     project.sources.update(_read_sources(raw, _source_fields(project)))
     return project
@@ -449,7 +457,9 @@ def check_project(project: Project) -> list[str]:
             raise ProjectError("horizon_deg must be a list of heights in degrees.")
         for height in project.horizon_deg:
             _check_number("horizon_deg", height, 0, below=90)
-    return warnings + _check_money(project)
+    if project.goal not in GOALS:
+        raise ProjectError(f"goal must be one of: {', '.join(GOALS)}.")
+    return warnings if project.goal == "energy" else warnings + _check_money(project)
 
 
 def _check_money(project: Project) -> list[str]:

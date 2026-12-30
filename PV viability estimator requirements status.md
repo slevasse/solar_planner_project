@@ -6,12 +6,12 @@
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 74 | 6 | 6 | 9 | 95 |
+| Must | 77 | 4 | 6 | 8 | 95 |
 | Should | 10 | 3 | 0 | 2 | 15 |
 | Could | 2 | 0 | 0 | 1 | 3 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
 | Validation | 4 | 0 | 4 | 1 | 9 |
-| **All** | 104 | 9 | 10 | 13 | 136 |
+| **All** | 107 | 7 | 10 | 12 | 136 |
 
 The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. After them, what remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
@@ -58,7 +58,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | UX-5 | Done | Verdict in plain words, with its uncertainty |  |
 | UX-6 | Missing | Needs five real people. A script for the test is in the [release checklist](docs/release-checklist.md) | 24 |
 | UX-7 | Partly | An automatic check finds one problem, inside Streamlit's date field. Screen reader and keyboard not tested | 24, 36 |
-| UX-8 | Partly | The command `run` does this. The interface always asks for use and cost | 26 |
+| UX-8 | Done | Chosen above the steps. Switching keeps every value |  |
 | UX-9 | Missing | The 3D view is on another page | 33 |
 | UX-10 | Missing | The map shows a marker only | 32, 33 |
 | UX-11 | Missing | | 35 |
@@ -88,7 +88,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | PR-6 | Done | Searches for the direction and pitch that save most |  |
 | PR-7 | Done | Checked with margins and gaps, and drawn on the roof |  |
 | PR-8 | Done | Warning, with advice to ask an electrician |  |
-| PR-9 | Partly | Calculated for each surface, but not kept in the result | 26 |
+| PR-9 | Done | For each surface and hour, with and without shade |  |
 | SH-1 | Built, not proven | Downloaded automatically, and replaced by the user's own values. Not yet tried on a real PVGIS reply | 6 |
 | SH-2 | Done | Buildings, trees and custom shapes | |
 | SH-3 | Done | Transparency from 0 to 100% | |
@@ -147,7 +147,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | VI-13 | Done | Up to four saved projects |  |
 | VI-14 | Done | All key numbers in the command-line report |  |
 | VI-15 | Done | CSV of every step, and a report with every input and source |  |
-| VI-16 | Missing | The loss plot starts at the panels' rated power and calls it "Sunlight on the panels". The real sunlight is about 4.5 times higher | 26 |
+| VI-16 | Done | Large numbers, a plot by month, the report, the command `run` and its CSV file |  |
 | VI-17 | Missing | The command `run` prints a standard deviation for the year | 27 |
 | VI-18 | Missing | Only the share of positive outcomes is shown | 27 |
 | VI-19 | Missing | Flat ground, with the horizon as a line around it | 34 |

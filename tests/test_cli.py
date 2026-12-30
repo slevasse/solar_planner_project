@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -105,9 +106,10 @@ def test_csv(tmp_path):
     f = tmp_path / "o.csv"
     assert main([*RUN, "--csv", str(f)], source=FakeSource()) == 0
     lines = f.read_text().splitlines()
-    assert lines[0] == "time_utc,time_local,production_kwh"
+    assert lines[0] == ("time_utc,time_local,production_kwh,"
+                        "sunlight_open_kwh,sunlight_kwh")
     assert len(lines) == 8761
-    assert lines[1] == "2023-01-01T00:10:00Z,2023-01-01T01:10:00+01:00,0.0000"
+    assert lines[1] == "2023-01-01T00:10:00Z,2023-01-01T01:10:00+01:00,0.0000,0.0000,0.0000"
     assert any(line.startswith("2023-07-01T10:10:00Z,2023-07-01T12:10:00+02:00,")
                for line in lines)
 
@@ -217,3 +219,20 @@ def test_meter_file_goes_into_the_project(capsys, tmp_path):
     assert main(["verdict", str(out), *VERDICT[2:]], source=FakeSource(),
                 recent=FakeSource()) == 0
     assert "4,380 kWh over 365 days" in capsys.readouterr().out
+
+
+def test_run_tells_how_much_sunlight_arrives(capsys):
+    assert main([*RUN, "--no-horizon"], source=FakeSource()) == 0
+    out = capsys.readouterr().out
+    for part in ("Sunlight on the panels:", "kWh per m2", "Turned into electricity:",
+                 "at rated power"):
+        assert part in out
+
+
+def test_verdict_on_an_energy_only_project(capsys, tmp_path):
+    raw = json.loads(Path(EXAMPLE).with_name("stockholm_verdict.json").read_text("utf-8"))
+    file = tmp_path / "energy.json"
+    file.write_text(json.dumps(raw | {"goal": "energy"}), "utf-8")
+    assert main(["verdict", str(file), "--years", "2022-2023", "--no-horizon",
+                 "--no-recent-year"], source=FakeSource()) == 0
+    assert "Verdict:" in capsys.readouterr().out

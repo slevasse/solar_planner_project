@@ -1,10 +1,11 @@
 """The key numbers of a result (VI-14) and its data sources, for the interface and the report."""
 
-from .analysis import Analysis
+from .analysis import Analysis, Simulated
 from .words import Message, money, number, percent, text, translate
 
 GROUPS = {"tab_energy": ("production", "per_kwp", "shade", "self", "covered", "saving"),
           "tab_money": ("cost", "npv", "payback", "payback_interest", "irr", "lcoe", "battery")}
+ENERGY = ("received", "received_m2", "after_shade", "production", "per_kwp", "conversion")
 
 
 def key_numbers(a: Analysis, language: str = "en") -> dict[str, str]:
@@ -40,7 +41,26 @@ def key_numbers(a: Analysis, language: str = "en") -> dict[str, str]:
     return numbers
 
 
-def data_sources(a: Analysis, language: str = "en") -> list[str]:
+def energy_numbers(done: Simulated, language: str = "en") -> dict[str, str]:
+    """Return the numbers of an energy-only run for an average year, in the order of ENERGY."""
+    result = done.production
+    years = result.ac_kwh.index.year.nunique()
+    received = result.received().sum() / years
+    delivered = result.ac_kwh.sum() / years
+
+    def kwh(x, unit="kWh"):
+        return f"{number(float(x), language)}\u00a0{unit}"
+
+    return {
+        "received": kwh(received["open"]),
+        "received_m2": kwh(received["open"] / sum(result.area_m2), "kWh/m²"),
+        "after_shade": kwh(received["shaded"]),
+        "production": kwh(delivered),
+        "per_kwp": kwh(delivered / done.project.total_kwp),
+        "conversion": percent(result.conversion, language, 1)}
+
+
+def data_sources(a: Analysis | Simulated, language: str = "en") -> list[str]:
     """Name every source behind the result (DS-1)."""
     done, (first, last) = a.simulated, a.simulated.years
     missing = sum(g.hours for g in done.gaps)
@@ -52,6 +72,8 @@ def data_sources(a: Analysis, language: str = "en") -> list[str]:
         lines.append(Message("no_terrain"))
     elif a.project.source_of("horizon_deg") == "data service":
         lines.append(Message("source_terrain"))
+    if isinstance(a, Simulated):
+        return [translate(line, language) for line in lines]
     if any(n.key == "note_typical_use" for n in a.period.notes if isinstance(n, Message)):
         lines.append(Message("source_household"))
     lines += a.period.sources

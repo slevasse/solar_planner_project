@@ -63,7 +63,8 @@ def all_inputs(project: Project, rules: Rules | None = None, language: str = "en
         return text(key, language, **values)
 
     rows = [_row(project, t("section_project"), "project", name, rules, language)
-            for name in ("country", "price_year", "horizon_deg")]
+            for name in (("horizon_deg",) if project.goal == "energy" else
+                         ("country", "price_year", "horizon_deg"))]
 
     def add(title, group, path, owner):
         for f in fields(owner):
@@ -76,7 +77,8 @@ def all_inputs(project: Project, rules: Rules | None = None, language: str = "en
         add(f"{t('surfaces')}: {s.name}", "surfaces", f"surfaces[{i}]", s)
     for i, o in enumerate(project.obstacles):
         add(f"{t(KINDS[type(o)])}: {o.name}", "obstacles", f"obstacles[{i}]", o)
-    for section in _SECTIONS:
+    energy_only = ("panel", "inverter", "losses")
+    for section in energy_only if project.goal == "energy" else _SECTIONS:
         if (owner := getattr(project, section)) is not None:
             add(t(f"section_{section}"), section, section, owner)
     return rows

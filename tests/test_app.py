@@ -62,6 +62,18 @@ def fill_in(at, language="en"):
     return at
 
 
+def fill_in_energy(at):
+    field(at, text("goal")).set_value("energy").run()
+    field(at, "Latitude").set_value(59.33).run()
+    field(at, "Longitude").set_value(18.07).run()
+    press(at, "Next")
+    press(at, text("south"))
+    press(at, f"{text('pitch_medium')}  \n27°")
+    press(at, "Next")
+    field(at, text("size_panels")).set_value(20).run()
+    return at
+
+
 def finish(at):
     if at.session_state.job is not None:
         at.session_state.job.wait(60)
@@ -202,3 +214,56 @@ def test_every_page_opens_with_a_finished_project(app):
     for page in app.sidebar.radio[0].options:
         app.sidebar.radio[0].set_value(page)
         assert not app.run().exception, page
+
+
+def test_energy_only_run(app):
+    fill_in_energy(app)
+    assert not app.exception
+    steps = [r for r in app.radio if r.label == text("page_setup")][0].options
+    assert len(steps) == 3 and text("main_fuse") not in [x.label for x in app.number_input]
+    press(app, "Calculate")
+    finish(app)
+    assert not app.exception and app.session_state.failure is None
+    labels = [m.label for m in app.metric]
+    assert labels[:3] == [text(f"number_{n}") for n in ("received", "received_m2", "after_shade")]
+    assert text("number_npv") not in labels and "Net present value" not in shown(app)
+    for page in state.PAGES:
+        visit(app, page)
+        assert not app.exception, page
+    visit(app, "advanced")
+    assert text("section_finance") not in [e.label for e in app.expander]
+
+
+def test_switching_goal_keeps_values(app):
+    fill_in(app)
+    assert app.session_state.project.finance.installed_cost == 120000
+    field(app, text("goal")).set_value("energy").run()
+    assert app.session_state.step == 2 and not app.exception  # the step "Cost" is gone
+    field(app, text("goal")).set_value("verdict").run()
+    assert app.session_state.project.finance.installed_cost == 120000
+    assert app.session_state.project.household.yearly_kwh == 15000
+
+
+def test_switching_goal_marks_the_result_as_old(app):
+    fill_in(app)
+    press(app, "Calculate")
+    finish(app)
+    visit(app, "setup")
+    field(app, text("goal")).set_value("energy").run()
+    visit(app, "result")
+    assert text("outdated") in shown(app) and not app.exception
+
+
+def test_comparing_with_an_energy_only_project(app):
+    fill_in(app)
+    press(app, "Save")
+    press(app, "Duplicate")
+    field(app, text("goal")).set_value("energy").run()
+    press(app, "Save")
+    visit(app, "compare")
+    app.multiselect[0].set_value(["My home", "My home (copy)"]).run()
+    press(app, "Calculate")
+    app.session_state.compare_job.wait(60)
+    app.run()
+    assert not app.exception and len(app.table) == 1
+    assert text("compare_energy") in shown(app)

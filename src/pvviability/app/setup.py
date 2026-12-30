@@ -12,15 +12,16 @@ from .. import places
 from ..consumption import read_meter
 from ..layout import check_fit, roof_from_corners, suggest_rows
 from ..localtime import timezone_of
-from ..project import CONTRACTS, Battery, ProjectError, check_project
+from ..project import CONTRACTS, GOALS, Battery, ProjectError, check_project
 from ..tables import TableError, read_table
 from ..words import number, translate
 from . import pictures
 from .state import (
-    bound, calculate, choose_place, edit, explain, label_of, missing, place_changed, project_input,
+    bound, calculate, choose_place, edit, energy_only, explain, label_of, missing, place_changed, project_input,
     t, with_file)
 
 STEPS = ("place", "roof", "size", "use", "cost")
+ENERGY_STEPS = STEPS[:3]
 DIRECTIONS = {  # in the places of a compass, with the picture in the middle
     "northwest": 315, "north": 0, "northeast": 45, "west": 270, None: None, "east": 90,
     "southwest": 225, "south": 180, "southeast": 135}
@@ -31,9 +32,14 @@ MIDDLE_OF_SWEDEN = (62.0, 15.5)
 def show() -> None:
     s = st.session_state
     st.header(t("page_setup"))
+    bound(st.radio, "goal", t("goal"), s.project.goal, _choose_goal, options=GOALS,
+          horizontal=True, format_func=label_of("goal_{}".format))
+    if energy_only():
+        st.caption(t("goal_note"))
+    names = ENERGY_STEPS if energy_only() else STEPS
     bound(st.radio, "step", t("page_setup"), s.step, lambda new: s.update(step=new),
-          options=range(len(STEPS)), horizontal=True, label_visibility="collapsed",
-          format_func=[f"{i}. {t(f'step_{name}')}" for i, name in enumerate(STEPS, 1)]
+          options=range(len(names)), horizontal=True, label_visibility="collapsed",
+          format_func=[f"{i}. {t(f'step_{name}')}" for i, name in enumerate(names, 1)]
           .__getitem__)
     st.subheader(t(f"step_{STEPS[s.step]}"))
     (_place, _roof, _size, _use, _cost)[s.step]()
@@ -42,7 +48,7 @@ def show() -> None:
     back, onward, _, go = st.columns([1, 1, 1, 2])
     back.button(t("back"), disabled=s.step == 0, width="stretch",
                 on_click=lambda: s.update(step=s.step - 1))
-    onward.button(t("next"), disabled=s.step == len(STEPS) - 1, width="stretch",
+    onward.button(t("next"), disabled=s.step == len(names) - 1, width="stretch",
                   on_click=lambda: s.update(step=s.step + 1))
     left = missing()
     go.button(t("calculate"), type="primary", disabled=bool(left), width="stretch",
@@ -57,6 +63,14 @@ def show() -> None:
         return
     for warning in warnings:
         st.warning(translate(warning, s.language))
+
+
+def _choose_goal(goal: str) -> None:
+    """Change the goal and nothing else, so that no value is lost."""
+    s = st.session_state
+    edit("goal", goal)
+    if goal == "energy":
+        s.step = min(s.step, len(ENERGY_STEPS) - 1)
 
 
 def _place() -> None:
@@ -96,7 +110,7 @@ def _place() -> None:
     if None not in (place.latitude, place.longitude):
         st.success(t("place_chosen", latitude=f"{place.latitude:.4f}",
                      longitude=f"{place.longitude:.4f}"))
-        if s.project.country == "other":
+        if s.project.country == "other" and not energy_only():
             st.warning(t("not_sweden"))
 
 
@@ -222,6 +236,8 @@ def _size() -> None:
             st.success(t("fit_yes", count=fit.most_panels))
         else:
             st.warning(t("fit_no", count=fit.most_panels))
+    if energy_only():
+        return
     project_input(st.number_input, "household.main_fuse_a", t("main_fuse"), decimal=True,
                   min_value=1.0, step=1.0, format="%g")
     if s.project.main_fuse_kw is None:

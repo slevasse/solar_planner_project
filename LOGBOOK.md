@@ -194,6 +194,14 @@ The owner asked for changes after trying the tool. They are in the specification
 | D121 | The map also shows which way panels face, the direction of the sun, and the shadows at a chosen time (UX-10). The 3D view beside it shows the same moment | The owner wants the map to prove that shade will be applied correctly, not only to show outlines | Owner |
 | D122 | Step 5 is built on the branch `step-5`, with one commit per task and one independent review at the end | The owner chose one review for the whole step. `main` stays as published until the owner has seen the result | Owner |
 
+### 30 December 2026: step 5, energy-only runs
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D123 | Asking for a verdict on an energy-only project, on the command line, gives a verdict if the values for it are there | The command says clearly what is wanted | Developer |
+| D124 | If one of the compared projects is energy-only, only energy is compared, and the page says so | A verdict cannot be put beside a project without costs | Developer |
+| D125 | The CSV file of `run` gets two more columns at the end: sunlight on the panels before and after shade | They belong to the result (PR-9). Programs that read the first three columns are not affected | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

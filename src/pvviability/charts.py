@@ -27,6 +27,27 @@ FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
 Chart = tuple[go.Figure, pd.DataFrame]
 
 
+def energy_chart(done: Simulated, language: str = "en") -> Chart:
+    """Sunlight on the panels and the electricity it gives, for each month (VI-16)."""
+    received = done.production.received()
+    years = received.index.year.nunique()
+    received = received.groupby(received.index.month).sum() / years
+    table = pd.DataFrame({
+        text("received_open", language): received["open"],
+        text("received_shaded", language): received["shaded"],
+        text("delivered", language): done.production.monthly()})
+    table[text("share_converted", language)] = 100 * table.iloc[:, 2] / table.iloc[:, 1]
+    table.index = short_months(language)
+    figure = go.Figure()
+    for name, colour in zip(table.columns[1:3], (PRODUCED, USED)):
+        figure.add_bar(x=table.index, y=table[name], name=name, marker=_bar(colour),
+                       customdata=[number(v, language) for v in table[name]],
+                       hovertemplate="%{customdata} kWh")
+    figure.update_layout(barmode="group", hovermode="x unified", bargap=0.3)
+    figure.update_yaxes(title="kWh")
+    return _finish(figure, language), table.round(1)
+
+
 def monthly_chart(a: Analysis, language: str = "en") -> Chart:
     """Solar power used and sold, and power bought, for each month (VI-7)."""
     flows = follow_energy(a.project, a.period, a.rules, _long_term_scale(a))

@@ -36,7 +36,7 @@ from .words import money, number, percent, text
 LIFETIME_YEARS = 25
 
 STAGE_LABELS = {
-    "sunlight": "sunlight on the panels",
+    "sunlight": "what the sunlight could give at rated power",
     "shading": "after shading",
     "reflection": "after reflection",
     "low_light": "after weak-light losses",
@@ -125,7 +125,7 @@ def _app(args: argparse.Namespace) -> int:
 def _run(project: Project, args: argparse.Namespace, source, recent) -> int:
     done = simulate_production(project, _sources(args, source), args.years, args.accept_gaps)
     if args.csv:
-        _write_csv(done.project, done.production, args.csv)
+        write_production(done.project, done.production, args.csv)
     print(_report(done))
     return 0
 
@@ -292,10 +292,13 @@ def _years(text: str) -> tuple[int, int]:
     return int(match[1]), int(match[2] or match[1])
 
 
-def _write_csv(project: Project, result: ProductionResult, path: Path) -> None:
+def write_production(project: Project, result: ProductionResult, path: Path) -> None:
+    """Save production and the sunlight on the panels for every hour of the weather record."""
     local = to_local(result.ac_kwh.index, project.location)
     table = result.ac_kwh.to_frame()
     table.insert(0, "time_local", [time.isoformat() for time in local])
+    received = result.received()
+    table["sunlight_open_kwh"], table["sunlight_kwh"] = received["open"], received["shaded"]
     with path.open("w", encoding="utf-8", newline="") as f:
         table.to_csv(f, index_label="time_utc", float_format="%.4f",
                      date_format="%Y-%m-%dT%H:%M:%SZ")
@@ -393,6 +396,7 @@ def _report(done: Simulated) -> str:
     project, warnings, result = done.project, done.warnings, done.production
     yearly = result.yearly()
     average = yearly.mean()
+    received = result.received().sum() / len(yearly)
     lifetime = result.lifetime(project.panel, LIFETIME_YEARS)
     if len(yearly) > 1:
         spread = f"{yearly.std():,.0f} kWh (standard deviation)"
@@ -409,6 +413,11 @@ def _report(done: Simulated) -> str:
         f"  Year-to-year variation:  {spread}",
         f"  Year 1, with ageing:     {lifetime[1]:,.0f} kWh",
         f"  Year {LIFETIME_YEARS}, with ageing:    {lifetime[LIFETIME_YEARS]:,.0f} kWh",
+        "",
+        f"Sunlight on the panels: {received['open']:,.0f} kWh per year, or "
+        f"{received['open'] / sum(result.area_m2):,.0f} kWh per m2",
+        f"  Left after shade:        {received['shaded']:,.0f} kWh",
+        f"  Turned into electricity: {result.conversion:.1%}",
         "",
         "This is an estimate.",
         *_shading_lines(project, result),

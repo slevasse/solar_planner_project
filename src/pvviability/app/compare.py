@@ -6,8 +6,8 @@ import pandas as pd
 import streamlit as st
 
 from .. import charts
-from ..analysis import analyse
-from ..figures import GROUPS, key_numbers
+from ..analysis import Simulated, analyse, simulate_production
+from ..figures import ENERGY, GROUPS, energy_numbers, key_numbers
 from ..jobs import Job
 from ..report import report_html
 from .result import plot
@@ -36,6 +36,13 @@ def show() -> None:
         return
 
     analyses = list(s.compared.values())
+    if isinstance(analyses[0], Simulated):
+        st.info(t("compare_energy"))
+        numbers = {name: energy_numbers(done, s.language) for name, done in s.compared.items()}
+        st.table(pd.DataFrame({name: [n[key] for key in ENERGY] for name, n in numbers.items()},
+                              [t(f"number_{key}") for key in ENERGY]))
+        _download(analyses)
+        return
     numbers = {name: key_numbers(a, s.language) for name, a in s.compared.items()}
     table = pd.DataFrame({name: [
         t(a.verdict.kind), *(numbers[name].get(n, "–") for group in GROUPS.values()
@@ -44,7 +51,12 @@ def show() -> None:
     st.table(table.replace(r"\$", r"\\$", regex=True))
     plot(t("npv"), charts.compare_chart(analyses, s.language), t("compare_range"))
     st.caption(t("compare_nothing"))
-    st.download_button(t("download_report"), partial(report_html, analyses, s.language),
+    _download(analyses)
+
+
+def _download(analyses: list) -> None:
+    st.download_button(t("download_report"),
+                       partial(report_html, analyses, st.session_state.language),
                        "pvviability.html", "text/html")
 
 
@@ -53,13 +65,16 @@ def _start(names: list[str]) -> None:
     settings, saved = s.settings, store()
     projects = [saved.load(name) for name in names]
 
+    # Only energy can be compared with a project that has no money in it.
+    run = simulate_production if any(p.goal == "energy" for p in projects) else analyse
+
     def work(progress):
         results = {}
         for i, project in enumerate(projects):
             def part(share, step, i=i):
                 progress((i + share) / len(projects), step)
 
-            results[project.name] = analyse(
+            results[project.name] = run(
                 project, make_sources(project, settings),
                 (settings.first_year, settings.last_year), settings.accept_gaps, progress=part)
         return results

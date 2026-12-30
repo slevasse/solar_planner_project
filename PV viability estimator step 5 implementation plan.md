@@ -83,21 +83,21 @@ energy_chart(done: Simulated, language) -> Chart   # per month: received after s
 
 **Steps**
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - `test_received_uses_the_panel_area`: one unshaded surface of 20 default panels. `received()["open"].sum()` equals the sum of W/m² ÷ 1000 × 39.776 m², within 0.01%.
   - `test_received_after_shade`: an opaque building in front makes `shaded` lower than `open`. Without obstacles and terrain they are equal.
   - `test_old_file_gives_same_production`: `examples/stockholm_shaded.json`, which has no `goal`, loads as `"verdict"`, and gives the same `ac_kwh` as before this task. Store the expected yearly sum in the test.
   - `test_energy_goal_ignores_money`: with `goal="energy"`, `check_project` accepts a project whose finance has no cost and whose household has no use. An unknown goal raises `ProjectError`.
-- [ ] Run them, and see them fail. Then add the fields and make them pass. In `check_project`, skip `_check_money` for `"energy"`.
-- [ ] Rename the first loss stage. `stage_sunlight` becomes "What the sunlight could give at rated power" in both text files, and in `STAGE_LABELS` in `cli.py`.
-- [ ] Add `energy_numbers`, `energy_chart` and the energy version of the report. Test that the report of an energy run contains the received and delivered kWh, and neither "Net present value" nor "Verdict". The command `run` prints the received kWh and the share converted.
-- [ ] Interface tests, with the existing `app` fixture:
+- [x] Run them, and see them fail. Then add the fields and make them pass. In `check_project`, skip `_check_money` for `"energy"`.
+- [x] Rename the first loss stage. `stage_sunlight` becomes "What the sunlight could give at rated power" in both text files, and in `STAGE_LABELS` in `cli.py`.
+- [x] Add `energy_numbers`, `energy_chart` and the energy version of the report. Test that the report of an energy run contains the received and delivered kWh, and neither "Net present value" nor "Verdict". The command `run` prints the received kWh and the share converted.
+- [x] Interface tests, with the existing `app` fixture:
   - `test_energy_only_run`: choose "How much energy?", fill in place, roof and size only, press Calculate, and see `energy_numbers` and no verdict.
   - `test_switching_goal_keeps_values`: enter a cost, switch to energy and back, and the cost is still there.
-- [ ] Build it. A choice above the steps asks "What do you want to know?" with "Is it worth it?" and "How much energy?". The second hides the steps Use and Cost and the main fuse. `missing()` then checks only place, direction, pitch and size. `calculate()` runs `simulate_production` with the same sources, without prices and the recent year, so `session_state.analysis` can hold a `Simulated`.
-- [ ] The result page of an energy run shows, in this order: received, after shade, delivered and share converted as large numbers, `energy_chart`, the loss plot, and the shade tab.
-- [ ] Compare: if any chosen project is energy-only, compare only the energy numbers, and say so.
-- [ ] Run all tests, update logbook and status, commit.
+- [x] Build it. A choice above the steps asks "What do you want to know?" with "Is it worth it?" and "How much energy?". The second hides the steps Use and Cost and the main fuse. `missing()` then checks only place, direction, pitch and size. `calculate()` runs `simulate_production` with the same sources, without prices and the recent year, so `session_state.analysis` can hold a `Simulated`.
+- [x] The result page of an energy run shows, in this order: received, after shade, delivered and share converted as large numbers, `energy_chart`, the loss plot, and the shade tab.
+- [x] Compare: if any chosen project is energy-only, compare only the energy numbers, and say so.
+- [x] Run all tests, update logbook and status, commit.
 
 ### Task 27: Spread in the plots
 

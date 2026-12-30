@@ -1,4 +1,5 @@
 import dataclasses
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -7,12 +8,14 @@ from conftest import clear_sky
 
 from pvviability.production import (
     ageing_factor, cell_temperature, relative_efficiency, simulate)
-from pvviability.project import Inverter, Location, Losses, Panel, Project, Surface
+from pvviability.project import (
+    Building, Inverter, Location, Losses, Panel, Project, Surface, load_project)
 
 STOCKHOLM = Location(59.33, 18.07)
 SOUTH_20_PANELS = Surface("South", 35, 180, panel_count=20)
 EAST_10_PANELS = Surface("East", 35, 90, panel_count=10)
 WEST_10_PANELS = Surface("West", 35, 270, panel_count=10)
+OLD_FILES = {"stockholm": 15836.256717399123, "stockholm_shaded": 13614.650519792756}
 STAGES = ["sunlight", "shading", "reflection", "low_light", "temperature", "strings", "system",
           "inverter", "output"]
 
@@ -106,3 +109,45 @@ def test_lifetime_applies_ageing():
     lifetime = r.lifetime(Panel())
     assert list(lifetime.index) == list(range(1, 26))
     assert lifetime[25] == pytest.approx(r.yearly().mean() * 0.894)
+
+
+def test_received_uses_the_panel_area():
+    """20 panels of 1.76 x 1.13 m are 39.776 m2, whatever their rated power."""
+    r = run()
+    [light] = r.sunlight
+    assert r.area_m2 == pytest.approx((39.776,))
+    assert r.received()["open"].sum() == pytest.approx(light["open"].sum() / 1000 * 39.776, rel=1e-4)
+    assert r.received()["open"].sum() > 4 * r.stages_kwh["sunlight"]
+    weak = run(panel=Panel(power_w=220))
+    assert weak.received()["open"].sum() == pytest.approx(r.received()["open"].sum())
+
+
+def test_received_after_shade():
+    r = run()
+    assert (r.received()["shaded"] == r.received()["open"]).all()
+    wall = Building("Wall", 0, -8, length_m=1, width_m=30, height_m=6)
+    shaded = run(obstacles=(wall,))
+    got = shaded.received().sum()
+    assert got["shaded"] < got["open"] == pytest.approx(r.received()["open"].sum())
+    assert 1 - got["shaded"] / got["open"] == pytest.approx(shaded.shade_loss)
+
+
+def test_conversion_is_delivered_over_received():
+    r = run()
+    assert r.conversion == pytest.approx(r.ac_kwh.sum() / r.received()["shaded"].sum())
+    assert 0.12 < r.conversion < 0.22
+
+
+def test_received_adds_up_over_surfaces():
+    both, east, west = (run(surfaces=s).received()["open"].sum() for s in (
+        (EAST_10_PANELS, WEST_10_PANELS), (EAST_10_PANELS,), (WEST_10_PANELS,)))
+    assert both == pytest.approx(east + west)
+
+
+@pytest.mark.parametrize("name, kwh", OLD_FILES.items())
+def test_old_file_gives_same_production(name, kwh):
+    """Written before step 5 changed how a project is read and calculated."""
+    project = load_project(Path(__file__).parents[1] / "examples" / f"{name}.json")
+    assert project.goal == "verdict"
+    assert simulate(project, clear_sky(project.location)).ac_kwh.sum() == pytest.approx(
+        kwh, rel=1e-12)

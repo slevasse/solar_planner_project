@@ -13,7 +13,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from ..analysis import Sources, analyse
+from ..analysis import Sources, analyse, simulate_production
 from ..cli import default_cache_dir, default_data_dir
 from ..jobs import Job
 from ..localtime import timezone_of
@@ -155,6 +155,10 @@ def place_changed() -> None:
         edit("horizon_deg", None, "default")
 
 
+def energy_only() -> bool:
+    return st.session_state.project.goal == "energy"
+
+
 def missing() -> list[str]:
     """Name what the user still has to enter."""
     project, settings = st.session_state.project, st.session_state.settings
@@ -168,6 +172,8 @@ def missing() -> list[str]:
         "price": project.tariff.energy_price_per_kwh is None and settings.prices == "bill",
         "vat": project.country == "other" and project.tariff.vat_pct is None,
         "cost": money.installed_cost is None}
+    if energy_only():
+        empty = {name: empty[name] for name in ("place", "azimuth", "tilt", "size")}
     return [t(f"missing_{name}") for name, is_empty in empty.items() if is_empty]
 
 
@@ -220,10 +226,13 @@ def calculate() -> None:
     s = st.session_state
     project, settings = s.project, copy.copy(s.settings)
 
+    # Without money, neither prices nor the comparison with a recent year is needed.
+    run = simulate_production if project.goal == "energy" else analyse
+
     def work(progress):
-        return analyse(project, make_sources(project, settings),
-                       (settings.first_year, settings.last_year), settings.accept_gaps,
-                       progress=progress)
+        return run(project, make_sources(project, settings),
+                   (settings.first_year, settings.last_year), settings.accept_gaps,
+                   progress=progress)
 
     s.failure = None
     s.job, s.job_for = Job(work), (project, settings)

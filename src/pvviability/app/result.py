@@ -7,9 +7,10 @@ import pandas as pd
 import streamlit as st
 
 from .. import charts
-from ..cli import write_hours
+from ..analysis import Simulated
+from ..cli import write_hours, write_production
 from ..conclusion import verdict_lines
-from ..figures import GROUPS, data_sources, key_numbers
+from ..figures import ENERGY, GROUPS, data_sources, energy_numbers, key_numbers
 from ..jobs import Job
 from ..localtime import to_local
 from ..report import report_html
@@ -42,6 +43,10 @@ def show() -> None:
         st.warning(t("outdated"))
         st.button(t("recalculate"), on_click=calculate, type="primary")
 
+    if isinstance(a, Simulated):
+        _energy(a)
+        _downloads(a)
+        return
     _verdict(a)
     numbers = key_numbers(a, s.language)
     energy, money_tab, losses, shade = st.tabs(
@@ -59,14 +64,45 @@ def show() -> None:
         _period(a)
         _suggestion(a)
     with losses:
-        plot(t("chart_losses"), charts.loss_chart(a.simulated, s.language))
-        plot(t("chart_heat"), charts.heat_chart(a.simulated, s.language))
+        _losses(a)
     with shade:
-        for i, surface in enumerate(a.project.surfaces):
-            plot(t("chart_layout", name=surface.name),
-                 charts.layout_chart(a.simulated, i, s.language))
-        plot(t("chart_sun"), charts.sun_chart(a.project, 6, s.language))
+        _shade(a)
+    _downloads(a)
 
+
+def _energy(done: Simulated) -> None:
+    """The sunlight on the panels and what becomes of it (VI-16)."""
+    s = st.session_state
+    numbers = energy_numbers(done, s.language)
+    for start in range(0, len(ENERGY), 3):
+        for column, name in zip(st.columns(3), ENERGY[start:start + 3]):
+            column.metric(t(f"number_{name}"), numbers[name])
+    st.caption(f"{t('disclaimer_energy')} {t('not_validated')}")
+    _checks(done, energy=True)
+    energy, losses, shade = st.tabs([t("tab_energy"), t("tab_losses"), t("tab_shade")])
+    with energy:
+        plot(t("chart_energy"), charts.energy_chart(done, s.language), t("chart_energy_note"))
+    with losses:
+        _losses(done)
+    with shade:
+        _shade(done)
+
+
+def _losses(a) -> None:
+    language = st.session_state.language
+    plot(t("chart_losses"), charts.loss_chart(a.simulated, language))
+    plot(t("chart_heat"), charts.heat_chart(a.simulated, language))
+
+
+def _shade(a) -> None:
+    language = st.session_state.language
+    for i, surface in enumerate(a.project.surfaces):
+        plot(t("chart_layout", name=surface.name), charts.layout_chart(a.simulated, i, language))
+    plot(t("chart_sun"), charts.sun_chart(a.project, 6, language))
+
+
+def _downloads(a) -> None:
+    s = st.session_state
     st.divider()
     left, right = st.columns(2)
     # Streamlit makes the file on the click, when the session can no longer be read.
@@ -100,9 +136,19 @@ def _verdict(a) -> None:
     st.markdown("\n".join(f"- {reason}" for reason in reasons).replace("$", r"\$"))
     st.caption(t("disclaimer"))
     st.caption(t("not_validated"))
+    _checks(a)
+    if a.period.notes:
+        with st.expander(t("notes")):
+            for note in a.period.notes:
+                st.write(f"- {translate(note, s.language)}")
+
+
+def _checks(a, energy: bool = False) -> None:
+    """Show the warnings, and name the checks that were not done."""
+    s = st.session_state
     unchecked = [t(key) for key, value in (
         ("fit_unknown", all(x.roof_width_m and x.roof_length_m for x in a.project.surfaces)),
-        ("fuse_unknown", a.project.main_fuse_kw),
+        ("fuse_unknown", energy or a.project.main_fuse_kw),
         ("no_terrain", a.project.horizon_deg is not None)) if not value]
     if a.warnings or unchecked:
         st.write(f"**{t('warnings')}**")
@@ -110,10 +156,6 @@ def _verdict(a) -> None:
             st.warning(translate(warning, s.language))
         for line in unchecked:
             st.info(line)
-    if a.period.notes:
-        with st.expander(t("notes")):
-            for note in a.period.notes:
-                st.write(f"- {translate(note, s.language)}")
 
 
 def _numbers(numbers: dict[str, str], group: str) -> None:
@@ -187,7 +229,10 @@ def _suggest_progress() -> None:
 
 def _hours(a) -> bytes:
     def write(path):
-        write_hours(a, path)
+        if isinstance(a, Simulated):
+            write_production(a.project, a.production, path)
+        else:
+            write_hours(a, path)
         return path.read_bytes()
 
     return with_file(b"", "hours.csv", write)

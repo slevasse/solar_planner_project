@@ -14,7 +14,8 @@ from ..project import (
 from ..prices import UNITS, ZONES
 from ..weather import PVGIS_YEARS
 from ..words import translate
-from .state import bound, edit, explain, label_of, missing, read_numbers, rules_for, setting, t
+from .state import (
+    bound, edit, energy_only, explain, label_of, missing, read_numbers, rules_for, setting, t)
 
 ELSEWHERE = ("name", "meter", "peak_fees")  # shown in another way or on another page
 
@@ -37,9 +38,13 @@ def show() -> None:
     with st.expander(t("section_panel")):
         _library()
         _group("panel", s.project.panel)
-    for name in ("inverter", "losses", "household"):
+    for name in ("inverter", "losses"):
         with st.expander(t(f"section_{name}")):
             _group(name, getattr(s.project, name))
+    if energy_only():
+        return
+    with st.expander(t("section_household")):
+        _group("household", s.project.household)
     with st.expander(t("section_battery")):
         bound(st.checkbox, "battery.on", t("want_battery"), s.project.battery is not None,
               lambda on: s.update(project=replace(s.project, battery=Battery() if on else None)))
@@ -239,6 +244,8 @@ def _data_sources() -> None:
         min_value=PVGIS_YEARS[0], max_value=PVGIS_YEARS[1])
     setting(st.checkbox, "accept_gaps", t("accept_gaps"))
     setting(st.checkbox, "terrain", t("use_terrain"))
+    if energy_only():
+        return
     setting(st.checkbox, "recent", t("use_recent"))
     setting(st.radio, "prices", t("prices_from"), options=["bill", "entsoe", "file"],
             format_func=label_of("prices_{}".format))

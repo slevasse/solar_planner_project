@@ -5,9 +5,9 @@ from html import escape
 from itertools import groupby
 
 from . import charts
-from .analysis import Analysis
+from .analysis import Analysis, Simulated
 from .conclusion import verdict_lines
-from .figures import GROUPS, data_sources, key_numbers
+from .figures import ENERGY, GROUPS, data_sources, energy_numbers, key_numbers
 from .inputs import all_inputs
 from .words import text, translate
 
@@ -25,9 +25,9 @@ tr { break-inside: avoid; } h2, h3 { break-after: avoid; }
 """
 
 
-def report_html(analyses: list[Analysis], language: str = "en",
+def report_html(analyses: list[Analysis] | list[Simulated], language: str = "en",
                 today: dt.date | None = None) -> str:
-    """Return a report on one design, or on several side by side."""
+    """Return a report on one design, or on several side by side. All must be of one kind."""
     def t(key, **values):
         return escape(text(key, language, **values))
 
@@ -36,6 +36,16 @@ def report_html(analyses: list[Analysis], language: str = "en",
              f"<p class='note'>{t('report_made', date=today.isoformat())}. {t('disclaimer')} "
              f"{t('not_validated')}</p>"]
     drawn = _Charts()
+    if isinstance(analyses[0], Simulated):
+        if len(analyses) > 1:
+            numbers = [energy_numbers(done, language) for done in analyses]
+            parts += [f"<h2>{t('page_compare')}</h2>",
+                      _table(["", *(escape(done.project.name) for done in analyses)],
+                             [[t(f"number_{name}"), *(escape(n[name]) for n in numbers)]
+                              for name in ENERGY])]
+        for done in analyses:
+            parts += _energy(done, language, t, drawn)
+        return _page(parts, language, t)
     if len(analyses) > 1:
         numbers = [key_numbers(a, language) for a in analyses]
         rows = [[t("verdict"), *(t(a.verdict.kind) for a in analyses)]]
@@ -48,6 +58,10 @@ def report_html(analyses: list[Analysis], language: str = "en",
                   f"<p class='note'>{t('compare_range')}</p>"]
     for a in analyses:
         parts += _design(a, language, t, drawn)
+    return _page(parts, language, t)
+
+
+def _page(parts: list[str], language: str, t) -> str:
     return (f"<!DOCTYPE html>\n<html lang='{language}'><head><meta charset='utf-8'>"
             f"<meta name='viewport' content='width=device-width'>"
             f"<title>{t('report_title')}</title><style>{STYLE}</style></head>"
@@ -65,6 +79,32 @@ class _Charts:
                                 config={"displayModeBar": False, "responsive": True})
         self._first = False
         return f"<figure><figcaption>{title}</figcaption>{html}</figure>"
+
+
+def _energy(done: Simulated, language: str, t, drawn: _Charts) -> list[str]:
+    """Describe an energy-only run (VI-16)."""
+    parts = [f"<h2>{escape(done.project.name)}</h2>"]
+    if done.warnings:
+        parts += [f"<h3>{t('warnings')}</h3>",
+                  _list(translate(w, language) for w in done.warnings)]
+    parts += [f"<h3>{t('key_numbers')}</h3>", _table([], [
+        [t(f"number_{name}"), escape(value)]
+        for name, value in energy_numbers(done, language).items()])]
+    parts += [drawn.draw(t("chart_energy"), charts.energy_chart(done, language)),
+              f"<p class='note'>{t('chart_energy_note')}</p>",
+              drawn.draw(t("chart_losses"), charts.loss_chart(done, language))]
+    return parts + _inputs(done.project, None, language, t) + [
+        f"<h3>{t('report_sources')}</h3>", _list(data_sources(done, language))]
+
+
+def _inputs(project, rules, language: str, t) -> list[str]:
+    parts = [f"<h3>{t('report_inputs')}</h3>"]
+    header = [t("report_input"), t("report_value"), t("report_source")]
+    for section, rows in groupby(all_inputs(project, rules, language),
+                                 key=lambda row: row.section):
+        parts.append(f"<h4>{escape(section)}</h4>" + _table(header, [
+            [escape(r.label), escape(r.value), escape(r.source)] for r in rows]))
+    return parts
 
 
 def _design(a: Analysis, language: str, t, drawn: _Charts) -> list[str]:
@@ -87,15 +127,11 @@ def _design(a: Analysis, language: str, t, drawn: _Charts) -> list[str]:
         ("chart_effects", charts.effect_chart(a, language)),
         ("chart_losses", charts.loss_chart(a.simulated, language)))]
 
-    parts.append(f"<h3>{t('report_inputs')}</h3>")
-    header = [t("report_input"), t("report_value"), t("report_source")]
-    for section, rows in groupby(all_inputs(a.project, a.rules, language),
-                                 key=lambda row: row.section):
-        parts.append(f"<h4>{escape(section)}</h4>" + _table(header, [
-            [escape(r.label), escape(r.value), escape(r.source)] for r in rows]))
+    parts += _inputs(a.project, a.rules, language, t)
     parts += [f"<h3>{t('report_sources')}</h3>", _list(data_sources(a, language))]
     if a.rules is not None:
         applied = a.rules.applied(a.project.finance.start_date)
+        header = [t("report_input"), t("report_value"), t("report_source")]
         parts += [f"<h3>{t('report_rules')}</h3>", _table(header, [
             [escape(name.replace("_", " ")), f"{rule['value']:g}", escape(rule["source"])]
             for name, rule in applied.items()])]

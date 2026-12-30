@@ -23,11 +23,25 @@ class ProductionResult:
     ac_kwh: pd.Series              # per hour, UTC, without ageing
     stages_kwh: dict[str, float]   # average per year after each loss, in order
     panel_shading: tuple[np.ndarray, ...]  # share of sunlight lost, per surface and panel
+    # The sunlight on each surface in W/m2 for every hour: "open" without any shade, and "shaded"
+    # as the average of its panels. It depends on nothing about the panels but their place.
+    sunlight: tuple[pd.DataFrame, ...]
+    area_m2: tuple[float, ...]     # of the panels on each surface
 
     @property
     def shade_loss(self) -> float:
         """Return the share of the sunlight on the panels that shade takes away."""
         return 1 - self.stages_kwh["shading"] / self.stages_kwh["sunlight"]
+
+    def received(self) -> pd.DataFrame:
+        """Return the kWh of sunlight on all panels per hour, "open" and "shaded"."""
+        return sum(light * area / 1000 for light, area in zip(self.sunlight, self.area_m2))
+
+    @property
+    def conversion(self) -> float:
+        """Return the share of the sunlight on the panels that is delivered as electricity."""
+        received = self.received()["shaded"].sum()
+        return float(self.ac_kwh.sum() / received) if received else 0.0
 
     def monthly(self) -> pd.Series:
         """Return average kWh per calendar month, with index 1 to 12."""
@@ -85,7 +99,7 @@ def simulate(project: Project, weather: pd.DataFrame) -> ProductionResult:
     """Calculate hourly production. Every surface feeds the same inverter."""
     stages = {name: 0.0 for name in
               ("sunlight", "shading", "reflection", "low_light", "temperature")}
-    panel_shading = []
+    panel_shading, sunlight = [], []
     stages["strings"] = 0.0
     for surface in project.surfaces:
         light = surface_irradiance(
@@ -104,6 +118,9 @@ def simulate(project: Project, weather: pd.DataFrame) -> ProductionResult:
             outputs.sum(axis=0) if project.inverter.per_panel else string_power(outputs),
             index=weather.index)
         lost = np.array([1 - p.poa_global.sum() / light.poa_global.sum() for p in panels])
+        sunlight.append(pd.DataFrame({
+            "open": light.poa_global,
+            "shaded": np.mean([p.poa_global.to_numpy() for p in panels], axis=0)}, weather.index))
         panel_shading.append(np.broadcast_to(lost, panel_count(project, surface)))
 
     stages["system"] = stages["strings"] * (
@@ -116,7 +133,8 @@ def simulate(project: Project, weather: pd.DataFrame) -> ProductionResult:
     return ProductionResult(
         ac_kwh=stages["output"].rename("production_kwh"),
         stages_kwh={name: float(series.sum() / years) for name, series in stages.items()},
-        panel_shading=tuple(panel_shading))
+        panel_shading=tuple(panel_shading), sunlight=tuple(sunlight),
+        area_m2=tuple(project.surface_area_m2(s) for s in project.surfaces))
 
 
 def _light_per_panel(project: Project, surface: Surface, light: pd.DataFrame) -> list:

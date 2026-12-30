@@ -48,6 +48,11 @@ class Simulated:
     production: ProductionResult
     warnings: tuple[str, ...]
 
+    @property
+    def simulated(self) -> "Simulated":
+        """Return itself, so that energy can be read the same way with and without money."""
+        return self
+
 
 @dataclass(frozen=True)
 class Analysis:
@@ -89,6 +94,7 @@ def analyse(project: Project, sources: Sources, years: tuple[int, int],
             accept_gaps: bool = False, today: dt.date | None = None,
             progress: Progress = no_progress) -> Analysis:
     """Return production, savings, cash flow and verdict."""
+    project = replace(project, goal="verdict")  # so that everything about money is checked too
     for name in ("household", "finance"):
         if getattr(project, name) is None:
             raise ProjectError(f"{name} is missing from the project, so its value cannot be "
