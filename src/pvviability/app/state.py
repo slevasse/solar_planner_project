@@ -14,7 +14,7 @@ from pathlib import Path
 import streamlit as st
 
 from ..analysis import Sources, analyse, simulate_production
-from ..cli import default_cache_dir, default_data_dir
+from ..cli import default_cache_dir
 from ..jobs import Job
 from ..localtime import timezone_of
 from ..open_meteo import OpenMeteoSource
@@ -26,6 +26,7 @@ from ..rules import RuleError, load_rules
 from ..storage import LocalStore
 from ..weather import PVGIS_YEARS, PvgisFile, PvgisSource
 from ..words import Message, text, texts, translate
+from . import folders
 
 PAGES = ("setup", "result", "site", "compare", "advanced", "help")
 
@@ -56,6 +57,7 @@ def start_session() -> None:
     s.settings = Settings()
     s.job = s.job_for = s.analysis = s.analysed_for = s.failure = None
     s.compared = {}
+    s.folder, s.file = folders.last_folder(), None  # the file that the project came from
     s.spread = "range"  # how plots show it. It belongs to no project, and changes no result
     s.project = new_project(t("my_home"))
 
@@ -79,15 +81,30 @@ def new_project(name: str) -> Project:
     return with_value(project, "surfaces[0].z_m", 3.0, "default")
 
 
-def open_project(project: Project) -> None:
+def open_project(project: Project, file: Path | None = None) -> None:
     s = st.session_state
+    s.file = file
     s.project, s.step = project, 0
     s.opened += 1  # gives every widget a new key, so no old value survives
     s.analysis = s.analysed_for = s.failure = None
 
 
 def store() -> LocalStore:
-    return LocalStore(default_data_dir(sys.platform, os.environ))
+    own = folders.own_computer()
+    return LocalStore(st.session_state.folder if own else folders.standard_folder())
+
+
+def use_folder(folder: Path) -> None:
+    """Save to and open from this folder from now on. The project then gets a new file there."""
+    s = st.session_state
+    s.folder_error = None
+    folder = Path(folder).expanduser()
+    if folder != folders.standard_folder() and not folder.is_dir():
+        s.folder_error = t("error_no_folder", folder=str(folder))
+        return
+    if folder != s.folder:
+        s.folder, s.file = folder, None
+        folders.remember(folder)
 
 
 def cache_dir() -> Path:

@@ -11,6 +11,7 @@
 - [ ] Check the placeholder values against datasheets and price lists: free space along roof edges (D35), battery ageing (D61), inverter price (D62) and supplier fee (D60).
 - [ ] Push to GitHub. All automatic checks must pass on Windows, macOS and Linux, start scripts included.
 - [ ] Double-click the start script on a real Windows computer and a real Mac.
+- [ ] Press **Save as…** and **Choose folder…** on Linux, Windows and Mac. The window must open in front of the browser.
 - [ ] Try market prices once with a real ENTSO-E token.
 
 ## Test with five people

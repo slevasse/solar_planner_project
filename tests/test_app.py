@@ -10,7 +10,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 
 import pvviability.app  # noqa: E402
 from pvviability.analysis import Sources  # noqa: E402
-from pvviability.app import state  # noqa: E402
+from pvviability.app import folders, state  # noqa: E402
 from pvviability.project import load_project  # noqa: E402
 from pvviability.words import text  # noqa: E402
 
@@ -22,6 +22,7 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setenv("PVVIABILITY_DATA", str(tmp_path / "projects"))
     monkeypatch.setenv("PVVIABILITY_CACHE", str(tmp_path / "cache"))
     monkeypatch.setattr(state, "make_sources", lambda project, settings: Sources(Weather()))
+    monkeypatch.setattr(folders, "own_computer", lambda: True)
     at = AppTest.from_file(str(MAIN), default_timeout=60).run()
     at.session_state.settings.first_year, at.session_state.settings.last_year = 2021, 2022
     return at
@@ -277,3 +278,57 @@ def test_choosing_the_spread_does_not_make_the_result_old(app):
     field(app, text("spread")).set_value("sigma3").run()
     assert not app.exception and text("outdated") not in shown(app)
     assert text("spread_note_sigma3", years=2) in shown(app)
+
+
+def test_save_as_and_open_from_another_folder(app, tmp_path):
+    other = tmp_path / "other"
+    other.mkdir()
+    fill_in(app)
+    field(app, text("save_folder")).set_value(str(other)).run()
+    field(app, text("file_name")).set_value("house").run()
+    press(app, text("save_here"))
+    assert not app.exception and load_project(other / "house.json").name == "My home"
+
+    field(app, "Include a battery").check().run()
+    press(app, "Save")  # goes to the same file
+    assert load_project(other / "house.json").battery is not None
+    assert not (tmp_path / "projects").exists()
+
+    field(app, text("open_folder")).set_value(str(tmp_path / "nowhere")).run()
+    assert text("error_no_folder", folder=str(tmp_path / "nowhere")) in shown(app)
+    [b for b in app.button if b.label == text("standard_folder")][-1].click().run()
+    press(app, "New project")
+    field(app, text("open_folder")).set_value(str(other)).run()
+    field(app, "Open a saved project").set_value("My home").run()
+    press(app, "Open")
+    assert app.session_state.project.battery is not None
+
+
+def test_saving_asks_before_it_replaces(app, tmp_path):
+    fill_in(app)
+    press(app, "Save")
+    press(app, "New project")
+    press(app, "Save")  # a new project with the name of the old one
+    [file] = (tmp_path / "projects").glob("*.json")
+    assert load_project(file).location.latitude == 59.33
+    assert text("error_file_exists", name=file.name) in shown(app)
+    press(app, text("replace_file", name=file.name))
+    assert load_project(file).location.latitude is None
+    assert text("error_file_exists", name=file.name) not in shown(app)
+
+
+def test_renaming_and_saving_keeps_the_old_project(app, tmp_path):
+    press(app, "Save")
+    field(app, text("project_name")).set_value("Variant").run()
+    press(app, "Save")
+    assert len(list((tmp_path / "projects").glob("*.json"))) == 2
+
+
+def test_no_folders_for_visitors(app, monkeypatch, tmp_path):
+    monkeypatch.setattr(folders, "own_computer", lambda: False)
+    folders.remember(tmp_path)  # chosen when the tool ran for its owner only
+    app.run()
+    labels = [x.label for x in (*app.text_input, *app.button)]
+    for key in ("save_folder", "open_folder", "file_name", "choose_folder", "standard_folder"):
+        assert text(key) not in labels
+    assert str(tmp_path) not in shown(app)

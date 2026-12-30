@@ -1,4 +1,5 @@
 import threading
+from dataclasses import replace
 
 import pytest
 import requests
@@ -8,8 +9,9 @@ from pvviability.jobs import Job
 from pvviability.library import find_panels, get_panel, read_panel, write_panel
 from pvviability.places import PlaceError, search
 from pvviability.project import (
-    Household, Location, Panel, Project, ProjectError, Surface, check_project)
-from pvviability.storage import LocalStore, duplicate
+    Household, Location, Panel, Project, ProjectError, Surface, check_project,
+    load_project)
+from pvviability.storage import FileExists, LocalStore, duplicate
 
 PROJECT = Project("My häuschen / 1", Location(59.33, 18.07),
                   (Surface("South", 35, 180, panel_count=20),),
@@ -39,6 +41,95 @@ def test_other_files_in_the_folder_are_left_alone(tmp_path):
     store = LocalStore(tmp_path)
     store.save(PROJECT)
     assert store.names() == [PROJECT.name] and (tmp_path / "notes.json").exists()
+
+
+def test_save_under_a_chosen_file_name(tmp_path):
+    store = LocalStore(tmp_path)
+    assert store.save(PROJECT, "house") == tmp_path / "house.json"
+    assert store.save(PROJECT, "barn.json") == tmp_path / "barn.json"
+    assert not list(tmp_path.glob("*.tmp"))
+    assert load_project(tmp_path / "house.json") == PROJECT
+    # Two files with one project name can still be told apart.
+    assert store.names() == [f"{PROJECT.name} (barn.json)", f"{PROJECT.name} (house.json)"]
+    store.delete(f"{PROJECT.name} (barn.json)")
+    assert store.names() == [PROJECT.name]
+
+
+@pytest.mark.parametrize("old", ("a project", "notes"))
+def test_nothing_is_replaced_without_a_yes(tmp_path, old):
+    store, file = LocalStore(tmp_path), tmp_path / "house.json"
+    if old == "notes":
+        file.write_text("my notes")
+    else:
+        store.save(replace(PROJECT, name="Other"), "house")
+    before = file.read_bytes()
+    with pytest.raises(FileExists) as e:
+        store.save(PROJECT, "house")
+    assert "house.json" in str(e.value) and file.read_bytes() == before
+    store.save(PROJECT, "house", replace=True)
+    assert load_project(file) == PROJECT
+
+
+@pytest.mark.parametrize("name", ("../house", "a/b", "a\\b", "what?", " ", "."))
+def test_file_names_cannot_leave_the_folder(tmp_path, name):
+    folder = tmp_path / "projects"
+    with pytest.raises(ProjectError):
+        LocalStore(folder).save(PROJECT, name)
+    assert not list(tmp_path.rglob("*.json"))
+
+
+def test_a_folder_that_cannot_be_written_to(tmp_path):
+    blocked = tmp_path / "file"
+    blocked.write_text("not a folder")
+    with pytest.raises(ProjectError, match="could not be saved"):
+        LocalStore(blocked).save(PROJECT)
+    assert LocalStore(blocked).names() == []
+
+
+def test_the_folder_is_remembered(tmp_path, monkeypatch):
+    pytest.importorskip("streamlit")
+    from pvviability.app import folders
+
+    monkeypatch.setenv("PVVIABILITY_DATA", str(tmp_path / "projects"))
+    other = tmp_path / "my projects"
+    other.mkdir()
+    assert folders.last_folder() == tmp_path / "projects"
+    folders.remember(other)
+    assert folders.last_folder() == other
+    other.rmdir()
+    assert folders.last_folder() == tmp_path / "projects"
+    (tmp_path / "settings.json").write_text("{ damaged")
+    assert folders.last_folder() == tmp_path / "projects"
+
+
+@pytest.mark.parametrize("address, own", [
+    ("localhost", True), ("127.0.0.1", True), ("::1", True), ("0.0.0.0", False), (None, False)])
+def test_other_computers_cannot_choose_folders(monkeypatch, address, own):
+    """Without an address, Streamlit answers everybody."""
+    pytest.importorskip("streamlit")
+    from pvviability.app import folders
+
+    monkeypatch.setattr(folders.st, "get_option", lambda name: address)
+    assert folders.own_computer() is own
+
+
+def test_folder_window(tmp_path, monkeypatch):
+    pytest.importorskip("streamlit")
+    import subprocess
+
+    from pvviability.app import folders
+
+    def answer(code, out):
+        monkeypatch.setattr(folders.subprocess, "run", lambda command, **options:
+                            subprocess.CompletedProcess(command, code, out, ""))
+
+    answer(0, str(tmp_path) + "\n")
+    assert folders.pick_folder(tmp_path) == tmp_path
+    answer(0, "\n")  # the user pressed Cancel
+    assert folders.pick_folder(tmp_path) is None
+    answer(1, "")     # no window can be shown
+    with pytest.raises(folders.NoWindow):
+        folders.pick_folder(tmp_path)
 
 
 def test_job_reports_progress_and_result():

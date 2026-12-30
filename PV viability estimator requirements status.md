@@ -6,12 +6,12 @@
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 78 | 4 | 6 | 7 | 95 |
+| Must | 78 | 3 | 7 | 7 | 95 |
 | Should | 11 | 3 | 0 | 1 | 15 |
 | Could | 2 | 0 | 0 | 1 | 3 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
 | Validation | 4 | 0 | 4 | 1 | 9 |
-| **All** | 109 | 7 | 10 | 10 | 136 |
+| **All** | 109 | 6 | 11 | 10 | 136 |
 
 The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. After them, what remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
@@ -44,7 +44,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | IN-19 | Done | Fixed, monthly or hourly. "Unknown" uses the monthly average and says so |  |
 | IN-20 | Done | Both checks, and the result says which one was not done |  |
 | IN-21 | Partly | Several flat panel surfaces can be entered under Advanced settings. No house parts or roof types | 31, 33 |
-| IN-22 | Partly | One fixed folder, and a download through the browser | 28 |
+| IN-22 | Built, not proven | **Save as…** with a folder window or a typed path. The window has not been tried on a real screen on any system | 24 |
 | IN-23 | Missing | After version 1 | 37 |
 
 ## Ease of use

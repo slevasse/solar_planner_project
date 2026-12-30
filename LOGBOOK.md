@@ -209,6 +209,14 @@ The owner asked for changes after trying the tool. They are in the specification
 | D126 | The choice of spread belongs to the browser session, not to the project | It changes how a result is shown, not the result, so the result must not be marked as old | Developer |
 | D127 | The limits of a year come from whole years, not from adding the limits of the months | The darkest January and the darkest July seldom come in the same year, so adding them would exaggerate | Developer |
 
+### 30 December 2026: step 5, saving
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D128 | Saving over any existing file asks first, unless the project came from that file | The plan asked only about files with another project. A new project under the default name silently replaced the old one of that name | Developer |
+| D129 | Renaming a project and saving it makes a new file | It worked this way before, and people may count on it to keep the old version | Developer |
+| D130 | The chosen folder is used for saving, opening and comparing | One current folder is easier to follow than one for each | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

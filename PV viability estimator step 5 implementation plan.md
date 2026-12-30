@@ -153,16 +153,16 @@ last_folder() -> Path; remember(folder: Path) -> None   # settings.json beside t
 
 **Steps**
 
-- [ ] Failing tests:
+- [x] Failing tests:
   - Saving with the file name `house` writes `house.json` in the chosen folder.
   - Saving over a file that holds a project with another name raises `FileExists`, and `replace=True` allows it. The old file is unchanged after a refusal.
   - A folder that cannot be written to gives a `ProjectError` with a readable message.
   - `remember` and `last_folder` survive a restart. A remembered folder that is gone falls back to the standard one.
-- [ ] Implement them. `pick_folder.py` uses `tkinter` and prints the chosen path. It runs in its own process, because macOS allows windows only from the main thread. If there is no `tkinter` or no screen, return `None`, and the typed path is used instead.
-- [ ] In the sidebar, **Save** keeps saving where the project came from, and **Save as…** opens a box with folder, file name and **Choose folder**. The list of saved projects shows the current folder. All of this is hidden when `own_computer()` is false, as in the container, where the download button does the job.
-- [ ] Interface tests: save to a second folder, open it from there, and see that the box is missing when `server.address` is `0.0.0.0`.
-- [ ] Try the folder window by hand on Linux. Add Windows and Mac to the release checklist.
-- [ ] Run all tests, update logbook and status, commit.
+- [x] Implement them. `pick_folder.py` uses `tkinter` and prints the chosen path. It runs in its own process, because macOS allows windows only from the main thread. If there is no `tkinter` or no screen, return `None`, and the typed path is used instead.
+- [x] In the sidebar, **Save** keeps saving where the project came from, and **Save as…** opens a box with folder, file name and **Choose folder**. The list of saved projects shows the current folder. All of this is hidden when `own_computer()` is false, as in the container, where the download button does the job.
+- [x] Interface tests: save to a second folder, open it from there, and see that the box is missing when `server.address` is `0.0.0.0`.
+- [x] Try the folder window by hand on Linux. Add Windows and Mac to the release checklist.
+- [x] Run all tests, update logbook and status, commit.
 
 ### Task 29: Help with ENTSO-E
 
