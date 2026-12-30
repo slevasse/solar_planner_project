@@ -10,7 +10,7 @@ import streamlit as st
 from .. import charts
 from ..project import Building, ProjectError, Shape, Tree, check_project
 from ..scene import sun_path
-from ..scene_figure import landscape_figure, scene_figure
+from ..scene_figure import CONFIG, landscape_figure, scene_figure
 from ..words import Message, month_names, number
 from .result import plot
 from .state import (
@@ -76,7 +76,7 @@ def _scene() -> None:
         view, figure = "near", scene_figure(project, day, language=s.language, ground=ground())
     figure.update_layout(height=640)
     st.plotly_chart(figure, theme=None, width="stretch", key=f"scene {view} {day}",
-                    config={"displaylogo": False})
+                    config=CONFIG)
     st.caption(t("scene_note" if view == "near" else "landscape_note"))
     terrain_note()
 

@@ -9,7 +9,7 @@ import requests
 from .words import Message
 
 URL = "https://nominatim.openstreetmap.org/search"
-CREDIT = "OpenStreetMap contributors, through Nominatim (ODbL)"
+CREDIT = "OpenStreetMap contributors, through Nominatim and Overpass (ODbL)"
 AGENT = "pvviability (open source solar estimator)"  # the service asks programs to say who they are
 PAUSE_S = 1.0  # at most one search a second
 TIMEOUT_S = 20

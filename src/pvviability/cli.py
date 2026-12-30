@@ -201,7 +201,7 @@ def _terrain_source(args: argparse.Namespace, source: HorizonSource | None) -> H
 def _scene(project: Project, args: argparse.Namespace, source: HorizonSource, recent) -> int:
     check_project(project)
     try:
-        from .scene_figure import scene_figure
+        from .scene_figure import CONFIG, scene_figure
     except ModuleNotFoundError as e:
         if e.name != "plotly":
             raise
@@ -211,7 +211,8 @@ def _scene(project: Project, args: argparse.Namespace, source: HorizonSource, re
     terrain = _terrain_source(args, source)
     if project.horizon_deg is None and terrain is not None:
         project = with_terrain(project, terrain_of(project.location, terrain))
-    html = scene_figure(project, args.date).to_html(include_plotlyjs=True, auto_play=False)
+    html = scene_figure(project, args.date).to_html(include_plotlyjs=True, auto_play=False,
+                                                     config=CONFIG)
     args.out.write_text(html, encoding="utf-8")
     print(f"Saved the 3D view to {args.out}. Open it in a browser.")
     return 0

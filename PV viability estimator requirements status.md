@@ -1,6 +1,6 @@
 # PV viability estimator: requirements status
 
-30 December 2026, after Task 25 and before Task 26. This compares the [requirements specification](PV%20viability%20estimator%20requirements%20specification.md) with what the tool does today. Tasks up to 25 are in the [plan for steps 2 to 4](PV%20viability%20estimator%20steps%202%20to%204%20implementation%20plan.md), and later ones in the [plan for step 5](PV%20viability%20estimator%20step%205%20implementation%20plan.md).
+30 December 2026, after Task 36. Two steps of Task 36 wait for the owner: the walk through the six requests, and the tests on GitHub. This compares the [requirements specification](PV%20viability%20estimator%20requirements%20specification.md) with what the tool does today. Tasks up to 25 are in the [plan for steps 2 to 4](PV%20viability%20estimator%20steps%202%20to%204%20implementation%20plan.md), and later ones in the [plan for step 5](PV%20viability%20estimator%20step%205%20implementation%20plan.md).
 
 ## Summary
 
@@ -57,9 +57,9 @@ The tool is complete from address to verdict, in the browser and on the command 
 | UX-4 | Done | Works without accounts, from the price on the bill |  |
 | UX-5 | Done | Verdict in plain words, with its uncertainty |  |
 | UX-6 | Missing | Needs five real people. A script for the test is in the [release checklist](docs/release-checklist.md) | 24 |
-| UX-7 | Partly | An automatic check finds one problem, inside Streamlit's date field. Screen reader and keyboard not tested | 24, 36 |
+| UX-7 | Partly | An automatic check finds one problem, inside Streamlit's date field. The step Roof works with the keyboard alone, except turning the 3D view. Screen reader not tested | 24 |
 | UX-8 | Done | Chosen above the steps. Switching keeps every value |  |
-| UX-9 | Done | The map and the 3D view are side by side. A change is seen in under 1 second on the development computer, tested in Chromium and Firefox | |
+| UX-9 | Done | The map and the 3D view are side by side. Ten changes took 0.15 to 0.3 seconds on the development computer, a desktop, in Chromium and Firefox | |
 | UX-10 | Done | A test compares the shadows on the map with the calculation | |
 | UX-11 | Done | Tried once with the real service: 14 outlines in 1 second | |
 | UX-12 | Done | Link, four steps, waiting time and a check. The steps come from other projects' instructions, because the official page could not be read automatically. The check has not met a real token |  |
@@ -161,7 +161,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | QU-3 | Done | Interface, command line and Python use the same code |  |
 | QU-4 | Done | Weather, terrain and prices |  |
 | QU-5 | Done | Reruns read the same cache | |
-| QU-6 | Done | Under 1 second on the development computer | |
+| QU-6 | Done | 0.6 seconds on the development computer, a desktop, with 3 house parts as well | |
 | QU-7 | Done | Only coordinates, dates and price zone leave the computer |  |
 | QU-8 | Done | Plain messages, cached data, and files for weather, prices and electricity use |  |
 | QU-9 | Partly | Automatic tests exist. No PVGIS responses stored yet | 6 |

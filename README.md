@@ -97,7 +97,7 @@ A project is one JSON file. See [examples/stockholm.json](examples/stockholm.jso
 - `surfaces`: one entry per roof or ground surface. `tilt_deg` is 0 for flat and 90 for vertical. `azimuth_deg` is clockwise from north: 90 is east, 180 is south and 270 is west. Give either `panel_count` or `kwp`.
 - `house` is optional: the parts of the house, each with a centre, a length, a width, a `wall_height_m` and a `roof` that is `flat`, `single`, `gable` or `hip`. See [examples/stockholm_l_house.json](examples/stockholm_l_house.json). Parts may overlap, and they shade each other's panels. `rotation_deg` is the compass direction of the length, along the ridge.
 - A surface with `part` and `face` lies on that roof and gets its pitch, direction and place from it. The faces are `top` on a flat roof, `slope` on a single slope, `left` and `right` on a gable roof, and `left`, `right`, `front` and `back` on a hipped roof, as seen along the length. `across_m` and `up_m` move the panels on the face.
-- `obstacles` is optional. See [examples/stockholm_shaded.json](examples/stockholm_shaded.json). Each has a `kind`: `building`, `tree` or `shape`. Positions are in metres from a point you choose, with `x_m` to the east and `y_m` to the north. The same goes for a surface, whose position is the middle of its lowest edge.
+- `obstacles` is optional. See [examples/stockholm_shaded.json](examples/stockholm_shaded.json). Each has a `kind`: `building`, `tree` or `shape`. Positions are in metres from `location`, with `x_m` to the east and `y_m` to the north. The same goes for a surface, whose position is the middle of its lowest edge.
 - `transparency_pct` runs from 0 (blocks all light) to 100 (no effect), as one number or as twelve for January to December.
 - `growth_m_per_year` makes a tree grow. Only the verdict counts it.
 - `horizon_deg` is optional: the height of the terrain in degrees, at equal steps clockwise from north. Without it, the terrain is calculated from Copernicus heights.
@@ -122,7 +122,7 @@ When the tool saves a project, it writes out every value and lists the ones you 
 - Typical price pattern: averaged ratios derived from [Ember](https://ember-energy.org/data/european-wholesale-electricity-price-data/), CC BY 4.0, based on ENTSO-E.
 - Market prices, only with your own token: ENTSO-E Transparency Platform. Exchange rates: European Central Bank.
 - Tax rules: Swedish law and Skatteverket, with the source of each rule in the rule file.
-- Address search and maps: OpenStreetMap contributors, through Nominatim, under the Open Database License.
+- Address search, maps and building outlines: OpenStreetMap contributors, through Nominatim and Overpass, under the Open Database License. The map is drawn with [Leaflet](https://leafletjs.com/), BSD-2-Clause, which is part of this tool.
 - Panel library: California Energy Commission list of 2019, through pvlib and NREL SAM.
 - Time zones: OpenStreetMap contributors, through timezonefinder, under the Open Database License.
 

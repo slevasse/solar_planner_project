@@ -20,7 +20,8 @@ def show() -> None:
     for credit in (
             "PVGIS © European Commission, Joint Research Centre",
             "Open-Meteo.com (CC BY 4.0), with SARAH-3 data from EUMETSAT CM SAF",
-            t("source_household"), t("source_pattern"), places.CREDIT, library.CREDIT,
-            "timezone-boundary-builder, OpenStreetMap contributors (ODbL)"):
+            t("source_copernicus"), t("source_household"), t("source_pattern"), places.CREDIT, library.CREDIT,
+            "timezone-boundary-builder, OpenStreetMap contributors (ODbL)",
+            "Leaflet (BSD-2-Clause)"):
         st.write(f"- {credit}")
     st.caption(t("licence"))

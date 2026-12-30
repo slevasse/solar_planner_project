@@ -16,6 +16,8 @@ from .scene import (
     sun_position)
 from .words import month_names, text
 
+# Without the second one, Plotly shows a button that uploads the drawing to its own cloud (QU-7).
+CONFIG = {"displaylogo": False, "showSendToCloud": False}
 STEP_MS = 100               # playback time per step
 LOWEST_SHADOW_DEG = 3       # below this, shadows are too long to draw
 GROUND = np.array([226, 232, 214])

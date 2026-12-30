@@ -8,7 +8,7 @@
 
 **Architecture:** The calculation package stays separate from the interface. House parts are turned into ordinary panel surfaces before anything is calculated, so the production and money code does not change. The map editor only reports what the user did, and Python turns that into a new project. Every other view is drawn from the project.
 
-**Tech stack:** Python 3.12+, Streamlit with a custom component (`st.components.v2`), Leaflet 1.9 (BSD), Leaflet-Geoman free 2.20 (MIT), Plotly, rasterio 1.5 (BSD).
+**Tech stack:** Python 3.12+, Streamlit with a custom component (`st.components.v2`), Leaflet 1.9 (BSD), Plotly. *(Changed while building: Leaflet-Geoman and rasterio turned out not to be needed, see D138 and D143.)*
 
 **Read first:** the [requirements specification](PV%20viability%20estimator%20requirements%20specification.md), the [requirements status](PV%20viability%20estimator%20requirements%20status.md) and D106 to D120 in the [logbook](LOGBOOK.md).
 
@@ -409,11 +409,11 @@ def landscape_mesh(near: Elevation, reach_m: float = 5000) -> Mesh
 
 **Files:** `docs/`, `README.md`, status, release checklist.
 
-- [ ] Update the user guide and `calculations.md`: energy-only runs, house parts, terrain, error bars, saving, and what is sent where.
-- [ ] Repeat the accessibility check on every page, and use the roof step with the keyboard alone (UX-7).
-- [ ] Measure QU-6 and UX-9 on an ordinary laptop, and write the times in the status.
-- [ ] Walk through the owner's six points with the owner, in a real browser. Anything they do not like is fixed before going on.
-- [ ] All tests pass on Linux, Windows and macOS on GitHub. Then continue with Task 24, where the test with five people now covers the new steps.
+- [x] Update the user guide and `calculations.md`: energy-only runs, house parts, terrain, error bars, saving, and what is sent where.
+- [x] Repeat the accessibility check on every page, and use the roof step with the keyboard alone (UX-7).
+- [x] Measure QU-6 and UX-9, and write the times in the status. *(Measured on the development computer, a desktop with a Ryzen 7 3700X, because no laptop was at hand.)*
+- [ ] *(Waits for the owner, see the [release checklist](docs/release-checklist.md).)* Walk through the owner's six points with the owner, in a real browser. Anything they do not like is fixed before going on.
+- [ ] *(Waits until the owner pushes the branch.)* All tests pass on Linux, Windows and macOS on GitHub. Then continue with Task 24, where the test with five people now covers the new steps.
 
 ### Task 37: Importing 3D files (after version 1)
 
@@ -426,8 +426,7 @@ def landscape_mesh(near: Elevation, reach_m: float = 5000) -> Mesh
 
 ## Risks
 
-- **The map editor may not feel smooth inside Streamlit.** The trial in Task 32 finds out before anything is built on it.
+- **The map editor may not feel smooth inside Streamlit.** The trial in Task 32 finds out before anything is built on it. *(It held in Chromium and Firefox.)*
 - **People may expect to see their roof on the map.** OpenStreetMap shows outlines, not photographs, and many houses are missing. Free aerial photographs that need no account were not looked into.
 - **The new terrain changes results** where hills matter. The PVGIS horizon can confirm it only when the service is back.
-- **rasterio makes the first start slower**, because it is a large download.
 - **PVGIS is still offline.** This step does not depend on it, but the release does.

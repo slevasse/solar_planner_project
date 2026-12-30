@@ -285,6 +285,21 @@ The owner asked for changes after trying the tool. They are in the specification
 | D162 | The outlines are not saved in the project. Only what the user says is "My house" or "A neighbour" is | The project file should hold only what matters for the result | Developer |
 | D163 | With a drawn house but no panels, the tool asks only for the number of panels | Direction and pitch come from the house | Developer |
 
+### 30 December 2026: step 5, guides and checks
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D164 | The 3D view is announced as a group with a name, and not as an image | It holds buttons, which an image may not. The accessibility check found this | Developer |
+| D165 | The Help page credits Copernicus, Overpass and Leaflet | D133 promised the credit line for the terrain in the interface, but it only appeared with a result | Developer |
+| D166 | The speeds were measured on a desktop, and are accepted for an ordinary laptop | They are far below the limits: 0.6 of 30 seconds, and 0.3 of 1 second | Developer |
+| D167 | The keyboard walk through the step Roof is a test in a real browser | Otherwise a later change could break it unseen | Developer |
+
+### 30 December 2026: step 5, the drawing stays here
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D168 | Plotly's button "Share chart…" is switched off in every 3D view, also in the file from the command line | It uploads the whole drawing to Plotly's cloud. It asks first, but only coordinates and dates may leave the computer (QU-7) | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

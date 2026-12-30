@@ -14,6 +14,8 @@
 - [ ] Press **Save as…** and **Choose folder…** on Linux, Windows and Mac. The window must open in front of the browser.
 - [ ] Compare the four steps for an ENTSO-E token with the [official instructions](https://transparencyplatform.zendesk.com/hc/en-us/articles/12845911031188), and try **Check the token** and market prices once with a real token.
 
+- [ ] Go through the owner's six requests of 30 December 2026 with the owner, in a real browser. Fix what the owner does not like.
+
 ## Test with five people
 
 The goal: at least four of five people who are new to solar reach a verdict within 15 minutes.
@@ -34,7 +36,8 @@ The goal: at least four of five people who are new to solar reach a verdict with
 
 ## Accessibility (UX-7)
 
-Checked on 29 December 2026 with axe-core 4.14.1 against WCAG 2.2 A and AA, on every page of the interface in English, with the light theme.
+Checked on 30 December 2026 with axe-core 4.14.1 against WCAG 2.2 A and AA, on every page of the interface in English, with the light theme, in Chromium.
 
 - **Open:** the month and day parts of Streamlit's date field are smaller than the 24 pixels that the standard asks for. This has to be fixed in Streamlit.
-- **Not checked:** use with a screen reader, and with the keyboard only. The tables for obstacles and peak-power fees are drawn as pictures by Streamlit, so test those first. An automatic check finds only part of all problems.
+- **With the keyboard only:** in the step Roof, a house can be drawn, selected, moved, resized and removed. A test in a real browser repeats this. The 3D view cannot be turned with the keyboard.
+- **Not checked:** use with a screen reader, and the other steps with the keyboard only. The tables for obstacles and peak-power fees are drawn as pictures by Streamlit, so test those first. An automatic check finds only part of all problems.

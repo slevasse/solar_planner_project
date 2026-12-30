@@ -12,6 +12,14 @@ python -m pytest
 pvviability app
 ```
 
+The map and the live 3D view are also tested in a real browser. These tests are skipped without the extra `browser`:
+
+```
+python -m pip install -e ".[browser]"
+python -m playwright install chromium
+python -m pytest tests/browser   # PVVIABILITY_BROWSER=firefox uses another browser
+```
+
 ## Rules
 
 - Every requirement has a number in the [specification](PV%20viability%20estimator%20requirements%20specification.md). The [status document](PV%20viability%20estimator%20requirements%20status.md) says what is done.
@@ -27,11 +35,13 @@ pvviability app
 | --- | --- |
 | Project file and its checks | `project.py`, `storage.py` |
 | Sunlight, shade and production | `weather.py`, `open_meteo.py`, `irradiance.py`, `layout.py`, `shading.py`, `production.py` |
+| House parts, terrain and building outlines | `house.py`, `elevation.py`, `geo.py`, `outlines.py` |
 | Use, battery and prices | `consumption.py`, `balance.py`, `prices.py`, `matching.py`, `value.py` |
 | Money and verdict | `rules.py`, `economics.py`, `verdict.py` |
 | All of it together | `analysis.py` |
 | Texts, plots and report | `words.py`, `charts.py`, `scene.py`, `scene_figure.py`, `report.py` |
 | Command line and interface | `cli.py`, `app/` |
+| Map editor and live 3D view | `app/site_map/`, with its scripts for the browser |
 
 ## Common changes
 

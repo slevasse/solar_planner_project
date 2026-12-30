@@ -123,3 +123,61 @@ def test_the_map_keeps_its_view_while_the_fields_change(page):
     walls.press("Enter")
     page.wait_for_function(f"({TOP})('House') > 6")
     assert page.locator(HOUSE).bounding_box()["width"] == pytest.approx(width, abs=1)
+
+
+def test_the_roof_step_with_the_keyboard_alone(page):
+    """UX-7: draw, select, move and remove a house without a mouse."""
+    def tab_to(selector):
+        for _ in range(60):
+            page.keyboard.press("Tab")
+            if page.evaluate("""selector => {
+                let at = document.activeElement
+                while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement
+                return Boolean(at?.matches(selector))
+            }""", selector):
+                return
+        raise AssertionError(f"The Tab key does not reach {selector}")
+
+    page.get_by_role("radio", name="2. Roof").focus()
+    tab_to("[data-tool=house]")
+    page.keyboard.press("Enter")
+    tab_to(".map")
+    page.keyboard.press("Enter")
+    page.wait_for_function(f"({TOP})('House') !== null")
+    page.wait_for_timeout(500)
+    before = page.locator(HOUSE).bounding_box()
+    tab_to(HOUSE)
+    page.keyboard.press("Shift+ArrowRight")
+    page.wait_for_timeout(700)
+    page.keyboard.press("Shift+ArrowRight")  # the house still has the focus
+    page.wait_for_timeout(700)
+    assert page.locator(HOUSE).bounding_box()["x"] > before["x"] + 5
+    tab_to("[aria-label^='Length']")
+    page.keyboard.press("Control+a")
+    page.keyboard.type("20")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(1000)
+    assert page.locator(HOUSE).bounding_box()["height"] > before["height"] + 5
+    for _ in range(80):  # and back to the house on the map
+        page.keyboard.press("Shift+Tab")
+        if page.evaluate("""() => {
+            let at = document.activeElement
+            while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement
+            return at?.dataset?.id === 'house[0]' }"""):
+            break
+    page.keyboard.press("Delete")
+    page.locator(HOUSE).wait_for(state="detached")
+
+
+def test_the_3d_view_is_named_for_screen_readers(page):
+    draw_house(page)
+    view = page.locator(".live-scene")
+    assert "3D" in view.get_attribute("aria-label")
+    assert view.get_attribute("role") == "group"  # an image may not hold buttons
+
+
+def test_no_button_sends_the_drawing_away(page):
+    """QU-7: Plotly has a button that uploads the drawing to its own cloud."""
+    draw_house(page)
+    names = page.locator(".modebar-btn").evaluate_all("all => all.map(b => b.dataset.title)")
+    assert names and not [n for n in names if "share" in n.lower() or "cloud" in n.lower()]

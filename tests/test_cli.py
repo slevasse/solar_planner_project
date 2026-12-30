@@ -163,6 +163,7 @@ def test_scene(capsys, tmp_path):
     assert main(args, source=OfflineSource()) == 1
     assert "--no-horizon" in capsys.readouterr().err
     assert main([*args, "--no-horizon"], source=OfflineSource()) == 0
+    assert '"showSendToCloud": false' in out.read_text(encoding="utf-8")  # QU-7
 
 
 def test_filled_gaps_are_reported(capsys):

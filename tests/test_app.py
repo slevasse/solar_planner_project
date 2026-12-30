@@ -672,3 +672,22 @@ def test_buildings_from_openstreetmap(app, monkeypatch):
     app.session_state.project = with_value(app.session_state.project, "location.latitude", 59.34)
     app.run()
     assert text("show_outlines") in [b.label for b in app.button] and not app.exception
+
+
+def test_help_credits_everyone_whose_work_is_used(app):
+    visit(app, "help")
+    for name in ("PVGIS", "Open-Meteo", "Copernicus WorldDEM-30", "Nominatim", "Overpass", "Leaflet"):
+        assert name in shown(app)
+
+
+def test_no_chart_offers_to_upload_itself(app):
+    """QU-7: Plotly has a button that uploads the drawing to its own cloud."""
+    import json
+
+    with_house_drawn(app)
+    press(app, "Next")
+    [b for b in app.button if b.label == text("fill")][0].click().run()
+    visit(app, "site")
+    configs = [json.loads(chart.proto.config) for chart in app.get("plotly_chart")]
+    assert configs and all(c.get("showSendToCloud") is False or c.get("displayModeBar") is False
+                           for c in configs)

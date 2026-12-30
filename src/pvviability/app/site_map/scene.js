@@ -9,7 +9,7 @@ export default function ({ data, parentElement }) {
   root.latest = figure
   window.pvviabilityPlotly ??= new Promise(done => { window.pvviabilityPlotlyIsHere = done })
   window.pvviabilityPlotly.then(Plotly => {
-    if (root.latest === figure) Plotly.react(root, figure.data, figure.layout, { displaylogo: false, responsive: true })
+    if (root.latest === figure) Plotly.react(root, figure.data, figure.layout, { ...data.config, responsive: true })
   })
   return () => {
     root.latest = null
