@@ -9,11 +9,11 @@ import plotly.graph_objects as go
 
 from .elevation import Elevation, Ground
 from .house import drawable_parts, drawable_surfaces, part_mesh, with_house
-from .layout import panel_corners
 from .project import Project, Tree, monthly_transparency
 from .scene import (
     Mesh, footed, house_mesh, landscape_mesh, obstacle_mesh, panel_cells, shadow, sun_path,
     sun_position)
+from .shading import free_standing_rows
 from .words import month_names, text
 
 # Without the second one, Plotly shows a button that uploads the drawing to its own cloud (QU-7).
@@ -134,9 +134,11 @@ class _Scene:
                                        text("terrain", language)))
 
         self.casts = [(m, c) for m, c in zip(meshes, clear) if c < 1]
-        self.casts += [(house or _cell_mesh(panel_corners(project, s)), 0.0)
-                       for s, house in zip(surfaces, houses) if s.part is None]
         self.casts += [(m, 0.0) for m in parts]
+        # Only what the calculation counts: a roof that is not drawn as a house part gives no
+        # shade there. Plotly cuts long shadows off at the edge of the view.
+        rows = list(free_standing_rows(project))
+        self.casts += [(_cell_mesh(np.array(rows)), 0.0)] if rows else []
 
     def moving(self, i, complete=True):
         """Return what changes with time. Playback steps leave out what stays the same."""
@@ -147,8 +149,6 @@ class _Scene:
             # Later shadows lie slightly higher, so that they do not flicker.
             lift = 0.02 + 0.002 * k
             points = shadow(mesh, azimuth, max(elevation, LOWEST_SHADOW_DEG), self.ground, lift)
-            points[:, :2] = np.clip(points[:, :2], centre - reach, centre + reach)
-            points[:, 2] = self.ground.at(points[:, 0], points[:, 1]) + lift
             colour = _rgb(GROUND * share + SHADE * (1 - share))
             if complete:
                 traces.append(_draw(Mesh(points, mesh.triangles), text("shadow", language),

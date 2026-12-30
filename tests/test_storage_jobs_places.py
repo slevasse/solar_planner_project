@@ -10,7 +10,7 @@ from pvviability.library import find_panels, get_panel, read_panel, write_panel
 from pvviability.places import PlaceError, search
 from pvviability.project import (
     Household, Location, Panel, Project, ProjectError, Surface, check_project,
-    load_project)
+    load_project, save_project)
 from pvviability.storage import FileExists, LocalStore, duplicate
 
 PROJECT = Project("My häuschen / 1", Location(59.33, 18.07),
@@ -202,3 +202,28 @@ def test_panel_library(tmp_path):
     f.write_text('{"watts": 3}')
     with pytest.raises(ProjectError, match="watts"):
         read_panel(f)
+
+
+def test_saving_again_uses_exactly_the_file_that_was_opened(tmp_path):
+    """The names of two files may differ only in a space, which new names cannot have."""
+    save_project(replace(PROJECT, name="Neighbour"), tmp_path / "house.json")
+    save_project(replace(PROJECT, name="Mine"), tmp_path / "house .json")
+    store = LocalStore(tmp_path)
+    mine = store.file_of("Mine")
+    assert store.save(replace(PROJECT, name="Mine"), mine) == mine
+    assert sorted(store.names()) == ["Mine", "Neighbour"]
+
+
+def test_saving_leaves_other_files_alone(tmp_path):
+    (tmp_path / "notes.tmp").write_text("important")
+    LocalStore(tmp_path).save(PROJECT, "notes")
+    assert (tmp_path / "notes.tmp").read_text() == "important"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["notes.json", "notes.tmp"]
+
+
+def test_a_chosen_folder_that_is_gone_is_not_made_again(tmp_path):
+    """It may have been on a memory stick, and the file would land on the computer instead."""
+    with pytest.raises(ProjectError, match="no folder"):
+        LocalStore(tmp_path / "stick", create=False).save(PROJECT)
+    assert not (tmp_path / "stick").exists()
+    assert LocalStore(tmp_path / "standard").save(PROJECT).exists()

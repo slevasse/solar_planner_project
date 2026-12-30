@@ -300,6 +300,21 @@ The owner asked for changes after trying the tool. They are in the specification
 | --- | --- | --- | --- |
 | D168 | Plotly's button "Share chart…" is switched off in every 3D view, also in the file from the command line | It uploads the whole drawing to Plotly's cloud. It asks first, but only coordinates and dates may leave the computer (QU-7) | Developer |
 
+### 30 December 2026: step 5, after the independent review
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D169 | Long shadows in 3D are cut off at the edge of the view by Plotly, and are no longer squeezed into it | Squeezing bent them, so at a low sun they pointed up to 20° wrong. The map and the calculation were right | Developer |
+| D170 | The map and the 3D view show only shadows that the calculation counts. A roof that is not drawn as a house part, and panels that lie on a roof or on the ground, cast none. Free-standing rows on a drawn flat roof now do | The owner uses these views to check the shading. Counting the shade of roofs that are not drawn would have changed old results. This replaces the part about houses in older decisions on the 3D view | Developer |
+| D171 | One test compares the map, the 3D view and the calculation on the same 6000 points, with every kind of object and a low sun | The older test left out surfaces and looked only at the map, so it missed both faults above | Developer |
+| D172 | Panels of their own that end up inside a drawn house give a warning, and can be removed with one press in the step Size | They were counted, but got almost no light, so the verdict was wrong without a word. They are not removed by themselves, because the user entered them | Developer |
+| D173 | An event from the map tells how many objects the user saw. If there are fewer now, it is ignored, unless it adds something. A click waits until the last change is answered | After a removal the numbers move up, so a quick click or drag could hit the next object, or push the removal out. This adds to the revision number | Developer |
+| D174 | Saving writes to exactly the file that was opened, through a temporary file with a random name | Two files whose names differ only in a space, or a file ending in .tmp, could be lost | Developer |
+| D175 | Only the standard folder is created when saving. A chosen folder that is gone gives a message, and an empty folder name is refused | The folder may be on a memory stick, and the project would land somewhere else unnoticed | Developer |
+| D176 | Impossible values for panels on a house are refused like those of house parts, and racks need a pitch | An empty pitch stopped the step Size with an error that could not be repaired there | Developer |
+| D177 | Names cannot load pictures from the web | Streamlit reads its texts as Markdown, so a project file from someone else could make the browser contact another site (QU-7) | Developer |
+| D178 | Each side of a house part keeps one group of panels. A side that is split by a wing is drawn as two parts | This works today and keeps the choice simple. It is explained in the user guide | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

@@ -99,7 +99,7 @@ def _save(filename: str | None = None, replace_file: bool = False) -> None:
     s.save_note, s.save_failed, s.save_again = None, None, None
     own_file = s.file is not None and (filename is None or saved.same_file(s.file, filename))
     if own_file:
-        filename, replace_file = s.file.name, True
+        filename = s.file
     elif filename is None and (old := saved.file_of(s.project.name)) is not None:
         filename = old.name  # another project has this name, so ask first
     try:

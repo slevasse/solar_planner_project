@@ -691,3 +691,73 @@ def test_no_chart_offers_to_upload_itself(app):
     configs = [json.loads(chart.proto.config) for chart in app.get("plotly_chart")]
     assert configs and all(c.get("showSendToCloud") is False or c.get("displayModeBar") is False
                            for c in configs)
+
+
+def test_impossible_values_for_racks_are_refused(app):
+    with_house_drawn(app)
+    field(app, text("field.house.roof")).set_value("flat").run()
+    press(app, "Next")
+    [b for b in app.button if b.label == text("fill")][0].click().run()
+    field(app, text("on_racks")).check().run()
+    app.session_state.selected = "surfaces[0]"
+    app.run()
+    for label, value in ((text("field.surfaces.tilt_deg") + " (°)", None),
+                         (text("field.surfaces.row_spacing_m") + " (m)", 0.0)):
+        before = app.session_state.project
+        field(app, label).set_value(value).run()
+        assert not app.exception and app.error
+        assert app.session_state.project == before
+
+
+def test_loose_panels_in_the_house_can_be_removed(app):
+    field(app, text("goal")).set_value("energy").run()
+    field(app, "Latitude").set_value(59.33).run()
+    field(app, "Longitude").set_value(18.07).run()
+    press(app, "Next")
+    press(app, "South")
+    [b for b in app.button if b.label.startswith("Medium")][0].click().run()
+    press(app, "Next")
+    field(app, text("size_panels")).set_value(20).run()
+    press(app, "Back")
+    draw(app)
+    press(app, "Next")
+    assert "inside the house" in shown(app)
+    [b for b in app.button if b.label == text("fill")][0].click().run()
+    press(app, text("remove_loose"))
+    assert not app.exception and "inside the house" not in shown(app)
+    assert [s.part for s in app.session_state.project.surfaces] == ["House"]
+
+
+def test_an_empty_folder_name_is_refused(app, tmp_path):
+    before = app.session_state.folder
+    field(app, text("save_folder")).set_value("").run()
+    assert app.session_state.folder == before and app.error
+    assert not (tmp_path / "settings.json").exists()
+
+
+def test_a_folder_that_is_gone_is_reported_when_saving(app, tmp_path):
+    stick = tmp_path / "stick"
+    stick.mkdir()
+    field(app, text("save_folder")).set_value(str(stick)).run()
+    stick.rmdir()
+    press(app, "Save")
+    assert not app.exception and not stick.exists()
+    assert text("error_no_folder", folder=str(stick)) in shown(app)
+
+
+def test_names_cannot_load_pictures_from_the_web(app):
+    """QU-7: a name in a file from someone else must not make the browser ask another site."""
+    from pvviability.project import Surface
+
+    evil = "![x](https://evil.example/a.png)"
+    with_house_drawn(app)
+    p = app.session_state.project
+    app.session_state.project = replace(
+        p, name=evil, house=(replace(p.house[0], name=evil),),
+        surfaces=(Surface(evil, 27, 180, panel_count=4, z_m=3), Surface(evil, 27, 180, panel_count=4, x_m=30)))
+    app.session_state.step = 2
+    app.run()
+    for page in ("setup", "advanced", "site"):
+        visit(app, page)
+        labels = [w.label for kind in (app.number_input, app.checkbox, app.button, app.expander) for w in kind]
+        assert not app.exception and "![" not in shown(app) + " ".join(labels), page

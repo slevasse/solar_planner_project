@@ -21,7 +21,8 @@ from ..suggest import best_direction
 from ..cli import TERRAIN
 from ..weather import HorizonError, WeatherGapError
 from ..words import Message, money, translate
-from .state import bound, calculate, collect_job, explain, go_to, label_of, outdated, setting, t, with_file
+from .state import (
+    bound, calculate, collect_job, explain, go_to, harmless, label_of, outdated, setting, t, with_file)
 
 LOOK = {"worth_it": (st.success, ":material/check_circle:"),
         "marginal": (st.warning, ":material/balance:"),
@@ -129,7 +130,7 @@ def _downloads(a) -> None:
     st.caption(t("report_print"))
     with st.expander(t("data_sources")):
         for line in data_sources(a, s.language):
-            st.write(f"- {line}")
+            st.write(harmless(f"- {line}"))
 
 
 def plot(title: str, chart: charts.Chart, note: str = "") -> None:
@@ -156,7 +157,7 @@ def _verdict(a) -> None:
     if a.period.notes:
         with st.expander(t("notes")):
             for note in a.period.notes:
-                st.write(f"- {translate(note, s.language)}")
+                st.write(harmless(f"- {translate(note, s.language)}"))
 
 
 def _checks(a, energy: bool = False) -> None:
@@ -169,7 +170,7 @@ def _checks(a, energy: bool = False) -> None:
     if a.warnings or unchecked:
         st.write(f"**{t('warnings')}**")
         for warning in a.warnings:
-            st.warning(translate(warning, s.language))
+            st.warning(harmless(translate(warning, s.language)))
         for line in unchecked:
             st.info(line)
 
@@ -290,7 +291,7 @@ def _failure() -> None:
     st.error(t("failed"))
     key = error.args[0].key if error.args and isinstance(error.args[0], Message) else ""
     if isinstance(error, WeatherGapError):
-        st.write(translate(Message("error_gaps"), s.language))
+        st.write(harmless(translate(Message("error_gaps"), s.language)))
         st.write(f"{t('gaps_longest')}:")
         longest = sorted(error.gaps, key=lambda g: -g.hours)[:5]
         starts = to_local(pd.DatetimeIndex([g.start for g in longest]), s.project.location)

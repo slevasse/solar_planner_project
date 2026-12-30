@@ -97,9 +97,11 @@ class Editor {
       if (corners.length) this.map.fitBounds(L.latLngBounds(corners).pad(0.4), { maxZoom: 21, animate: false })
       else this.map.setView(data.origin, 20, { animate: false })
     }
-    if (this.expected === undefined || this.expected === data.selected) {
+    const gone = this.expectedIn && Object.keys(data.counts).some(group => data.counts[group] < this.expectedIn[group])
+    if (this.expected === undefined || this.expected === data.selected || gone) {
       this.selected = data.selected
-      this.expected = undefined
+      this.expected = this.expectedIn = undefined
+      this.unsent = false
     }
     this.toolbar()
     this.waiting = false
@@ -108,13 +110,19 @@ class Editor {
     if (this.later) {
       const next = this.later
       this.later = null
-      this.change(next)
+      this.change(next, next.seen)
+    } else if (this.unsent) {
+      this.unsent = false
+      this.send({ selected: this.selected, seen: this.expectedIn })
     }
   }
 
   // Talking to Python
 
-  change(what) {
+  /* seen has the number of objects in the drawing that the user acted on. After a removal the
+     objects are numbered anew, and Python then ignores what was meant for the old numbers. */
+  change(what, seen = this.data.counts) {
+    what = { ...what, seen }
     if (this.waiting) {
       this.later = what.do === "move" && !(this.later && this.later.do !== "move") ? what : this.later
       return
@@ -122,15 +130,17 @@ class Editor {
     this.waiting = true
     if (what.do !== "move") this.expected = undefined
     const corners = (what.corners || []).map(p => this.onMap(p))
-    this.send({ change: { ...what, corners, revision: this.data.revision }, selected: this.selected })
+    this.send({ change: { ...what, corners, revision: this.data.revision }, selected: this.selected, seen })
   }
 
-  select(id) {
+  select(id, seen = this.data.counts) {
     if (id === this.selected) return
     this.selected = this.expected = id
+    this.expectedIn = seen
     this.draw()
     this.toolbar()
-    this.send({ selected: id })
+    if (this.waiting) this.unsent = true // a second message could push out the first
+    else this.send({ selected: id, seen })
   }
 
   // Tools
@@ -227,7 +237,7 @@ class Editor {
         fillRule: "nonzero", smoothFactor: 0, interactive: false, className: "shadow",
       }).addTo(this.drawn)
     }
-    this.shapes = shapes.map(s => ({ ...s, at: s.corners.map(([lat, lng]) => this.metres({ lat, lng })) }))
+    this.shapes = shapes.map(s => ({ ...s, seen: this.data.counts, at: s.corners.map(([lat, lng]) => this.metres({ lat, lng })) }))
     for (const shape of this.shapes) this.drawShape(shape)
     this.patterns()
     const chosen = this.shapes.find(s => s.id === this.selected)
@@ -268,7 +278,7 @@ class Editor {
     node.setAttribute("aria-label", `${this.data.texts[shape.kind]}: ${shape.name}`)
     shape.layer.on("click", e => {
       L.DomEvent.stopPropagation(e)
-      this.select(shape.id)
+      this.select(shape.id, shape.seen)
       node.focus({ preventScroll: true })
     })
     if (chosen && shape.edit !== "none") {
@@ -404,7 +414,7 @@ class Editor {
         node.removeEventListener("pointercancel", stop)
         this.gesture = false
         this.say()
-        if (moved && e.type === "pointerup") this.change({ do: "move", id: shape.id, corners: shape.at })
+        if (moved && e.type === "pointerup") this.change({ do: "move", id: shape.id, corners: shape.at }, shape.seen)
         else this.draw()
       }
       node.addEventListener("pointermove", move)

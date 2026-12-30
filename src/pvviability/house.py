@@ -8,13 +8,14 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from .layout import Mesh, axes, panel_count, panel_size
+from .layout import Mesh, axes, panel_corners, panel_count, panel_size
 from .project import (
     ROOFS, Project, ProjectError, RoofPart, Surface, _check_number, with_value, without)
 from .words import Message
 
 LIFT_M = 0.05       # panels stand this far out from the roof
 TOLERANCE_M = 1e-3
+INSIDE_M = 0.1      # panels less deep than this in the house may just be lying on its roof
 TOUCH_M = 0.01      # parts that only touch are not in each other's way
 OFFSETS = 8         # starting heights to try within one row, when a face is filled
 
@@ -263,6 +264,17 @@ def drawable_surfaces(project: Project) -> dict[int, Surface]:
     return found
 
 
+def panels_inside(project: Project, surface: Surface) -> int:
+    """Return how many panels reach into a part of the house, where no light comes."""
+    corners = panel_corners(project, surface)
+    points = np.concatenate([corners, corners.mean(axis=1, keepdims=True)], axis=1)
+    inside = np.zeros(len(points), dtype=bool)
+    for part in project.house:
+        *normals, distance = planes(part).T
+        inside |= (points @ np.array(normals) <= distance - INSIDE_M).all(axis=2).any(axis=1)
+    return int(inside.sum())
+
+
 def outline_on_face(project: Project, surface: Surface) -> np.ndarray:
     """Return the outline of the face, from the middle of the lowest edge of the panels."""
     area = _area(project, surface)
@@ -426,3 +438,4 @@ def _check_house(project: Project) -> None:
                     _check_number(name, getattr(s, name), where=where)
             if _own_rows(s):
                 _check_number("row_spacing_m", s.row_spacing_m, above=0, where=where)
+                _check_number("tilt_deg", s.tilt_deg, 0, 90, where=where)

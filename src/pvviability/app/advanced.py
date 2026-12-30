@@ -18,7 +18,7 @@ from ..prices import (
 from ..weather import PVGIS_YEARS
 from ..words import translate
 from .state import (
-    bound, cache_dir, edit, energy_only, explain, label_of, missing, read_numbers, rules_for,
+    bound, cache_dir, edit, energy_only, explain, harmless, label_of, missing, read_numbers, rules_for,
     setting, t, token_of)
 
 ELSEWHERE = ("name", "meter", "peak_fees", "part", "face")  # shown in another way or on another page
@@ -31,7 +31,7 @@ def show() -> None:
     if not missing():
         try:
             for warning in check_project(s.project):
-                st.warning(translate(warning, s.language))
+                st.warning(harmless(translate(warning, s.language)))
         except ProjectError as e:
             st.error(explain(e))
 

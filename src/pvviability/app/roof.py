@@ -5,7 +5,7 @@ What can be dragged on the map can also be typed here, so no step needs a mouse 
 
 import datetime as dt
 import math
-from dataclasses import MISSING, fields
+from dataclasses import MISSING, fields, replace
 
 import folium
 import pandas as pd
@@ -30,7 +30,8 @@ from .site import corners_from, direction, shadow_ruler, terrain_note, written_c
 from .site_map import KINDS, answer, outline_shapes, remove, site_map
 from .site_map.live import live_scene
 from .state import (
-    bound, cache_dir, edit, energy_only, explain, ground, label_of, project_input, read_numbers, t)
+    bound, cache_dir, edit, energy_only, explain, ground, harmless, label_of, project_input,
+    read_numbers, t)
 
 DIRECTIONS = {  # in the places of a compass, with the picture in the middle
     "northwest": 315, "north": 0, "northeast": 45, "west": 270, None: None, "east": 90,
@@ -69,7 +70,7 @@ def size() -> None:
                      or s.project.surfaces[i].kwp is not None]
         for i in loose:
             if len(s.project.surfaces) > 1:
-                st.write(f"**{s.project.surfaces[i].name}**")
+                st.write(harmless(f"**{s.project.surfaces[i].name}**"))
             _loose(i)
         _total()
     if drawing:
@@ -332,6 +333,8 @@ def _change(key: str, value) -> None:
             house.check_part(item)
         elif isinstance(item, (Building, Tree, Shape)):
             _check_obstacle(item)
+        elif item.part is not None:
+            house.with_house(replace(s.project, surfaces=(item,)))
     except ProjectError as e:
         s.project, s.name_note = before, explain(e)
 
@@ -441,7 +444,7 @@ def _face(part: RoofPart, face: house.Face) -> None:
             if (x.part, x.face) == (part.name, face.name)] or [None]
     for i in here:
         surface = None if i is None else s.project.surfaces[i]
-        label = name if len(here) == 1 else f"{name}: {surface.name}"
+        label = name if len(here) == 1 else harmless(f"{name}: {surface.name}")
         key = f"{part.name}.{face.name}.{i}"
         if surface is not None and surface.kwp is not None:
             st.info(f"{label}. " + t("size_kwp", kwp=number(surface.kwp, s.language, 1)))
@@ -468,7 +471,12 @@ def _face(part: RoofPart, face: house.Face) -> None:
             bound(st.checkbox, f"racks.{key}", t("on_racks"), surface.row_spacing_m is not None,
                   lambda on, i=i, choose=choose, count=surface.panel_count: (
                       _racks(i, on, part), choose(count)), help=t("on_racks_help"))
-        fit = check_fit(s.project, surface)
+        try:
+            fit = check_fit(s.project, house.with_house(
+                replace(s.project, surfaces=(surface,))).surfaces[0])
+        except ProjectError as e:  # from a file that was edited by hand
+            st.error(explain(e))
+            continue
         if not fit.fits:
             st.warning(t("fit_face_no", count=fit.outside or surface.panel_count))
 
@@ -521,6 +529,9 @@ def _loose(i: int) -> None:
     if None in (surface.tilt_deg, surface.azimuth_deg) or (
             surface.panel_count is None and surface.kwp is None):
         return
+    if s.project.house and (count := house.panels_inside(s.project, surface)):
+        st.warning(t("warn_in_house", count=count, name=surface.name))
+        st.button(t("remove_loose"), key=f"remove_loose.{i}", on_click=_remove_loose, args=(i,))
     fit = check_fit(s.project, surface)
     if fit.fits is None:
         st.caption(t("fit_unknown"))
@@ -528,6 +539,11 @@ def _loose(i: int) -> None:
         st.success(t("fit_yes", count=fit.most_panels))
     else:
         st.warning(t("fit_no", count=fit.most_panels))
+
+
+def _remove_loose(i: int) -> None:
+    s = st.session_state
+    s.project, s.selected = house.without_surface(s.project, i), None
 
 
 def _resize(i: int, name: str, value) -> None:

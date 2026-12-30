@@ -434,3 +434,22 @@ def test_renaming_a_part_takes_its_panels_along():
     for bad in ("", "  ", "Wing"):
         with pytest.raises(ProjectError):
             rename_part(project, 0, bad)
+
+
+def test_loose_panels_inside_the_house_are_reported():
+    loose = Surface("Old", 27, 180, panel_count=14, rows=2, z_m=3)
+    p = replace(project(GABLE), surfaces=(loose,), goal="energy")
+    [warning] = check_project(p)
+    assert warning.key == "warn_in_house" and warning.values["name"] == "Old"
+    assert 7 <= warning.values["count"] <= 14
+    # Beside the house, or lying on its roof, they are fine.
+    assert check_project(replace(p, surfaces=(replace(loose, x_m=40),))) == []
+    on_roof = with_house(project(GABLE, panel_count=6, rows=2)).surfaces[0]
+    assert check_project(replace(p, surfaces=(replace(on_roof, part=None, face=None),))) == []
+
+
+def test_racks_need_a_pitch():
+    flat = RoofPart("House", 0, 0, 12, 8, 3, "flat")
+    racks = project(flat, face="top", panel_count=6, rows=2, row_spacing_m=2.5, tilt_deg=None)
+    with pytest.raises(ProjectError, match="tilt_deg"):
+        with_house(racks)

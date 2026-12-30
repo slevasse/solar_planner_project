@@ -14,7 +14,7 @@ from ..tables import TableError, read_table
 from ..words import number, translate
 from . import roof
 from .state import (
-    bound, calculate, choose_place, edit, energy_only, explain, label_of, missing, place_changed, project_input,
+    bound, calculate, choose_place, edit, energy_only, explain, harmless, label_of, missing, place_changed, project_input,
     t, with_file)
 
 STEPS = ("place", "roof", "size", "use", "cost")
@@ -56,7 +56,7 @@ def show() -> None:
         st.error(explain(e))
         return
     for warning in warnings:
-        st.warning(translate(warning, s.language))
+        st.warning(harmless(translate(warning, s.language)))
 
 
 def _choose_goal(goal: str) -> None:
@@ -86,7 +86,7 @@ def _place() -> None:
     if len(s.get("found") or []) > 1:
         st.write(t("search_pick"))
         for i, place in enumerate(s.found):
-            st.button(place.name, key=f"found{i}", type="tertiary", on_click=choose_place,
+            st.button(harmless(place.name), key=f"found{i}", type="tertiary", on_click=choose_place,
                       args=(place.latitude, place.longitude))
 
     if st.toggle(t("map_pick")):
@@ -226,7 +226,7 @@ def _meter() -> None:
         s.project.household, meter=meter, yearly_kwh=None, heating_kwh=0.0))
     edit("household.meter", meter)
     for note in notes:
-        st.info(translate(note, s.language))
+        st.info(harmless(translate(note, s.language)))
     if not notes:
         st.rerun()
 

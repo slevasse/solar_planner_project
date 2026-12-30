@@ -107,7 +107,9 @@ def test_my_house_is_the_smallest_rectangle():
     middle = turned([(5, 3)], 30)[0]
     assert (part.x_m, part.y_m) == pytest.approx(middle, abs=0.02)
     assert project.source_of("house[0].length_m") == "data service"
-    assert project.source_of("house[0].wall_height_m") == "default" and check_project(project) == []
+    assert project.source_of("house[0].wall_height_m") == "default"
+    [warning] = check_project(project)  # the loose panels are now inside the house
+    assert warning.key == "warn_in_house"
 
 
 def test_heights_of_my_house():

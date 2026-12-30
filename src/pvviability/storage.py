@@ -1,6 +1,7 @@
 """Where projects are kept. Local files today, and replaceable by a database later."""
 
 import re
+import uuid
 from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
@@ -55,8 +56,9 @@ def _file_name(written: str) -> str:
 class LocalStore:
     """One JSON file per project in a folder."""
 
-    def __init__(self, folder: Path):
-        self._folder = Path(folder)
+    def __init__(self, folder: Path, create: bool = True):
+        """create says whether the folder may be made when something is saved."""
+        self._folder, self._create = Path(folder), create
 
     def names(self) -> list[str]:
         return sorted(self._files())
@@ -67,25 +69,35 @@ class LocalStore:
         except KeyError:
             raise ProjectError(Message("error_no_project", name=name)) from None
 
-    def save(self, project: Project, filename: str | None = None, replace: bool = False) -> Path:
+    def save(self, project: Project, filename: str | Path | None = None,
+             replace: bool = False) -> Path:
         """Save a project, and return its file.
 
         Without a file name, a project of the same name is replaced. With one, a file that is
-        already there is only replaced if replace is true.
+        already there is only replaced if replace is true. A Path is the file that the project
+        was opened from, and is replaced as it is.
         """
         if not project.name.strip():
             raise ProjectError(Message("error_no_name"))
-        if filename is not None:
+        if isinstance(filename, Path):
+            path = filename
+        elif filename is not None:
             path = self._folder / _file_name(filename)
             if path.exists() and not replace:
                 raise FileExists(Message("error_file_exists", name=path.name))
         else:
             path = self.file_of(project.name) or self._free_path(project.name)
-        temporary = path.with_suffix(".tmp")
+        folder = path.parent
+        if not self._create and not folder.exists():
+            raise ProjectError(Message("error_no_folder", folder=str(folder)))
+        temporary = folder / f".{uuid.uuid4().hex}.tmp"
         try:
-            self._folder.mkdir(parents=True, exist_ok=True)
-            save_project(project, temporary)
-            temporary.replace(path)
+            folder.mkdir(parents=True, exist_ok=True)
+            try:
+                save_project(project, temporary)
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
         except OSError as e:
             raise ProjectError(Message(
                 "error_save", file=str(path), reason=e.strerror or str(e))) from e

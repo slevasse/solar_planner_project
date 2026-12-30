@@ -18,12 +18,12 @@ import streamlit as st
 from ...elevation import Ground
 from ...geo import metres_per_degree, rectangle_from, to_map, to_site
 from ...house import drawable_parts, drawable_surfaces, faces, part_mesh, start_on_face, without_surface
-from ...layout import Mesh, axes, field_corners, panel_corners
+from ...layout import Mesh, axes, field_corners
 from ...outlines import Outline
 from ...project import (
     Building, Obstacle, Project, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle,
     free_name, monthly_transparency, with_value, without)
-from ...scene import ROUND, house_mesh, obstacle_mesh, shadow, sun_position, triangulate
+from ...scene import ROUND, obstacle_mesh, shadow, sun_position, triangulate
 from ...shading import free_standing_rows, outline_corners
 
 LOWEST_SUN_DEG = 3      # below this, shadows are drawn as if the sun stood here
@@ -112,15 +112,9 @@ def shadows(project: Project, moment: pd.Timestamp, ground: Ground = Ground()) -
     for i, part in drawable_parts(project).items():
         add(f"house[{i}]", 1.0, part_mesh(part).vertices)
     for i, surface in drawable_surfaces(project).items():
-        if surface.part is not None:
-            continue  # in the shadow of its house
-        if surface.row_spacing_m is not None:
-            add(f"surfaces[{i}]", 1.0,
-                *free_standing_rows(replace(project, surfaces=(surface,))))
-        else:
-            mesh = house_mesh(project, surface)
-            add(f"surfaces[{i}]", 1.0, mesh.vertices if mesh
-                else panel_corners(project, surface).reshape(-1, 3))
+        # Panels on a roof give no shade in the calculation, so they must not seem to here.
+        if rows := list(free_standing_rows(replace(project, surfaces=(surface,)))):
+            add(f"surfaces[{i}]", 1.0, *rows)
     return result
 
 
@@ -177,6 +171,18 @@ def revision_of(project: Project) -> int:
     return zlib.crc32(repr(drawn).encode())
 
 
+def counts_of(project: Project) -> dict[str, int]:
+    """Return how many objects there are. Fewer than before means that the numbers have moved up."""
+    return {group: len(getattr(project, group)) for group in ("house", "obstacles", "surfaces")}
+
+
+def _renumbered(project: Project, seen) -> bool:
+    """Return whether an object was removed since the user saw a drawing with these counts."""
+    now = counts_of(project)
+    return isinstance(seen, dict) and any(
+        isinstance(count, int) and count > now.get(group, 0) for group, count in seen.items())
+
+
 def apply_change(project: Project, change: dict, name: str = "") -> Project:
     """Return the project after a change on the map. name is for a new object.
 
@@ -211,10 +217,15 @@ def answer(project: Project, selected: str | None, event: dict,
 
     names has the name for a new object of each kind, and others what can be selected besides
     the objects of the project. What was added is selected, and what was
-    removed is not selected any more.
+    removed is not selected any more. "seen" in the event has the counts_of() the drawing that
+    the user acted on.
     """
-    selected = event.get("selected", selected)
     change = event.get("change")
+    if _renumbered(project, event.get("seen")):
+        if not isinstance(change, dict) or change.get("do") != "add":
+            change = None  # it may mean another object by now
+    else:
+        selected = event.get("selected", selected)
     if isinstance(change, dict):
         after = apply_change(project, change, names.get(change.get("kind"), ""))
         if after is not project and change.get("do") == "add":
@@ -381,6 +392,7 @@ def site_map(project: Project, moment: pd.Timestamp, selected: str | None, key: 
     place = project.location
     _editor()(key=key, on_event_change=event, data={
         "revision": revision_of(project), "origin": [place.latitude, place.longitude],
+        "counts": counts_of(project),
         "scale": list(metres_per_degree(place)), "shapes": [*outlines, *shapes(project)],
         "sun": shadows(project, moment, ground), "selected": selected, "height": height,
         "texts": texts, "language": language, "answers": st.session_state.get(count, 0)})

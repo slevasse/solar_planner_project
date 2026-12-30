@@ -470,7 +470,7 @@ def save_project(project: Project, path: Path) -> None:
 
 def check_project(project: Project) -> list[str]:
     """Raise ProjectError for impossible values, and return warnings for unusual ones."""
-    from .house import with_house  # these need the classes above
+    from .house import panels_inside, with_house  # these need the classes above
     from .layout import check_fit
 
     _check_number("latitude", project.location.latitude, -90, 90)
@@ -506,6 +506,8 @@ def check_project(project: Project) -> list[str]:
     warnings = []
     for s in project.surfaces:
         warnings += _check_surface(s, p)
+        if s.part is None and (count := panels_inside(project, s)):
+            warnings.append(Message("warn_in_house", count=count, name=s.name))
         fit = check_fit(project, s)
         if fit.fits is False and s.part is not None:
             warnings.append(Message("warn_fit_face", count=fit.panels, name=s.name,

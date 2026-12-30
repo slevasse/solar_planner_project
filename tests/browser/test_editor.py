@@ -187,3 +187,32 @@ def test_a_refused_change_goes_back_and_the_map_still_answers(editor):
     assert editor.handle("size", 0) == pytest.approx(start, abs=1)
     editor.drag(start, (-10, -5))
     assert editor.obstacles[0]["outline"] != outline
+
+
+@pytest.mark.parametrize("drag", [False, True])
+def test_a_quick_edit_after_a_removal_does_not_hit_another_object(editor, drag):
+    """The slow page answers late, as on a slow computer."""
+    page = editor.page
+    for x in (-14, 14, 26):
+        editor.does(lambda: page.locator("[data-tool=building]").click(), events=0)
+        house = editor.shape(HOUSE).bounding_box()
+        scale = house["width"] / 12
+        editor.does(lambda: page.mouse.click(
+            house["x"] + house["width"] / 2 + x * scale / 2, house["y"] - 40))
+    editor.select(BOX)
+    before = editor.obstacles
+    page.get_by_text("Slow", exact=True).click()
+    page.wait_for_timeout(1500)
+    start = editor.spot("obstacles[1]")
+    page.locator("[data-tool=remove]").click()
+    page.wait_for_timeout(100)
+    page.mouse.click(*start)
+    if drag:
+        page.mouse.move(*start)
+        page.mouse.down()
+        page.mouse.move(start[0] + 5, start[1] - 40, steps=4)
+        page.mouse.up()
+    page.wait_for_timeout(4000)
+    assert editor.obstacles == before[1:]
+    assert editor.state()["selected"] is None
+    assert editor.shape("obstacles[0]").get_attribute("aria-pressed") == "false"

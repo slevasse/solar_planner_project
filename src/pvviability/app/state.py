@@ -69,7 +69,15 @@ def start_session() -> None:
 
 
 def t(key: str, **values) -> str:
-    return text(key, st.session_state.language, **values)
+    return harmless(text(key, st.session_state.language, **values))
+
+
+def harmless(written: str) -> str:
+    """Keep names from loading pictures: Streamlit reads its texts as Markdown (QU-7).
+
+    An invisible sign between the two characters that begin a picture is enough.
+    """
+    return written.replace("![", "!\u200b[")
 
 
 def label_of(key_of=str):
@@ -99,15 +107,19 @@ def open_project(project: Project, file: Path | None = None) -> None:
 
 
 def store() -> LocalStore:
-    own = folders.own_computer()
-    return LocalStore(st.session_state.folder if own else folders.standard_folder())
+    standard = folders.standard_folder()
+    folder = st.session_state.folder if folders.own_computer() else standard
+    return LocalStore(folder, create=folder == standard)
 
 
-def use_folder(folder: Path) -> None:
+def use_folder(folder: str | Path) -> None:
     """Save to and open from this folder from now on. The project then gets a new file there."""
     s = st.session_state
     s.folder_error = None
-    folder = Path(folder).expanduser()
+    if not str(folder).strip():
+        s.folder_error = t("error_empty_folder")
+        return
+    folder = Path(folder).expanduser().absolute()
     if folder != folders.standard_folder() and not folder.is_dir():
         s.folder_error = t("error_no_folder", folder=str(folder))
         return
@@ -344,7 +356,7 @@ def explain(error: Exception) -> str:
         known = texts(language)
         label = known.get(f"field.{name}") or next(
             (known[k] for k in known if k.startswith("field.") and k.endswith(f".{name}")), name)
-        return translate(Message(message.key, **message.values | {"name": label}), language)
-    return translate(error, language)
+        return harmless(translate(Message(message.key, **message.values | {"name": label}), language))
+    return harmless(translate(error, language))
 
 

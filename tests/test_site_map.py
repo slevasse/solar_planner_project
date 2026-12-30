@@ -307,3 +307,73 @@ def test_outlines_lie_below_everything_and_can_only_be_chosen():
     for do in ("move", "remove"):
         event = {"change": change(DRAWN, do, [(0, 0)] * 3, id="outline[0]"), "selected": "outline[0]"}
         assert answer(DRAWN, None, event, NAMES, others)[0] == DRAWN
+
+
+EVERYTHING = Project(
+    "All", STOCKHOLM, (
+        Surface("Roof without a drawn house", 27, 200, panel_count=12, rows=2, x_m=-16, y_m=12, z_m=3),
+        Surface("Racks on the ground", 30, 170, panel_count=12, rows=3, row_spacing_m=3, x_m=17, y_m=-14),
+        Surface("Racks on the garage", 15, 180, panel_count=6, rows=2, row_spacing_m=2.5,
+                part="Garage", face="top"),
+        Surface("On the house", None, None, panel_count=6, part="House", face="right")),
+    house=(RoofPart("House", 0, 0, 12, 8, 3, "gable", 40, 30),
+           RoofPart("Garage", 13, 6, 7, 6, 2.6, "flat", rotation_deg=30)),
+    obstacles=(Building("Neighbour", -14, -9, 8, 6, 9, rotation_deg=20),
+               Tree("Oak", 6, -14, 9, 6, 2, transparency_pct=0),
+               Shape("Wall", ((0, 0), (6, 1), (6, 3), (3, 1.5), (0, 2)), 2, x_m=-4, y_m=14)), goal="energy")
+
+
+@pytest.mark.parametrize("time", ["2025-12-21 11:00", "2025-12-21 13:30", "2025-03-21 09:00",
+                                  "2025-06-21 18:00"])
+def test_map_3d_view_and_calculation_show_the_same_shade(time):
+    """One set of points for all three, with everything on the site at once and a low sun."""
+    pytest.importorskip("plotly")
+    from pvviability.house import with_house
+    from pvviability.scene_figure import preview_figure
+    from pvviability.shading import direct_share
+
+    moment = pd.Timestamp(time, tz="Europe/Stockholm")
+    drawn = shadows(EVERYTHING, moment)
+    figure = preview_figure(EVERYTHING, moment)
+    (x1, x2), (y1, y2) = (figure.layout.scene[f"{axis}axis"].range for axis in "xy")
+    random = np.random.default_rng(2)
+    points = np.column_stack([random.uniform(x1, x2, 6000), random.uniform(y1, y2, 6000),
+                              np.full(6000, 0.03)])
+    sun = pd.DataFrame({k: [drawn[k]] for k in ("azimuth", "elevation")}, index=[moment])
+    shaded = direct_share(with_house(EVERYTHING), points, sun)[:, 0] < 0.999
+
+    def inside(corners):
+        """Return which points lie in a convex outline, whichever way around it goes."""
+        x, y = np.asarray(corners, dtype=float).T
+        turns = ((np.roll(x, -1) - x) * (points[:, 1:2] - y)
+                 - (np.roll(y, -1) - y) * (points[:, :1] - x))
+        return (turns >= 0).all(axis=1) | (turns <= 0).all(axis=1)
+
+    on_map = np.any([inside([to_site(STOCKHOLM, *c) for c in ring])
+                     for shape in drawn["shapes"] for ring in shape["rings"]], axis=0)
+    in_3d = np.zeros(len(points), dtype=bool)
+    for cast in (t for t in figure.data if t.name == "Shadow"):
+        flat = np.column_stack([cast.x, cast.y]).astype(float)
+        for corners in flat[np.column_stack([cast.i, cast.j, cast.k])]:
+            if abs(np.linalg.det(corners[1:] - corners[0])) > 1e-9:
+                in_3d |= inside(corners)
+    assert shaded.sum() > 300
+    for name, seen in (("map", on_map), ("3D", in_3d)):
+        # A drawn crown has corners, and a drawn shadow lies 2 cm above the ground.
+        assert (seen != shaded).sum() <= 0.03 * shaded.sum(), name
+
+
+def test_a_drawing_from_before_a_removal_cannot_point_at_another_object():
+    """Numbers move up after a removal, so an old number may mean the next object."""
+    seen = {"house": 1, "obstacles": len(DRAWN.obstacles) + 1, "surfaces": 0}
+    moved = change(DRAWN, "move", [(1, 1), (5, 1), (5, 5), (1, 5)], id="obstacles[0]")
+    late = {"change": moved, "selected": "obstacles[0]", "seen": seen}
+    assert answer(DRAWN, None, late, NAMES) == (DRAWN, None)
+    assert answer(DRAWN, "house[0]", {"selected": "obstacles[0]", "seen": seen}, NAMES) == (
+        DRAWN, "house[0]")
+    now = {"house": 1, "obstacles": len(DRAWN.obstacles), "surfaces": 0}
+    after, selected = answer(DRAWN, None, late | {"seen": now}, NAMES)
+    assert after != DRAWN and selected == "obstacles[0]"
+    # What is new comes last, so it cannot hit the wrong object.
+    new = change(DRAWN, "add", [(20, 20)], kind="tree")
+    assert answer(DRAWN, None, {"change": new, "seen": seen}, NAMES)[0] != DRAWN

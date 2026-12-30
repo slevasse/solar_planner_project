@@ -38,10 +38,10 @@ The map and the 3D view show the same house, and both change as you draw.
 1. Press **House part** and click the map where the house stands. Or press **Show buildings from OpenStreetMap**, click your house, and choose **My house**.
 2. Drag the house to move it, a corner to resize it, and the round handle to turn it. The fields below the map hold the same values, so you can type them instead.
 3. Choose the kind of roof, its pitch and the height of the walls. The line along the middle of the house is the ridge.
-4. For a house with wings, add one house part for each. Parts may overlap.
+4. For a house with wings, add one house part for each. Parts may overlap. Each side of a part holds one group of panels. If a wing splits a side in two, draw the main house as two parts, end to end, and fill both.
 5. Add the trees and buildings that may give shade. For another form, press **Other shape** and click its corners.
 
-An orange arrow shows which way each group of panels faces. Choose a day and a time above the map to see where the shadows fall then, and compare with what you see outside. These are the same shadows that the calculation uses.
+An orange arrow shows which way each group of panels faces. Choose a day and a time above the map to see where the shadows fall then, and compare with what you see outside. These are the same shadows that the calculation uses. A roof that you only chose from the pictures gives no shade, so draw the house if it can shade other panels. If you had already entered panels before you drew the house, the step **Size** warns when they end up inside it, and can remove them.
 
 With the keyboard: Tab goes from object to object, Enter selects one, the arrow keys move it by 10 cm (with Shift, 1 m), and Delete removes it.
 
@@ -73,7 +73,7 @@ Shade from hills and mountains is calculated automatically, from heights measure
 
 ## Save your work
 
-**Save** puts the project in the standard folder. **Save as…** lets you choose the folder and the name, and **Open from another folder…** finds it again. The tool asks before it replaces another project.
+**Save** puts the project back in its own file. A new project goes to the folder that you used last, which is the standard folder at first. **Save as…** lets you choose the folder and the name, and **Open from another folder…** finds it again. The tool asks before it replaces another project.
 
 ## Compare designs
 
