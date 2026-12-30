@@ -1,60 +1,13 @@
-"""Draws on the map in a real browser. Tests without a browser have missed such errors (D101).
-
-Needs the extra "browser" and once `playwright install chromium`. Skipped without them.
-PVVIABILITY_BROWSER chooses another browser, for example firefox."""
+"""Draws on the map in a real browser. Tests without a browser have missed such errors (D101)."""
 
 import json
-import os
-import socket
-import subprocess
-import sys
 import time
-import urllib.request
 from pathlib import Path
 
 import pytest
 
-playwright = pytest.importorskip("playwright.sync_api")
-
 PAGE = Path(__file__).with_name("editor_page.py")
-BROWSER = os.environ.get("PVVIABILITY_BROWSER", "chromium")
 HOUSE, BOX = "house[0]", "obstacles[0]"
-
-
-@pytest.fixture(scope="module")
-def address():
-    with socket.socket() as free:
-        free.bind(("127.0.0.1", 0))
-        port = free.getsockname()[1]
-    server = subprocess.Popen(
-        [sys.executable, "-m", "streamlit", "run", str(PAGE), "--server.port", str(port),
-         "--server.address", "127.0.0.1", "--server.headless", "true",
-         "--browser.gatherUsageStats", "false"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        for _ in range(150):
-            try:
-                urllib.request.urlopen(f"http://127.0.0.1:{port}/_stcore/health", timeout=1)
-                break
-            except OSError:
-                time.sleep(0.2)
-        yield f"http://127.0.0.1:{port}"
-    finally:
-        server.terminate()
-        server.wait(10)
-
-
-@pytest.fixture(scope="module")
-def browser():
-    with playwright.sync_playwright() as p:
-        try:
-            opened = getattr(p, BROWSER).launch()
-        except playwright.Error as e:
-            if os.environ.get("CI"):
-                raise
-            pytest.skip(f"no browser: {str(e).splitlines()[0]}")
-        yield opened
-        opened.close()
 
 
 class Editor:
@@ -120,6 +73,12 @@ class Editor:
 
     def view(self):
         return self.page.locator(".leaflet-map-pane").evaluate("e => e.style.transform")
+
+
+@pytest.fixture(scope="module")
+def address(serve):
+    with serve(PAGE) as found:
+        yield found
 
 
 @pytest.fixture

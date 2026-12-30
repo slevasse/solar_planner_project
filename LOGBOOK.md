@@ -254,6 +254,18 @@ The owner asked for changes after trying the tool. They are in the specification
 | D146 | The shadows on the map show the ground only, as if it were flat at the height of the house. With the sun under 3°, they are drawn as at 3° | Shadows would otherwise reach across the whole map. A test compares them with the calculation on 4000 random points: they are the same for buildings, shapes and house parts. A drawn tree crown has corners, so a few points along its edge differ | Developer |
 | D147 | The browser tests run in their own job on GitHub, in Chromium and Firefox, and are skipped where no such browser is installed | Most people who run the tests have no need for a second browser | Developer |
 
+### 30 December 2026: step 5, live 3D beside the map
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D148 | The live 3D view is a small component of our own that uses the Plotly script inside the installed `plotly` package | Streamlit makes its own chart anew after every change, so the view jumped back each time. Now the camera stays where the user turned it. The script is sent once per visit, and nothing new has to be shipped | Developer |
+| D149 | In the step Size, the numbers of panels come first, and the fields of the selected object after them | The panels are what this step is about | Developer |
+| D150 | The first panels on a drawn house replace the empty surface of a new project. Panels that the user has moved stay there when the number changes, unless Fill is pressed | Otherwise a surface without panels would block the calculation, and a number would undo the user's work | Developer |
+| D151 | The choice between pictures and drawing disappears once a house is drawn | Direction and pitch then come from the house, and two ways at once would contradict each other | Developer |
+| D152 | Racks on a flat roof start with a pitch of 15°, 2.5 m between rows, and the side of the house nearest to south (or north, on the southern half of the globe) | Common values, marked as defaults and easy to change | Developer |
+| D153 | Impossible values in the fields of a drawn object are refused, and the old ones stay | The map and the 3D view can then always be drawn | Developer |
+| D154 | A project file without electricity use or cost gets empty ones when it is opened in the interface, and the day view in 3D no longer needs them | The interface stopped with an error on such files, among them two of the shipped examples | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

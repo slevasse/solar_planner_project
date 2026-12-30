@@ -9,7 +9,8 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from .layout import Mesh, axes, panel_count, panel_size
-from .project import ROOFS, Project, ProjectError, RoofPart, Surface, _check_number
+from .project import (
+    ROOFS, Project, ProjectError, RoofPart, Surface, _check_number, with_value, without)
 from .words import Message
 
 LIFT_M = 0.05       # panels stand this far out from the roof
@@ -158,6 +159,108 @@ def fill_face(project: Project, surface: Surface) -> Surface:
     if panels_that_fit(project, filled).all():
         return filled
     return replace(filled, up_m=float(round(height, 3)))
+
+
+def with_panels(project: Project, part: str, face: str, name: str,
+                count: int | None = None, number: int | None = None) -> Project:
+    """Return the project with a number of panels on a roof face, or as many as fit without one.
+
+    number is the surface to change, or else the first one on that face. name is for a new one.
+    Panels that the user has moved stay where they are, unless the face is filled. Surfaces
+    without a place and without panels, as in a new project, make room for the new one.
+    """
+    if number is None:
+        number = next((i for i, s in enumerate(project.surfaces)
+                       if (s.part, s.face) == (part, face)), None)
+    if number is None:
+        if count == 0:
+            return project
+        for i in reversed(range(len(project.surfaces))):
+            s = project.surfaces[i]
+            if s.part is None and s.panel_count is None and s.kwp is None:
+                project = without(project, "surfaces", i)
+        number = len(project.surfaces)
+        project = replace(project, surfaces=(*project.surfaces, Surface(
+            name, None, None, part=part, face=face)))
+    if count == 0:
+        return without_surface(project, number)
+
+    key, surface = f"surfaces[{number}]", project.surfaces[number]
+    placing = ("rows", "across_m", "up_m")
+    if count is not None:
+        moved = any(project.source_of(f"{key}.{name}") == "user" for name in placing)
+        surface = replace(surface, panel_count=count, kwp=None) if moved else _in_full_rows(
+            project, surface, count)
+    else:
+        surface = fill_face(project, surface)
+    project = with_value(project, f"{key}.panel_count", surface.panel_count)
+    project = with_value(project, f"{key}.kwp", None, "default")
+    for name in placing:
+        value = getattr(surface, name)
+        if value != getattr(project.surfaces[number], name) or count is None:
+            project = with_value(project, f"{key}.{name}", value, "default")
+    return project
+
+
+def without_surface(project: Project, number: int) -> Project:
+    """Remove a surface. A project always has one, so the last one is emptied instead."""
+    if len(project.surfaces) > 1:
+        return without(project, "surfaces", number)
+    name = project.surfaces[0].name
+    project = replace(without(project, "surfaces", 0), surfaces=(Surface(name, None, None),))
+    return with_value(project, "surfaces[0].z_m", 3.0, "default")
+
+
+def _in_full_rows(project: Project, surface: Surface, count: int) -> Surface:
+    """Place a number of panels as when the face is filled, with fewer rows."""
+    try:
+        surface = fill_face(project, surface)
+    except ProjectError:  # nothing fits, which the checks report
+        return replace(surface, panel_count=count, kwp=None)
+    return replace(surface, panel_count=count,
+                   rows=math.ceil(count * surface.rows / surface.panel_count))
+
+
+def rename_part(project: Project, number: int, name: str) -> Project:
+    """Give a house part another name, also where its panels refer to it."""
+    old, name = project.house[number].name, name.strip()
+    if not name or name in {p.name for i, p in enumerate(project.house) if i != number}:
+        raise ProjectError(Message("error_part_name"))
+    project = with_value(project, f"house[{number}].name", name)
+    return replace(project, surfaces=tuple(
+        replace(s, part=name) if s.part == old else s for s in project.surfaces))
+
+
+def check_part(part: RoofPart) -> None:
+    """Raise a ProjectError if a part cannot exist as it is."""
+    _check_house(Project("", None, (), house=(part,)))
+
+
+def drawable_parts(project: Project) -> dict[int, RoofPart]:
+    """Return the house parts whose values are possible, by number."""
+    found = {}
+    for i, part in enumerate(project.house):
+        try:
+            check_part(part)
+        except ProjectError:
+            continue
+        found[i] = part
+    return found
+
+
+def drawable_surfaces(project: Project) -> dict[int, Surface]:
+    """Return the surfaces that can be drawn, by number, with their place on the house."""
+    found = {}
+    for i, surface in enumerate(project.surfaces):
+        if surface.panel_count is None and surface.kwp is None:
+            continue
+        try:
+            surface = with_house(replace(project, surfaces=(surface,))).surfaces[0]
+        except ProjectError:
+            continue
+        if None not in (surface.tilt_deg, surface.azimuth_deg):
+            found[i] = surface
+    return found
 
 
 def outline_on_face(project: Project, surface: Surface) -> np.ndarray:

@@ -11,13 +11,13 @@ import pytest
 from conftest import clear_sky
 
 from pvviability.house import (
-    faces, fill_face, panels_that_fit, part_mesh, planes, with_house)
+    faces, fill_face, panels_that_fit, part_mesh, planes, rename_part, with_house, with_panels)
 from pvviability.inputs import all_inputs
 from pvviability.layout import check_fit, panel_corners, panel_points
 from pvviability.production import simulate
 from pvviability.project import (
     Building, Location, Project, ProjectError, RoofPart, Surface, Tree, check_project,
-    load_project, save_project)
+    load_project, save_project, with_value)
 from pvviability.shading import blocked_sky, crosses_planes, direct_share, sky_share, sun_directions
 
 STOCKHOLM = Location(59.33, 18.07)
@@ -372,3 +372,65 @@ def test_command_line_lists_the_house(capsys):
     assert "2 house parts" in out
     main(["run", str(EXAMPLES / "stockholm.json"), "--years", "2023"], source=FakeSource())
     assert "    across " not in capsys.readouterr().out
+
+
+# Choosing panels per roof face (UX-9)
+
+EMPTY = Surface("House", None, None, z_m=3.0)
+HOME = RoofPart("Home", 0, 0, 10, 8, 3, rotation_deg=90)
+
+
+def bare(*surfaces, house=(HOME,)):
+    return Project("Test", STOCKHOLM, surfaces or (EMPTY,), house=house, goal="energy")
+
+
+def test_filling_a_face_replaces_the_empty_surface():
+    project = with_panels(bare(), "Home", "right", "South")
+    [south] = project.surfaces
+    assert (south.name, south.part, south.face) == ("South", "Home", "right")
+    assert south.panel_count == fill_face(project, south).panel_count > 10
+    assert project.source_of("surfaces[0].panel_count") == "user"
+    assert check_project(project) == []
+    both = with_panels(project, "Home", "left", "North")
+    assert [s.azimuth_deg for s in with_house(both).surfaces] == [180, 0]
+
+
+def test_a_smaller_number_keeps_full_rows_on_the_roof():
+    full = with_panels(bare(), "Home", "right", "South").surfaces[0]
+    per_row = full.panel_count // full.rows
+    fewer = with_panels(bare(), "Home", "right", "South", per_row + 1)
+    assert fewer.surfaces[0].rows == 2 and fewer.surfaces[0].panel_count == per_row + 1
+    assert panels_that_fit(fewer, fewer.surfaces[0]).all()
+    more = with_panels(fewer, "Home", "right", "South", full.panel_count + 5)
+    assert more.surfaces[0].panel_count == full.panel_count + 5
+    assert not panels_that_fit(more, more.surfaces[0]).all()
+
+
+def test_panels_that_the_user_moved_stay_there():
+    moved = with_value(with_panels(bare(), "Home", "right", "South", 4), "surfaces[0].across_m", 1.5)
+    assert with_panels(moved, "Home", "right", "South", 3).surfaces[0].across_m == 1.5
+    assert with_panels(moved, "Home", "right", "South").surfaces[0].across_m == pytest.approx(0, abs=0.01)
+
+
+def test_no_panels_on_a_face():
+    both = with_panels(with_panels(bare(), "Home", "right", "South"), "Home", "left", "North")
+    assert [s.name for s in with_panels(both, "Home", "right", "South", 0).surfaces] == ["North"]
+    [left] = with_panels(with_panels(bare(), "Home", "right", "South"), "Home", "right", "South", 0).surfaces
+    assert left.part is None and left.panel_count is None  # a project always has a surface
+    assert with_panels(bare(), "Home", "left", "North", 0) == bare()
+
+
+def test_other_surfaces_are_left_alone():
+    garden = Surface("Garden", 30, 180, panel_count=4)
+    project = with_panels(bare(garden), "Home", "right", "South", 5)
+    assert project.surfaces[0] == garden and project.surfaces[1].panel_count == 5
+
+
+def test_renaming_a_part_takes_its_panels_along():
+    project = with_panels(bare(house=(HOME, replace(HOME, name="Wing", x_m=30))), "Home", "right", "South")
+    renamed = rename_part(project, 0, " Main ")
+    assert renamed.house[0].name == "Main" and renamed.surfaces[0].part == "Main"
+    assert check_project(renamed) == []
+    for bad in ("", "  ", "Wing"):
+        with pytest.raises(ProjectError):
+            rename_part(project, 0, bad)

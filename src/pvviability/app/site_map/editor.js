@@ -254,7 +254,9 @@ class Editor {
     this.place(shape, shape.at)
     shape.layer.addTo(this.drawn)
     shape.details.forEach(d => d.layer.addTo(this.drawn))
-    shape.layer.bindTooltip(element("span", "", shape.name), { permanent: true, direction: "center", className: "name", interactive: false })
+    // The names of panels are long, and would cover each other.
+    const always = shape.kind !== "surface" || chosen
+    shape.layer.bindTooltip(element("span", "", shape.name), { permanent: always, direction: "center", className: "name", interactive: false })
     const node = shape.layer.getElement()
     node.shape = shape
     node.dataset.id = shape.id

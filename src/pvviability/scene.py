@@ -75,6 +75,13 @@ def shadow(mesh: Mesh, azimuth_deg: float, elevation_deg: float, ground_m: float
     return points
 
 
+def sun_position(location: Location, moment: pd.Timestamp) -> pd.DataFrame:
+    """Return the sun's azimuth and elevation at one moment, also when it is down."""
+    sun = pvlib.solarposition.get_solarposition(
+        pd.DatetimeIndex([moment]), location.latitude, location.longitude)
+    return pd.DataFrame({"azimuth": sun.azimuth, "elevation": 90 - sun.zenith})
+
+
 def sun_path(location: Location, day: dt.date, minutes: int = 15) -> pd.DataFrame:
     """Return the sun's azimuth and elevation for one local day, while it is up."""
     times = pd.date_range(pd.Timestamp(day), pd.Timestamp(day) + pd.Timedelta(days=1),

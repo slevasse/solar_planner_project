@@ -70,7 +70,8 @@ def _group(section: str, owner, path: str = "") -> None:
     for f in fields(owner):
         on_part = getattr(owner, "part", None) is not None
         # The place of panels on a house part follows from the house.
-        hidden = f.name in (house.DERIVED if on_part else inputs.ON_FACE)
+        hidden = f.name in (house.DERIVED if on_part else inputs.ON_FACE) and not (
+            on_part and house.can_turn(owner) and f.name in ("tilt_deg", "azimuth_deg"))
         if f.name not in ELSEWHERE and not hidden:
             group = path.split("[")[0] or section
             _field(f"{path or section}.{f.name}", f"field.{group}.{f.name}", kinds[f.name],

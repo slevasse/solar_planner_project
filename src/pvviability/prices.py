@@ -1,6 +1,5 @@
 """Electricity spot prices without VAT, in the project's currency per kWh."""
 
-import hashlib
 import io
 import os
 import re

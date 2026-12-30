@@ -13,16 +13,15 @@ from importlib.resources import files
 
 import numpy as np
 import pandas as pd
-import pvlib
 import streamlit as st
 
 from ...geo import metres_per_degree, rectangle_from, to_map, to_site
-from ...house import faces, part_mesh, start_on_face, with_house
+from ...house import drawable_parts, drawable_surfaces, faces, part_mesh, start_on_face, without_surface
 from ...layout import Mesh, axes, field_corners, panel_corners
 from ...project import (
     Building, Obstacle, Project, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle,
     monthly_transparency, with_value, without)
-from ...scene import ROUND, house_mesh, obstacle_mesh, shadow, triangulate
+from ...scene import ROUND, house_mesh, obstacle_mesh, shadow, sun_position, triangulate
 from ...shading import free_standing_rows, outline_corners
 
 LOWEST_SUN_DEG = 3      # below this, shadows are drawn as if the sun stood here
@@ -59,11 +58,13 @@ def shapes(project: Project) -> list[dict]:
         found.append({"id": f"obstacles[{i}]", "kind": KINDS[type(obstacle)],
                       "name": obstacle.name, "corners": on_map(corners),
                       "edit": {Tree: "circle", Shape: "polygon"}.get(type(obstacle), "box")})
+    possible = drawable_parts(project)
     for i, part in enumerate(project.house):
         found.append({"id": f"house[{i}]", "kind": "house", "name": part.name,
                       "corners": on_map(_outline(part)), "edit": "box",
-                      "lines": [on_map([*f.corners, f.corners[0]]) for f in _faces(part)]})
-    for i, surface in _placed(project).items():
+                      "lines": [on_map([*f.corners, f.corners[0]]) for f in (
+                          faces(part) if i in possible else ())]})
+    for i, surface in drawable_surfaces(project).items():
         corners = field_corners(project, surface)
         middle = corners.mean(axis=0)[:2]
         turn = math.radians(surface.azimuth_deg)
@@ -82,9 +83,8 @@ def shadows(project: Project, moment: pd.Timestamp) -> dict:
     strength is the share of the light that is taken away.
     """
     place = project.location
-    sun = pvlib.solarposition.get_solarposition(
-        pd.DatetimeIndex([moment]), place.latitude, place.longitude).iloc[0]
-    azimuth, elevation = float(sun.azimuth), 90 - float(sun.zenith)
+    sun = sun_position(place, moment).iloc[0]
+    azimuth, elevation = float(sun.azimuth), float(sun.elevation)
     result = {"azimuth": azimuth, "elevation": elevation, "shapes": []}
     if elevation <= 0:
         return result
@@ -100,10 +100,9 @@ def shadows(project: Project, moment: pd.Timestamp) -> dict:
     for i, obstacle in enumerate(project.obstacles):
         add(f"obstacles[{i}]", 1 - monthly_transparency(obstacle)[moment.month - 1],
             *_solids(obstacle))
-    for i, part in enumerate(project.house):
-        if _faces(part):
-            add(f"house[{i}]", 1.0, part_mesh(part).vertices)
-    for i, surface in _placed(project).items():
+    for i, part in drawable_parts(project).items():
+        add(f"house[{i}]", 1.0, part_mesh(part).vertices)
+    for i, surface in drawable_surfaces(project).items():
         if surface.part is not None:
             continue  # in the shadow of its house
         if surface.row_spacing_m is not None:
@@ -156,30 +155,6 @@ def _outline(part: RoofPart) -> np.ndarray:
     return outline_corners(box) + [part.x_m, part.y_m]
 
 
-def _faces(part: RoofPart) -> tuple:
-    """Return the faces of a part, or none while its values are impossible."""
-    try:
-        with_house(Project("", None, (), house=(part,)))
-    except ProjectError:
-        return ()
-    return faces(part)
-
-
-def _placed(project: Project) -> dict[int, Surface]:
-    """Return the surfaces that can be drawn, by number, with their place on the house."""
-    found = {}
-    for i, surface in enumerate(project.surfaces):
-        if surface.panel_count is None and surface.kwp is None:
-            continue
-        try:
-            surface = with_house(replace(project, surfaces=(surface,))).surfaces[0]
-        except ProjectError:
-            continue
-        if None not in (surface.tilt_deg, surface.azimuth_deg):
-            found[i] = surface
-    return found
-
-
 # What the user does
 
 
@@ -212,7 +187,7 @@ def apply_change(project: Project, change: dict, name: str = "") -> Project:
             return project
         item = getattr(project, group)[int(number)]
         if change["do"] == "remove":
-            return _remove(project, group, int(number))
+            return remove(project, change["id"])
         if change["do"] == "move":
             return _move(project, f"{group}[{int(number)}]", item, corners)
     except (ProjectError, KeyError, IndexError, ValueError, TypeError, AttributeError):
@@ -326,7 +301,7 @@ def _move(project: Project, key: str, item, corners: list) -> Project:
 def _move_panels(project: Project, key: str, surface: Surface, corners: list) -> Project:
     """Slide panels over their roof face, or move and turn those that are not on a house part."""
     number = int(key[9:-1])
-    placed = _placed(project)[number]
+    placed = drawable_surfaces(project)[number]
     old = field_corners(project, placed)[:, :2]
     new = np.array(corners)
     if new.shape != old.shape:
@@ -353,18 +328,17 @@ def _move_panels(project: Project, key: str, surface: Surface, corners: list) ->
     return project
 
 
-def _remove(project: Project, group: str, number: int) -> Project:
+def remove(project: Project, id: str) -> Project:
+    """Return the project without the object that the map calls "house[0]", with its panels."""
+    group, _, number = id.rstrip("]").partition("[")
+    number = int(number)
     if group == "house":
         name = project.house[number].name
         for i in reversed(range(len(project.surfaces))):
             if project.surfaces[i].part == name:
-                project = _remove(project, "surfaces", i)
-    if group == "surfaces" and len(project.surfaces) == 1:
-        # A project always has a surface, so the last one is emptied instead.
-        old = project.surfaces[0]
-        project = replace(project, surfaces=(Surface(old.name, None, None),), sources={
-            k: v for k, v in project.sources.items() if not k.startswith("surfaces[")})
-        return with_value(project, "surfaces[0].z_m", 3.0, "default")
+                project = without_surface(project, i)
+    if group == "surfaces":
+        return without_surface(project, number)
     return without(project, group, number)
 
 

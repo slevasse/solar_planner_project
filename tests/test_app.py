@@ -423,3 +423,140 @@ def test_leaving_pvgis_keeps_the_terrain(app):
     press(app, text("use_open_meteo"))
     settings = app.session_state.settings
     assert (settings.weather, settings.terrain) == ("open-meteo", "copernicus")
+
+
+# The map with the live 3D view (UX-9). The map itself is tested in a browser.
+
+
+def draw(at, kind="house", x=0, y=0):
+    """Do what a click on the map does."""
+    from pvviability.app.site_map import answer, revision_of
+    from pvviability.geo import to_map
+
+    s = at.session_state
+    s.project, s.selected = answer(s.project, s.selected, {"change": {
+        "do": "add", "kind": kind, "revision": revision_of(s.project),
+        "corners": [to_map(s.project.location, x, y)]}}, {"house": "House", "tree": "Tree"})
+    return at.run()
+
+
+def with_house_drawn(at):
+    field(at, text("goal")).set_value("energy").run()
+    field(at, "Latitude").set_value(59.33).run()
+    field(at, "Longitude").set_value(18.07).run()
+    press(at, "Next")
+    return draw(at)
+
+
+def preview(at):
+    """Return the figure that is sent to the live 3D view."""
+    import json
+
+    [view] = [c.proto for c in at.get("bidi_component")
+              if c.proto.component_name.endswith("live_scene")]
+    return json.loads(json.loads(view.json)["figure"])
+
+
+def test_a_change_in_a_field_changes_the_picture_in_the_same_run(app):
+    with_house_drawn(app)
+    assert not app.exception and app.session_state.selected == "house[0]"
+    before = preview(app)
+    field(app, "Pitch (°)").set_value(45.0).run()
+    assert app.session_state.project.house[0].pitch_deg == 45
+    after = preview(app)
+    assert "House" in [trace["name"] for trace in after["data"]] and after != before
+    assert text("roof_quick") not in [e.label for e in app.expander]  # the house is drawn
+
+
+def test_panels_on_two_sides_make_two_surfaces(app):
+    with_house_drawn(app)
+    press(app, "Next")
+    fill = [b for b in app.button if b.label == text("fill")]
+    assert len(fill) == 2
+    fill[0].click().run()
+    [b for b in app.button if b.label == text("fill")][1].click().run()
+    assert not app.exception
+    project = app.session_state.project
+    assert [s.part for s in project.surfaces] == ["House", "House"]
+    assert all(s.panel_count > 5 for s in project.surfaces)
+    assert "still missing" not in shown(app).lower()
+    west = field(app, text("panels_side", part="House", direction="west"))
+    west.set_value(4).run()
+    assert sorted(s.panel_count for s in app.session_state.project.surfaces)[0] == 4
+    press(app, "Calculate")
+    finish(app)
+    assert not app.exception and app.session_state.failure is None
+    assert app.session_state.analysis is not None
+
+
+def test_racks_on_a_flat_roof(app):
+    with_house_drawn(app)
+    field(app, "Roof").set_value("flat").run()
+    press(app, "Next")
+    press(app, text("fill"))
+    lying = app.session_state.project.surfaces[0].panel_count
+    field(app, text("on_racks")).check().run()
+    [surface] = app.session_state.project.surfaces
+    assert (surface.tilt_deg, surface.azimuth_deg) == (15, 180) and surface.panel_count == lying
+    press(app, text("fill"))
+    assert not app.exception
+    assert app.session_state.project.surfaces[0].panel_count < lying
+    field(app, text("on_racks")).uncheck().run()
+    assert app.session_state.project.surfaces[0].row_spacing_m is None and not app.exception
+
+
+def test_impossible_values_keep_the_old_ones(app):
+    with_house_drawn(app)
+    field(app, "Pitch (°)").set_value(95.0).run()
+    assert app.session_state.project.house[0].pitch_deg == 27 and len(app.error) == 1
+    field(app, text("name")).set_value("").run()
+    assert app.session_state.project.house[0].name == "House"
+    field(app, text("name")).set_value("Villa").run()
+    assert app.session_state.project.house[0].name == "Villa" and not app.error
+
+
+def test_every_drawn_object_can_be_chosen_changed_and_removed_without_the_map(app):
+    with_house_drawn(app)
+    draw(app, "tree", 12, 3)
+    app.session_state.selected = None
+    app.run()
+    field(app, text("selected")).set_value("obstacles[0]").run()
+    field(app, "Height (m)").set_value(12.0).run()
+    assert app.session_state.project.obstacles[0].height_m == 12
+    [x for x in app.number_input if x.label == text("shadow_length")][0].set_value(10.0).run()
+    press(app, text("use_height"))
+    assert app.session_state.project.obstacles[0].height_m != 12
+    press(app, text("remove_selected"))
+    assert app.session_state.project.obstacles == () and app.session_state.selected is None
+    assert not app.exception
+
+
+def test_examples_open_on_every_page_and_step(app, tmp_path):
+    (tmp_path / "projects").mkdir()
+    for file in sorted((Path(__file__).parents[1] / "examples").glob("*.json")):
+        (tmp_path / "projects" / file.name).write_bytes(file.read_bytes())
+        app.run()
+        field(app, "Open a saved project").set_value(load_project(file).name).run()
+        press(app, "Open")
+        project = app.session_state.project
+        for step in range(3):
+            app.session_state.step = step
+            app.session_state.selected = "house[0]" if project.house else "surfaces[0]"
+            visit(app, "setup")
+            assert not app.exception, (file.name, step)
+        visit(app, "advanced")
+        assert not app.exception, file.name
+        visit(app, "site")  # needs no electricity use and no cost
+        assert not app.exception and not app.error, file.name
+        assert len(app.get("plotly_chart")) == 2, file.name
+
+
+def test_the_day_view_works_for_a_drawn_house(app):
+    with_house_drawn(app)
+    press(app, "Next")
+    press_first = [b for b in app.button if b.label == text("fill")][0]
+    press_first.click().run()
+    visit(app, "site")
+    assert not app.exception and len(app.get("plotly_chart")) == 2
+    press(app, text("change_on_map"))
+    assert app.session_state.page == "setup" and app.session_state.step == 1

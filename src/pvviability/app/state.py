@@ -5,10 +5,11 @@ there and writes changes back, so all pages always agree.
 """
 
 import copy
+import datetime as dt
 import os
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import streamlit as st
@@ -16,6 +17,7 @@ import streamlit as st
 from ..analysis import Sources, analyse, simulate_production
 from ..cli import default_cache_dir
 from ..elevation import CopernicusSource
+from ..house import drawable_surfaces
 from ..jobs import Job
 from ..localtime import timezone_of
 from ..open_meteo import OpenMeteoSource
@@ -60,6 +62,8 @@ def start_session() -> None:
     s.compared = {}
     s.folder, s.file = folders.last_folder(), None  # the file that the project came from
     s.spread = "range"  # how plots show it. It belongs to no project, and changes no result
+    s.selected = s.map_note = s.name_note = None  # on the map
+    s.shade_day, s.shade_time = dt.date(dt.date.today().year, 6, 21), dt.time(12)
     s.project = new_project(t("my_home"))
 
 
@@ -85,7 +89,10 @@ def new_project(name: str) -> Project:
 def open_project(project: Project, file: Path | None = None) -> None:
     s = st.session_state
     s.file = file
-    s.project, s.step = project, 0
+    # A file for the command line may leave these out, but the forms need something to fill in.
+    project = replace(project, household=project.household or Household(),
+                      finance=project.finance or Finance(None))
+    s.project, s.step, s.selected = project, 0, None
     s.opened += 1  # gives every widget a new key, so no old value survives
     s.analysis = s.analysed_for = s.failure = None
 
@@ -178,14 +185,21 @@ def energy_only() -> bool:
     return st.session_state.project.goal == "energy"
 
 
+def surfaces() -> tuple[Surface, ...]:
+    """Return the surfaces, with direction and pitch from the house for those that lie on it."""
+    project = st.session_state.project
+    drawable = drawable_surfaces(project)
+    return tuple(drawable.get(i, s) for i, s in enumerate(project.surfaces))
+
+
 def missing() -> list[str]:
     """Name what the user still has to enter."""
     project, settings = st.session_state.project, st.session_state.settings
     place, use, money = project.location, project.household, project.finance
     empty = {
         "place": None in (place.latitude, place.longitude),
-        "azimuth": any(s.azimuth_deg is None for s in project.surfaces),
-        "tilt": any(s.tilt_deg is None for s in project.surfaces),
+        "azimuth": any(s.azimuth_deg is None for s in surfaces()),
+        "tilt": any(s.tilt_deg is None for s in surfaces()),
         "size": any(s.panel_count is None and s.kwp is None for s in project.surfaces),
         "use": use.yearly_kwh is None and use.meter is None,
         "price": project.tariff.energy_price_per_kwh is None and settings.prices == "bill",

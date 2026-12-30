@@ -1,0 +1,112 @@
+"""From an empty project to panels on a drawn house, in the real interface (UX-9)."""
+
+import time
+from pathlib import Path
+
+import pytest
+
+import pvviability
+
+MAIN = Path(pvviability.__file__).parent / "app" / "main.py"
+HOUSE = '[data-id="house[0]"]'
+TOP = """name => {
+  const trace = document.querySelector('.live-scene')?.data?.find(t => t.name === name)
+  if (!trace) return null
+  const z = trace.z._inputArray || trace.z
+  return Math.max(...Object.values(z).filter(v => typeof v === 'number'))
+}"""
+CAMERA = "() => document.querySelector('.live-scene')._fullLayout.scene._scene.getCamera().eye"
+
+
+@pytest.fixture(scope="module")
+def address(serve, tmp_path_factory):
+    folder = tmp_path_factory.mktemp("roof")
+    with serve(MAIN, PVVIABILITY_DATA=str(folder / "projects"),
+               PVVIABILITY_CACHE=str(folder / "cache")) as found:
+        yield found
+
+
+@pytest.fixture
+def page(browser, address):
+    page = browser.new_page(viewport={"width": 1500, "height": 1200}, locale="en-GB")
+    page.set_default_timeout(10_000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route("https://tile.openstreetmap.org/**", lambda route: route.abort())  # no network
+    page.goto(address)
+    for label, value in (("Latitude", "59.33"), ("Longitude", "18.07")):
+        page.get_by_label(label, exact=True).fill(value)
+        page.get_by_label(label, exact=True).press("Enter")
+        page.wait_for_timeout(500)
+    page.get_by_role("button", name="Next").click()
+    page.locator(".site-map .map").wait_for()
+    page.wait_for_timeout(1000)
+    yield page
+    assert errors == []
+    page.close()
+
+
+def draw_house(page):
+    page.locator("[data-tool=house]").click()
+    box = page.locator(".site-map .map").bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.locator(HOUSE).wait_for()
+    page.wait_for_function(f"({TOP})('House') !== null")
+
+
+def seconds_until_new_picture(page, act):
+    before = page.evaluate(TOP, "House")
+    act()
+    started = time.perf_counter()
+    page.wait_for_function(f"old => ({TOP})('House') !== old", arg=before, polling=20)
+    return time.perf_counter() - started
+
+
+def test_from_a_drawn_house_to_panels_in_3d(page):
+    draw_house(page)
+    page.get_by_role("button", name="Next").click()
+    page.get_by_role("button", name="Fill").nth(1).click()
+    page.wait_for_function(f"({TOP})('House, east side') > 3")
+    assert page.locator('[data-id="surfaces[0]"]').count() == 1  # and on the map
+    page.wait_for_function("""() => [...document.querySelectorAll('input[type=number]')].some(
+        i => i.getAttribute('aria-label') === 'House, east side' && i.value === '16')""")
+
+
+def test_a_change_is_seen_within_a_second_and_the_camera_stays(page):
+    draw_house(page)
+    page.wait_for_timeout(500)
+    plot = page.locator(".live-scene").bounding_box()
+    middle = plot["x"] + plot["width"] / 2, plot["y"] + plot["height"] / 2
+    page.mouse.move(*middle)
+    page.mouse.down()
+    page.mouse.move(middle[0] + 150, middle[1] + 20, steps=5)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    turned = page.evaluate(CAMERA)["x"]
+    assert turned < -0.5  # it was 0.8
+    pitch = page.get_by_label("Pitch (°)", exact=True)
+    pitch.fill("45")
+    assert seconds_until_new_picture(page, lambda: pitch.press("Enter")) < 1
+    page.wait_for_timeout(300)
+    # On a slow computer, the view may still glide a little after the hand lets go.
+    assert page.evaluate(CAMERA)["x"] == pytest.approx(turned, abs=0.4)
+
+    box = page.locator(HOUSE).bounding_box()  # and a handle on the map
+    handle = page.locator(".handle.size").nth(2).bounding_box()
+    page.mouse.move(handle["x"] + 12, handle["y"] + 12)
+    page.mouse.down()
+    page.mouse.move(handle["x"] + 52, handle["y"] - 8, steps=5)
+    assert seconds_until_new_picture(page, page.mouse.up) < 1
+    assert page.locator(HOUSE).bounding_box()["width"] > box["width"] + 20
+
+
+def test_the_map_keeps_its_view_while_the_fields_change(page):
+    draw_house(page)
+    page.get_by_role("button", name="Zoom out").click()
+    page.wait_for_timeout(500)
+    width = page.locator(HOUSE).bounding_box()["width"]
+    walls = page.get_by_label("Wall height, up to the lowest roof edge (m)")
+    walls.fill("5")
+    walls.press("Enter")
+    page.wait_for_function(f"({TOP})('House') > 6")
+    assert page.locator(HOUSE).bounding_box()["width"] == pytest.approx(width, abs=1)

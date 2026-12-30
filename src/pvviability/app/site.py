@@ -13,7 +13,7 @@ from ..scene import sun_path
 from ..scene_figure import scene_figure
 from ..words import Message, month_names, number
 from .result import plot
-from .state import bound, edit, explain, missing, read_numbers, t
+from .state import bound, edit, explain, missing, read_numbers, surfaces, t
 
 KINDS = {"buildings": Building, "trees": Tree, "shapes": Shape}
 DEFAULTS = {"trunk_height_m": 2.0, "crown_diameter_m": 5.0}  # when left empty
@@ -23,18 +23,22 @@ def show() -> None:
     s = st.session_state
     st.header(t("page_site"))
     project = s.project
-    place, surfaces = project.location, project.surfaces
+    place = project.location
     ready = None not in (place.latitude, place.longitude) and all(
         x.azimuth_deg is not None and x.tilt_deg is not None
-        and (x.panel_count or x.kwp) for x in surfaces)
+        and (x.panel_count or x.kwp) for x in surfaces())
     if not ready:
         first = [m for m in missing() if m in {
             t("missing_place"), t("missing_azimuth"), t("missing_tilt"), t("missing_size")}]
         st.info(t("missing", names=", ".join(first)))
     else:
         _scene()
-    _obstacles()
-    _shadow_ruler(ready)
+    st.button(t("change_on_map"), icon=":material/edit_location:", on_click=_to_map)
+    with st.expander(t("obstacles_table")):
+        _obstacles()
+    if None not in (place.latitude, place.longitude):
+        with st.expander(t("shadow_title")):
+            shadow_ruler()
     _horizon()
     if ready:
         month = st.selectbox(t("month"), range(1, 13), index=5,
@@ -42,12 +46,17 @@ def show() -> None:
         plot(t("chart_sun"), charts.sun_chart(s.project, month, s.language))
 
 
+def _to_map() -> None:
+    st.session_state.page, st.session_state.step = "setup", 1
+
+
 def _scene() -> None:
     s = st.session_state
     st.subheader(t("scene_title"))
     day = st.date_input(t("scene_day"), dt.date(dt.date.today().year, 6, 21))
     try:
-        check_project(s.project)
+        # The picture does not depend on electricity use and cost, which may still be missing.
+        check_project(replace(s.project, goal="energy", household=None, finance=None))
     except ProjectError as e:
         st.error(explain(e))
         return
@@ -64,7 +73,6 @@ def _scene() -> None:
 
 def _obstacles() -> None:
     s = st.session_state
-    st.subheader(t("obstacles"))
     st.caption(t("obstacles_note"))
     with st.form("obstacles"):
         tables = {}
@@ -112,7 +120,7 @@ def _table(cls, obstacles) -> pd.DataFrame:
 
 def _to_cell(name: str, value):
     if name == "outline":
-        return " ".join(f"{x:g},{y:g}" for x, y in value)
+        return written_corners(value)
     if name == "transparency_pct":
         values = value if isinstance(value, tuple) else () if value is None else (value,)
         return " ".join(f"{v:g}" for v in values)
@@ -152,7 +160,7 @@ def _read(cls, table: pd.DataFrame) -> list:
             raise ProjectError(Message(
                 "error_row", row=str(at_row), table=Message(kind), names=tuple(
                     Message("name" if n == "name" else f"field.obstacles.{n}") for n in lacking)))
-        for name, read in (("outline", _corners), ("transparency_pct", read_numbers)):
+        for name, read in (("outline", corners_from), ("transparency_pct", read_numbers)):
             if name in values:
                 values[name] = read(str(values[name]))
         found.append(cls(**{k: v for k, v in DEFAULTS.items() if k in row} | values))
@@ -164,7 +172,11 @@ def _is_empty(value) -> bool:
         isinstance(value, float) and math.isnan(value))
 
 
-def _corners(written: str):
+def written_corners(outline) -> str:
+    return " ".join(f"{x:g},{y:g}" for x, y in outline)
+
+
+def corners_from(written: str):
     """Read "0,0 5,0 5,3" as corners. The checks catch what is wrong."""
     try:
         return tuple(tuple(float(v) for v in pair.split(",")) for pair in written.split())
@@ -172,28 +184,28 @@ def _corners(written: str):
         return written
 
 
-def _shadow_ruler(ready: bool) -> None:
-    """Height from the length of a shadow (part of SH-12)."""
+def shadow_ruler(use=None) -> None:
+    """Height from the length of a shadow (part of SH-12). use(height) takes over the result."""
     s = st.session_state
-    if not ready:
+    st.caption(t("shadow_note"))
+    left, middle, right = st.columns(3)
+    length = left.number_input(t("shadow_length"), min_value=0.0, value=None, step=0.5,
+                               format="%g")
+    day = middle.date_input(t("day"), dt.date.today(), key="shadow_day")
+    time = right.time_input(t("shadow_time"), dt.time(12), step=300)
+    if not length:
         return
-    with st.expander(t("shadow_title")):
-        st.caption(t("shadow_note"))
-        left, middle, right = st.columns(3)
-        length = left.number_input(t("shadow_length"), min_value=0.0, value=None, step=0.5,
-                                   format="%g")
-        day = middle.date_input(t("day"), dt.date.today(), key="shadow_day")
-        time = right.time_input(t("shadow_time"), dt.time(12), step=300)
-        if not length:
-            return
-        path = sun_path(s.project.location, day, 5)
-        at = [e for moment, e in zip(path.index, path.elevation)
-              if (moment.hour, moment.minute) == (time.hour, time.minute - time.minute % 5)]
-        if not at or at[0] < 5:
-            st.warning(t("shadow_low"))
-            return
-        st.success(t("shadow_height", elevation=number(at[0], s.language),
-                     height=number(length * math.tan(math.radians(at[0])), s.language, 1)))
+    path = sun_path(s.project.location, day, 5)
+    at = [e for moment, e in zip(path.index, path.elevation)
+          if (moment.hour, moment.minute) == (time.hour, time.minute - time.minute % 5)]
+    if not at or at[0] < 5:
+        st.warning(t("shadow_low"))
+        return
+    height = length * math.tan(math.radians(at[0]))
+    st.success(t("shadow_height", elevation=number(at[0], s.language),
+                 height=number(height, s.language, 1)))
+    if use is not None:
+        st.button(t("use_height"), on_click=use, args=(round(height, 1),))
 
 
 def _horizon() -> None:

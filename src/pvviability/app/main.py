@@ -24,9 +24,12 @@ READABLE = """<style>
 
 
 def main() -> None:
-    st.set_page_config("pvviability", ":material/solar_power:", layout="centered")
-    st.html(READABLE)
     start_session()
+    s = st.session_state
+    drawing = s.page == "setup" and s.step in setup.WIDE_STEPS
+    st.set_page_config("pvviability", ":material/solar_power:",
+                       layout="wide" if drawing else "centered")
+    st.html(READABLE)
     with st.sidebar:
         _sidebar()
     SHOW[st.session_state.page].show()

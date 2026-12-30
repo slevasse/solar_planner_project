@@ -1,14 +1,16 @@
 """The 3D view of the site, drawn with Plotly."""
 
 import datetime as dt
+from dataclasses import replace
 
 import numpy as np
+import pandas as pd
 import plotly.graph_objects as go
 
-from .house import part_mesh, with_house
+from .house import drawable_parts, drawable_surfaces, part_mesh, with_house
 from .layout import panel_corners
 from .project import Project, Tree, monthly_transparency
-from .scene import Mesh, house_mesh, obstacle_mesh, panel_cells, shadow, sun_path
+from .scene import Mesh, house_mesh, obstacle_mesh, panel_cells, shadow, sun_path, sun_position
 from .words import month_names, text
 
 STEP_MS = 100               # playback time per step
@@ -24,37 +26,77 @@ def scene_figure(project: Project, day: dt.date, minutes: int = 15,
     """Return the scene for one day, with a time slider and playback."""
     project = with_house(project)
     sun = sun_path(project.location, day, minutes)
-    meshes = [obstacle_mesh(o) for o in project.obstacles]
-    clear = [monthly_transparency(o)[day.month - 1] for o in project.obstacles]
-    cells = [panel_cells(project, s, sun) for s in project.surfaces]
-    panels = [_cell_mesh(c.corners) for c in cells]
-    houses = [house_mesh(project, s) for s in project.surfaces]
-    parts = [part_mesh(part) for part in project.house]
+    scene = _Scene(project, project.surfaces, project.house, sun, day.month, language)
+    start = int(np.argmax(sun.elevation)) if len(sun) else None
+    now = scene.moving(start) if len(sun) else scene.dark()
+    figure = go.Figure(scene.fixed + now)
+    numbers = list(range(len(scene.fixed), len(scene.fixed) + len(now)))
+    labels = [f"{t:%H:%M}" for t in sun.index]
+    figure.frames = [go.Frame(data=scene.moving(i, complete=False), traces=numbers, name=label)
+                     for i, label in enumerate(labels)]
+    _add_controls(figure, labels, start, language)
+    title = f"{project.name}, {day.day} {month_names(language)[day.month - 1]} {day.year}"
+    figure.update_layout(title=title, margin={"l": 10, "r": 10, "t": 50, "b": 90},
+                         **scene.layout())
+    return figure
 
-    everything = np.concatenate([m.vertices for m in [*meshes, *panels, *parts, *filter(None, houses)]])
-    centre = (everything.min(axis=0) + everything.max(axis=0))[:2] / 2
-    reach = max(15.0, 1.3 * np.abs(everything[:, :2] - centre).max())
 
-    fixed = [_ground(centre, reach, text("ground", language)),
-             _north(centre, reach, text("north", language))]
-    fixed += [_draw(m, o.name, "#5d8a4a" if isinstance(o, Tree) else "#b9a48c",
-                    opacity=max(0.1, 1 - c))
-              for m, o, c in zip(meshes, project.obstacles, clear)]
-    fixed += [_draw(m, text("house", language), "#d9cbb8") for m in houses if m]
-    fixed += [_draw(m, part.name, "#d9cbb8") for m, part in zip(parts, project.house)]
-    if project.horizon_deg is not None:
-        fixed.append(_terrain(project.horizon_deg, centre, reach, text("terrain", language)))
+def preview_figure(project: Project, moment: pd.Timestamp, language: str = "en") -> go.Figure:
+    """Return the scene at one moment, also while the project is unfinished (UX-9).
 
-    casts = [(m, c) for m, c in zip(meshes, clear) if c < 1]
-    casts += [(house or _cell_mesh(panel_corners(project, s)), 0.0)
-              for s, house in zip(project.surfaces, houses) if s.part is None]
-    casts += [(m, 0.0) for m in parts]
+    What cannot be drawn yet is left out. The camera stays where the user turned it.
+    """
+    sun = sun_position(project.location, moment)
+    scene = _Scene(project, tuple(drawable_surfaces(project).values()),
+                   tuple(drawable_parts(project).values()), sun, moment.month, language)
+    figure = go.Figure(scene.fixed + (scene.moving(0) if sun.elevation.iloc[0] > 0
+                                      else scene.dark()))
+    figure.update_layout(uirevision="site", margin={"l": 0, "r": 0, "t": 0, "b": 0},
+                         **scene.layout())
+    return figure
 
-    def moving(i, complete=True):
+
+class _Scene:
+    """What is drawn: fixed holds what never changes, and moving() what follows the sun."""
+
+    def __init__(self, project, surfaces, house, sun, month, language):
+        project = replace(project, surfaces=surfaces, house=house)
+        self.surfaces, self.sun, self.language = surfaces, sun, language
+        meshes = [obstacle_mesh(o) for o in project.obstacles]
+        clear = [monthly_transparency(o)[month - 1] for o in project.obstacles]
+        self.cells = [panel_cells(project, s, sun) for s in surfaces]
+        self.panels = [_cell_mesh(c.corners) for c in self.cells]
+        houses = [house_mesh(project, s) for s in surfaces]
+        parts = [part_mesh(part) for part in house]
+
+        everything = np.concatenate([np.zeros((1, 3)) if not (meshes or self.panels or parts)
+                                     else np.empty((0, 3)), *(m.vertices for m in [
+                                         *meshes, *self.panels, *parts, *filter(None, houses)])])
+        self.centre = (everything.min(axis=0) + everything.max(axis=0))[:2] / 2
+        self.reach = max(15.0, 1.3 * np.abs(everything[:, :2] - self.centre).max())
+
+        self.fixed = [_ground(self.centre, self.reach, text("ground", language)),
+                      _north(self.centre, self.reach, text("north", language))]
+        self.fixed += [_draw(m, o.name, "#5d8a4a" if isinstance(o, Tree) else "#b9a48c",
+                             opacity=max(0.1, 1 - c))
+                       for m, o, c in zip(meshes, project.obstacles, clear)]
+        self.fixed += [_draw(m, text("house", language), "#d9cbb8") for m in houses if m]
+        self.fixed += [_draw(m, part.name, "#d9cbb8") for m, part in zip(parts, house)]
+        if project.horizon_deg is not None:
+            self.fixed.append(_terrain(project.horizon_deg, self.centre, self.reach,
+                                       text("terrain", language)))
+
+        self.casts = [(m, c) for m, c in zip(meshes, clear) if c < 1]
+        self.casts += [(house or _cell_mesh(panel_corners(project, s)), 0.0)
+                       for s, house in zip(surfaces, houses) if s.part is None]
+        self.casts += [(m, 0.0) for m in parts]
+
+    def moving(self, i, complete=True):
         """Return what changes with time. Playback steps leave out what stays the same."""
-        azimuth, elevation = sun.azimuth.iloc[i], sun.elevation.iloc[i]
+        azimuth, elevation = self.sun.azimuth.iloc[i], self.sun.elevation.iloc[i]
+        centre, reach, language = self.centre, self.reach, self.language
         traces = [_sun(azimuth, elevation, centre, reach, text("sun", language))]
-        for k, (mesh, share) in enumerate(casts):
+        for k, (mesh, share) in enumerate(self.casts):
             # Later shadows lie slightly higher, so that they do not flicker.
             points = shadow(mesh, azimuth, max(elevation, LOWEST_SHADOW_DEG), 0.02 + 0.002 * k)
             points[:, :2] = np.clip(points[:, :2], centre - reach, centre + reach)
@@ -65,34 +107,27 @@ def scene_figure(project: Project, day: dt.date, minutes: int = 15,
             else:
                 x, y, _ = points.T.astype("float32")
                 traces.append(go.Mesh3d(x=x, y=y))
-        for cell, mesh, surface in zip(cells, panels, project.surfaces):
+        for cell, mesh, surface in zip(self.cells, self.panels, self.surfaces):
             lit = cell.lit[:, i, None]
             colours = np.repeat([_rgb(c) for c in DARK + (LIT - DARK) * lit], 2)
             traces.append(_draw(mesh, surface.name, None, flat=True, facecolor=colours)
                           if complete else go.Mesh3d(facecolor=colours))
         return traces
 
-    start = int(np.argmax(sun.elevation)) if len(sun) else None
-    now = moving(start) if len(sun) else [
-        _draw(m, s.name, _rgb(DARK), flat=True) for m, s in zip(panels, project.surfaces)]
-    figure = go.Figure(fixed + now)
-    numbers = list(range(len(fixed), len(fixed) + len(now)))
-    labels = [f"{t:%H:%M}" for t in sun.index]
-    figure.frames = [go.Frame(data=moving(i, complete=False), traces=numbers, name=label)
-                     for i, label in enumerate(labels)]
-    _add_controls(figure, labels, start, language)
-    axis = {"visible": False}
-    title = f"{project.name}, {day.day} {month_names(language)[day.month - 1]} {day.year}"
-    figure.update_layout(
-        title=title, showlegend=False,
-        margin={"l": 10, "r": 10, "t": 50, "b": 90},
-        scene={"xaxis": axis | {"range": [centre[0] - reach, centre[0] + reach]},
-               "yaxis": axis | {"range": [centre[1] - reach, centre[1] + reach]},
-               "zaxis": axis | {"range": [0, reach]},
-               "aspectmode": "manual", "aspectratio": {"x": 1.6, "y": 1.6, "z": 0.8},
-               "camera": {"eye": {"x": 0.8, "y": -1.9, "z": 1.0},
-                          "center": {"x": 0, "y": 0, "z": -0.25}}})
-    return figure
+    def dark(self):
+        """Return the panels while the sun is down."""
+        return [_draw(m, s.name, _rgb(DARK), flat=True)
+                for m, s in zip(self.panels, self.surfaces)]
+
+    def layout(self) -> dict:
+        axis, (x, y), reach = {"visible": False}, self.centre, self.reach
+        return {"showlegend": False, "scene": {
+            "xaxis": axis | {"range": [x - reach, x + reach]},
+            "yaxis": axis | {"range": [y - reach, y + reach]},
+            "zaxis": axis | {"range": [0, reach]},
+            "aspectmode": "manual", "aspectratio": {"x": 1.6, "y": 1.6, "z": 0.8},
+            "camera": {"eye": {"x": 0.8, "y": -1.9, "z": 1.0},
+                       "center": {"x": 0, "y": 0, "z": -0.25}}}}
 
 
 def _add_controls(figure: go.Figure, labels: list[str], start: int | None,

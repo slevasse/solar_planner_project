@@ -355,15 +355,15 @@ Step 2, Roof                                     Step 3, Size
 
 **Steps**
 
-- [ ] Failing tests: `preview_figure` has no frames, and is built in under 0.3 s for 3 parts, 10 obstacles and 40 panels. It also works before any panels are chosen.
-- [ ] Move `_roof` and `_size` from `setup.py` to `roof.py`, and build the layout above. These two steps use the full page width. On a narrow window the 3D view comes below the map.
-- [ ] Failing interface tests, then the code: changing the pitch in the form changes the 3D figure in the same run. **Fill** sets the number from `fill_face`. Two faces with panels give two surfaces with the right directions.
-- [ ] Keep the quick way without drawing: direction and pitch from pictures (UX-2). It makes a loose surface, as today.
-- [ ] One choice of date and time above both views sets the shadows on the map and in 3D.
-- [ ] Every value that can be dragged has a field, so the editor works with the keyboard alone and without dragging (WCAG 2.2, 2.5.7). Put the height from a shadow beside the height field.
-- [ ] The tables of obstacles move into a closed box, "All obstacles as a table". **Site and shade** keeps the 3D view of a whole day, the sun path and the terrain. Old projects with loose surfaces look and work as before.
-- [ ] Browser test: from drawing a gable house to seeing panels on it in 3D. Time from a change to the new picture is under 1 second.
-- [ ] Run all tests, update logbook and status, commit.
+- [x] Failing tests: `preview_figure` has no frames, and is built in under 0.3 s for 3 parts, 10 obstacles and 40 panels. It also works before any panels are chosen.
+- [x] Move `_roof` and `_size` from `setup.py` to `roof.py`, and build the layout above. These two steps use the full page width. On a narrow window the 3D view comes below the map.
+- [x] Failing interface tests, then the code: changing the pitch in the form changes the 3D figure in the same run. **Fill** sets the number from `fill_face`. Two faces with panels give two surfaces with the right directions.
+- [x] Keep the quick way without drawing: direction and pitch from pictures (UX-2). It makes a loose surface, as today.
+- [x] One choice of date and time above both views sets the shadows on the map and in 3D.
+- [x] Every value that can be dragged has a field, so the editor works with the keyboard alone and without dragging (WCAG 2.2, 2.5.7). Put the height from a shadow beside the height field.
+- [x] The tables of obstacles move into a closed box, "All obstacles as a table". **Site and shade** keeps the 3D view of a whole day, the sun path and the terrain. Old projects with loose surfaces look and work as before.
+- [x] Browser test: from drawing a gable house to seeing panels on it in 3D. Time from a change to the new picture is under 1 second.
+- [x] Run all tests, update logbook and status, commit.
 
 ### Task 34: Terrain in the 3D view
 
