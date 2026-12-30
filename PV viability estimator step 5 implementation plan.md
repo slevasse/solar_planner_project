@@ -315,20 +315,20 @@ def site_map(project, revision, selected, moment, key) -> dict | None
 
 **Steps**
 
-- [ ] **Trial first.** Build the smallest version: one rectangle on the map, through `st.components.v2`. Go on only if all of this holds in Chromium and Firefox:
+- [x] **Trial first.** Build the smallest version: one rectangle on the map, through `st.components.v2`. Go on only if all of this holds in Chromium and Firefox:
   - Dragging and turning changes its length and width by less than 1 cm.
   - The map keeps its position and zoom, without flicker, when Streamlit runs again.
   - A change reaches Python within half a second.
 
   If not, write the findings in the logbook, and ask the owner before choosing another way.
-- [ ] Failing tests for `geo.py`: going to the map and back changes a point 200 m away by less than 1 mm, also at 68° north. `rectangle_from` finds a rectangle turned by 30° again. Three points, or points on one line, raise `ProjectError`.
-- [ ] Failing tests for `apply_change`: add each kind, move one, and remove one from the middle of the list, after which the `sources` of later ones still belong to the right object. Removing a house part also removes its panel surfaces. A change with an old `revision` returns the project unchanged.
-- [ ] Failing test for `shadows`: at noon on 21 March, the shadow of a 5 m pole-like building in Stockholm reaches as far north as its height ÷ tan(sun height), within 1%. Below the horizon there are none.
-- [ ] Implement them. New objects get visible starting values, marked as defaults: walls 3 m, buildings 5 m, trees 8 m high with a 5 m crown. Moving the place moves the whole drawing (D117), and the interface says so if something has been drawn.
-- [ ] Build the editor. Buttons: House part, Building, Tree, Shape. Click to select, drag to move, handles to resize and turn. House parts, panel fields and obstacles have different colours and patterns. Panel fields and house parts in use are drawn on top. An arrow shows which way each panel field faces. The shadows and the sun's direction are drawn for the chosen date and time. The map can be enlarged beyond the last zoom level of OpenStreetMap. Credit OpenStreetMap on the map.
-- [ ] Ship Leaflet and Leaflet-Geoman in `vendor/` with their licences, add them to `package-data`, and let `tools/check_licences.py` list them.
-- [ ] Browser test with Playwright, as an optional dependency group `browser` and a job of its own on GitHub: draw a building, drag it, reload the page state, and check the position in the project. The tests without a browser have missed such errors before (D101).
-- [ ] Run all tests, update logbook and status, commit.
+- [x] Failing tests for `geo.py`: going to the map and back changes a point 200 m away by less than 1 mm, also at 68° north. `rectangle_from` finds a rectangle turned by 30° again. Three points, or points on one line, raise `ProjectError`.
+- [x] Failing tests for `apply_change`: add each kind, move one, and remove one from the middle of the list, after which the `sources` of later ones still belong to the right object. Removing a house part also removes its panel surfaces. A change with an old `revision` returns the project unchanged.
+- [x] Failing test for `shadows`: at noon on 21 March, the shadow of a 5 m pole-like building in Stockholm reaches as far north as its height ÷ tan(sun height), within 1%. Below the horizon there are none.
+- [x] Implement them. New objects get visible starting values, marked as defaults: walls 3 m, buildings 5 m, trees 8 m high with a 5 m crown. Moving the place moves the whole drawing (D117), and the interface says so if something has been drawn.
+- [x] Build the editor. Buttons: House part, Building, Tree, Shape. Click to select, drag to move, handles to resize and turn. House parts, panel fields and obstacles have different colours and patterns. Panel fields and house parts in use are drawn on top. An arrow shows which way each panel field faces. The shadows and the sun's direction are drawn for the chosen date and time. The map can be enlarged beyond the last zoom level of OpenStreetMap. Credit OpenStreetMap on the map.
+- [x] *(Changed while building: plain Leaflet with our own handles, without Leaflet-Geoman, see D143.)* Ship Leaflet in `vendor/` with its licence, add them to `package-data`, and let `tools/check_licences.py` list them.
+- [x] Browser test with Playwright, as an optional dependency group `browser` and a job of its own on GitHub: draw a building, drag it, reload the page state, and check the position in the project. The tests without a browser have missed such errors before (D101).
+- [x] Run all tests, update logbook and status, commit.
 
 ### Task 33: Roof and size steps with live 3D
 

@@ -587,6 +587,7 @@
  "error_date": "Startdatum måste vara ett datum som 2027-01-01, inte {value}.",
  "error_panel_count": "Ange antingen antal paneler eller kWp{where}, inte båda eller ingen.",
  "error_outline": "Konturen{where} behöver minst tre hörn runt en yta.",
+ "error_rectangle": "De här fyra hörnen bildar ingen rektangel.",
  "for_surface": " för ytan \"{name}\"",
  "for_part": " för husdelen \"{name}\"",
  "error_part_twice": "Två husdelar heter \"{name}\". Ge var och en ett eget namn.",

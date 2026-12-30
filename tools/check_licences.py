@@ -7,6 +7,7 @@ import re
 import sys
 from importlib.metadata import distribution, requires
 from importlib.metadata import PackageNotFoundError
+from importlib.resources import files
 
 # Compatible with AGPL-3.0, by name or by the words that packages use for it.
 ALLOWED = ("mit", "bsd", "apache", "isc", "psf", "python software foundation", "mpl",
@@ -17,6 +18,9 @@ BY_HAND = {
     "streamlit-folium": "MIT, by the LICENSE file in its repository",
     # Data, not code. It is used as it is, and credited in the README and in the interface.
     "timezonefinder-data": "ODbL-1.0 for the map data, allowed by hand"}
+# Scripts for the browser that are part of the tool, with their version and licence.
+SHIPPED = {"leaflet": ("1.9.4", "BSD-2-Clause")}
+VENDOR = "app/site_map/vendor"
 
 
 def needed(name: str, extras: tuple[str, ...], found: dict) -> None:
@@ -54,7 +58,15 @@ def main() -> int:
         fine = any(word in licence.lower() for word in ALLOWED)
         wrong += not fine
         print(f"{'ok   ' if fine else 'CHECK'} {name:<32}{package.version:<14}{licence[:70]}")
-    print(f"\n{len(found)} packages, {wrong} to check by hand")
+    vendor = files("pvviability") / VENDOR
+    for script in sorted(f.name for f in vendor.iterdir() if f.name.endswith(".js")):
+        name = script.removesuffix(".js")
+        version, licence = SHIPPED.get(name, ("?", "not stated"))
+        text = vendor / f"{name}-LICENSE.txt"
+        fine = any(word in licence.lower() for word in ALLOWED) and text.is_file()
+        wrong += not fine
+        print(f"{'ok   ' if fine else 'CHECK'} {name:<32}{version:<14}{licence} (shipped script)")
+    print(f"\n{len(found)} packages and {len(SHIPPED)} scripts, {wrong} to check by hand")
     return 1 if wrong else 0
 
 

@@ -244,6 +244,16 @@ The owner asked for changes after trying the tool. They are in the specification
 | D141 | Values that follow from the house are marked "from the house" as their source. The direction suggestion skips such surfaces | The user cannot change them one by one. Suggesting that the house should be turned helps nobody | Developer |
 | D142 | Filling a face keeps to full rows of equal length, and tries eight starting heights within a row | Matches how the panels are drawn and counted. On faces cut by another part, a hand-made layout may hold more | Developer |
 
+### 30 December 2026: step 5, map editor
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D143 | The map editor uses Leaflet 1.9.4 with about 400 lines of our own code, instead of the add-on Leaflet-Geoman that the plan named | The add-on works in degrees on the screen, so rectangles would change size a little each time. Its tools also do not fit inside a Streamlit component. In the trial, in Chromium and Firefox, sizes stayed exact, a change arrived after 0.1 seconds, and the map kept its place | Developer |
+| D144 | The map in the browser only reports corners. Python decides what a change means, and ignores one that was made on an older drawing | The project in the session stays the only copy, and the meaning can be tested without a browser | Developer |
+| D145 | A shape whose outline crosses itself is refused on the map, but still accepted from a file | The 3D view cannot fill it. Old files must keep loading | Developer |
+| D146 | The shadows on the map show the ground only, as if it were flat at the height of the house. With the sun under 3°, they are drawn as at 3° | Shadows would otherwise reach across the whole map. A test compares them with the calculation on 4000 random points: they are the same for buildings, shapes and house parts. A drawn tree crown has corners, so a few points along its edge differ | Developer |
+| D147 | The browser tests run in their own job on GitHub, in Chromium and Firefox, and are skipped where no such browser is installed | Most people who run the tests have no need for a second browser | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

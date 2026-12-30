@@ -73,6 +73,15 @@ def panel_corners(project: Project, surface: Surface) -> np.ndarray:
     return lower_left[:, None] + outline
 
 
+def field_corners(project: Project, surface: Surface) -> np.ndarray:
+    """Return the four corners of the whole panel field, from the lower left and around it."""
+    corners = panel_corners(project, surface)
+    per_row = math.ceil(len(corners) / surface.rows)
+    left, right = corners[0, 0], corners[per_row - 1, 1]
+    top = corners[(len(corners) - 1) // per_row * per_row, 3]
+    return np.array([left, right, right + top - left, top])
+
+
 def check_fit(project: Project, surface: Surface) -> Fit:
     """Compare the space that the panels need with the size of the roof."""
     width, depth = panel_size(project, surface)

@@ -166,6 +166,11 @@ def outline_on_face(project: Project, surface: Surface) -> np.ndarray:
     return area.outline - [surface.across_m, area.start(surface)]
 
 
+def start_on_face(project: Project, surface: Surface) -> float:
+    """Return how far up the face the lowest edge of the panels is."""
+    return _area(project, surface).start(surface)
+
+
 def can_turn(surface: Surface) -> bool:
     """Return whether the panels may get another direction without turning the house."""
     return surface.part is None or _own_rows(surface)

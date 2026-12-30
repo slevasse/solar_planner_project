@@ -384,6 +384,24 @@ def with_value(project: Project, key: str, value, source: str = "user") -> Proje
     return replace(changed, sources=project.sources | {key: source})
 
 
+def without(project: Project, group: str, number: int) -> Project:
+    """Return the project without one surface, obstacle or house part.
+
+    The sources are stored by number, so those of later ones move one step down.
+    """
+    items = getattr(project, group)
+    sources = {}
+    for key, source in project.sources.items():
+        if key.startswith(f"{group}["):
+            i, _, rest = key[len(group) + 1:].partition("]")
+            if int(i) == number:
+                continue
+            key = f"{group}[{int(i) - (int(i) > number)}]{rest}"
+        sources[key] = source
+    return replace(project, sources=sources, **{
+        group: tuple(x for i, x in enumerate(items) if i != number)})
+
+
 def monthly_transparency(obstacle: Obstacle) -> tuple[float, ...]:
     """Return the share of light let through in each month, from 0 to 1."""
     pct = obstacle.transparency_pct

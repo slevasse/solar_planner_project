@@ -11,7 +11,8 @@ from .. import house, inputs, library
 from ..cli import TERRAIN
 from ..inputs import from_rules, in_words, unit_of
 from ..project import (
-    CONTRACTS, COUNTRIES, STRATEGIES, Battery, PeakFee, ProjectError, Surface, check_project, value_of)
+    CONTRACTS, COUNTRIES, STRATEGIES, Battery, PeakFee, ProjectError, Surface, check_project, value_of,
+    without)
 from ..prices import (
     ENTSOE_HELP, ENTSOE_LOGIN, TOKEN_VARIABLE, UNITS, ZONES, EntsoePrices, PriceError)
 from ..weather import PVGIS_YEARS
@@ -163,17 +164,7 @@ def _add_surface() -> None:
 
 def _remove_surface(number: int) -> None:
     s = st.session_state
-    left = tuple(x for i, x in enumerate(s.project.surfaces) if i != number)
-    # The sources are stored by number, so those of later surfaces move one step down.
-    sources = {}
-    for key, source in s.project.sources.items():
-        if key.startswith("surfaces["):
-            i = int(key[9:key.index("]")])
-            if i == number:
-                continue
-            key = f"surfaces[{i - (i > number)}]{key[key.index(']') + 1:]}"
-        sources[key] = source
-    s.project = replace(s.project, surfaces=left, sources=sources)
+    s.project = without(s.project, "surfaces", number)
     s.opened += 1
 
 

@@ -587,6 +587,7 @@
  "error_date": "start_date must be a date such as 2027-01-01, not {value}.",
  "error_panel_count": "Give either panel_count or kwp{where}, not both or neither.",
  "error_outline": "outline{where} needs at least three corners around an area.",
+ "error_rectangle": "These four corners do not make a rectangle.",
  "for_surface": " for surface \"{name}\"",
  "for_part": " for the house part \"{name}\"",
  "error_part_twice": "Two house parts are called \"{name}\". Give each its own name.",

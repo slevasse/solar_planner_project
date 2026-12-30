@@ -6,12 +6,12 @@
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 81 | 2 | 7 | 5 | 95 |
+| Must | 81 | 4 | 7 | 3 | 95 |
 | Should | 11 | 3 | 0 | 1 | 15 |
 | Could | 2 | 0 | 0 | 1 | 3 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
 | Validation | 4 | 0 | 5 | 0 | 9 |
-| **All** | 112 | 5 | 12 | 7 | 136 |
+| **All** | 112 | 7 | 12 | 5 | 136 |
 
 The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. After them, what remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
@@ -60,7 +60,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | UX-7 | Partly | An automatic check finds one problem, inside Streamlit's date field. Screen reader and keyboard not tested | 24, 36 |
 | UX-8 | Done | Chosen above the steps. Switching keeps every value |  |
 | UX-9 | Missing | The 3D view is on another page | 33 |
-| UX-10 | Missing | The map shows a marker only | 32, 33 |
+| UX-10 | Partly | Place, size, direction and shadows are drawn and can be changed on the map. It is not in the interface yet | 33 |
 | UX-11 | Missing | | 35 |
 | UX-12 | Done | Link, four steps, waiting time and a check. The steps come from other projects' instructions, because the official page could not be read automatically. The check has not met a real token |  |
 
@@ -136,7 +136,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | VI-2 | Done | Any date, with a slider and playback |  |
 | VI-3 | Done | See-through obstacles follow the transparency of the month |  |
 | VI-4 | Done | Panels coloured by yearly shading loss, seen straight on. The 3D view shows the light at the chosen time |  |
-| VI-5 | Missing | Now a **Must**. Obstacles are placed in a table | 32 |
+| VI-5 | Partly | The map editor is built and tested in two browsers. It is not in the interface yet | 33 |
 | VI-6 | Done | Sun path with terrain and obstacles |  |
 | VI-7 | Done | Monthly plot |  |
 | VI-8 | Done | Any day or week of the compared year |  |

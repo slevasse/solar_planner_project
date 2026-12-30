@@ -172,7 +172,7 @@ def _hits(project: Project, points, directions):
         yield crosses(obstacle, points, directions), monthly_transparency(obstacle)
     for part in project.house:
         yield crosses_part(part, points, directions), (0.0,) * 12
-    for corners in _free_standing_rows(project):
+    for corners in free_standing_rows(project):
         yield _crosses_rectangle(corners, points, directions), (0.0,) * 12
 
 
@@ -246,7 +246,7 @@ def _crosses_tree(tree: Tree, base, points, directions) -> np.ndarray:
     return crown | ((leave > enter) & (distance <= (tree.trunk_diameter_m / 2) ** 2))
 
 
-def _free_standing_rows(project: Project):
+def free_standing_rows(project: Project):
     """Yield the corners of every free-standing panel row, as one rectangle."""
     for surface in project.surfaces:
         if surface.row_spacing_m is None:
