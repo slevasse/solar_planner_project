@@ -101,10 +101,10 @@ horizon() -> tuple[float, ...] | None   # the user's own, or the loaded one, or 
 behind_terrain(project, sun: pd.DataFrame) -> np.ndarray   # bool per moment: sun up, but below the horizon
 ```
 
-- [ ] Test: at the test site on 21 June, the sun is behind the terrain at 7:00 and 20:00, and not at 12:00. This follows the same rule as `direct_share`.
-- [ ] Test: then the map gets no shadows and `"hidden": True`, the ground in 3D has the colour of shade, the panels are dark, and no object throws a shadow. This holds in the preview and in every step of the day view.
-- [ ] Implement. The corner of the map and the line under the time say "The sun is behind the mountains".
-- [ ] Under the time: "On this day the sun reaches the house from 8:45 to 18:15."
+- [x] Test: at the test site on 21 June, the sun is behind the terrain at 7:00 and 20:00, and not at 12:00. This follows the same rule as `direct_share`.
+- [x] Test: then the map gets no shadows and `"hidden": True`, the ground in 3D has the colour of shade, the panels are dark, and no object throws a shadow. This holds in the preview and in every step of the day view.
+- [x] Implement. The corner of the map and the line under the time say "The sun is behind the mountains".
+- [x] Under the time: "On this day the sun reaches the house from 8:45 to 18:15."
 
 ### Task 41: Real ground, and buildings that reach it
 

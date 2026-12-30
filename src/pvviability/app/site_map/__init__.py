@@ -24,7 +24,7 @@ from ...project import (
     Building, Obstacle, Project, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle,
     free_name, monthly_transparency, with_value, without)
 from ...scene import ROUND, obstacle_mesh, shadow, sun_position, triangulate
-from ...shading import free_standing_rows, outline_corners
+from ...shading import behind_terrain, free_standing_rows, outline_corners
 
 LOWEST_SUN_DEG = 3      # below this, shadows are drawn as if the sun stood here
 ARROW_M = 3.0
@@ -89,13 +89,15 @@ def outline_shapes(outlines: list[Outline | None], name: str) -> list[dict]:
 def shadows(project: Project, moment: pd.Timestamp, ground: Ground = Ground()) -> dict:
     """Return the outline of every shadow on the ground, and where the sun is.
 
-    strength is the share of the light that is taken away.
+    strength is the share of the light that is taken away. hidden says that the sun is up, but
+    behind the mountains. Then everything is in shade.
     """
     place = project.location
     sun = sun_position(place, moment).iloc[0]
     azimuth, elevation = float(sun.azimuth), float(sun.elevation)
-    result = {"azimuth": azimuth, "elevation": elevation, "shapes": []}
-    if elevation <= 0:
+    hidden = bool(behind_terrain(project, sun_position(place, moment))[0])
+    result = {"azimuth": azimuth, "elevation": elevation, "hidden": hidden, "shapes": []}
+    if elevation <= 0 or hidden:
         return result
 
     def add(id, strength, *solids):

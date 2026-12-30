@@ -1,14 +1,18 @@
 """The live 3D view beside the map (UX-9)."""
 
+import datetime as dt
 import time
 from dataclasses import replace
 
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import VALLEY, valley
 
-from pvviability.elevation import Elevation, Ground
+from pvviability.elevation import Elevation, Ground, horizon_from
 from pvviability.project import Building, Location, Project, RoofPart, Surface
+from pvviability.scene import hours_of_sun, sun_position
+from pvviability.shading import behind_terrain
 
 pytest.importorskip("plotly")
 from pvviability.scene_figure import (  # noqa: E402
@@ -103,3 +107,43 @@ def test_landscape_figure():
         (ratio.x, ranges.xaxis), (ratio.y, ranges.yaxis), (ratio.z, ranges.zaxis))]
     assert scale == pytest.approx([scale[0]] * 3)  # true proportions
     assert len(path.x) > 50 and "House" in names(figure)
+
+
+# Mountains in front of the sun (VI-20)
+
+
+def in_the_valley(**values):
+    return replace(drawn(house=HOUSES[:1], obstacles=(BOX,)), location=VALLEY,
+                   horizon_deg=horizon_from(*valley()), **values)
+
+
+@pytest.mark.parametrize("time, hidden", [("07:00", True), ("12:00", False), ("20:00", True)])
+def test_no_sunlight_from_behind_the_mountains(time, hidden):
+    moment = pd.Timestamp(f"2026-06-21 {time}", tz="Europe/Paris")
+    project = replace(in_the_valley(), surfaces=(
+        Surface("A", None, None, panel_count=8, part="Part 0", face="right"),))
+    sun = sun_position(VALLEY, moment)
+    assert sun.elevation.iloc[0] > 5 and behind_terrain(project, sun).tolist() == [hidden]
+    figure = preview_figure(project, moment)
+    day = scene_figure(project, moment.date())
+    frame = next(f for f in day.frames if f.name == time)
+    dark = "rgb(120,128,118)"
+    for traces, numbers in ((figure.data, range(len(figure.data))), (frame.data, frame.traces)):
+        named = {day.data[n].name if traces is frame.data else figure.data[n].name: t
+                 for n, t in zip(numbers, traces)}
+        assert (named["Ground"].color == dark) == hidden
+        cast = np.ptp(np.asarray(named["Shadow"].x, dtype=float))
+        assert cast < 1e-6 if hidden else cast > 1  # nothing throws a shadow of its own
+        assert (set(named["A"].facecolor) == {"rgb(18,26,46)"}) == hidden
+
+
+def test_when_the_sun_reaches_the_house():
+    [(first, last)] = hours_of_sun(in_the_valley(), dt.date(2026, 6, 21))
+    assert (first.hour, last.hour) == (8, 18)
+    flat = replace(in_the_valley(), horizon_deg=None)
+    [(first, last)] = hours_of_sun(flat, dt.date(2026, 6, 21))
+    assert (first.hour, last.hour) == (5, 21)
+    # A peak in the middle of the day parts the sunlight in two.
+    peak = tuple(80.0 if i == 24 else 0.0 for i in range(48))
+    assert len(hours_of_sun(replace(flat, horizon_deg=peak), dt.date(2026, 6, 21))) == 2
+    assert hours_of_sun(replace(flat, horizon_deg=(60.0,)), dt.date(2026, 12, 21)) == []

@@ -37,10 +37,17 @@ def direct_share(project: Project, points: np.ndarray, sun: pd.DataFrame) -> np.
     seen = np.ones((len(points), len(up)))
     for near, hit, transparency in _hits(project, points, directions):
         seen[:, near] *= np.where(hit, np.asarray(transparency)[month[near]], 1)
-    if project.horizon_deg is not None:
-        seen *= elevation >= _horizon_height(project, azimuth)
+    seen[:, behind_terrain(project, sun)[up]] = 0
     share[:, up] = seen
     return share
+
+
+def behind_terrain(project: Project, sun: pd.DataFrame) -> np.ndarray:
+    """Return for each moment whether hills or mountains hide the sun while it is up."""
+    if project.horizon_deg is None:
+        return np.zeros(len(sun), dtype=bool)
+    elevation = sun.elevation.to_numpy()
+    return (elevation > 0) & (elevation < _horizon_height(project, sun.azimuth.to_numpy()))
 
 
 def sky_share(project: Project, points: np.ndarray, normal: np.ndarray) -> np.ndarray:

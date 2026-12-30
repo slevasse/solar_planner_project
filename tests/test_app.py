@@ -3,6 +3,7 @@
 from dataclasses import replace
 from pathlib import Path
 
+import datetime as dt
 import numpy as np
 import pytest
 from test_verdict import Weather
@@ -639,6 +640,12 @@ def test_the_mountains_are_known_before_the_calculation(app, monkeypatch):
     land_loaded(app)
     assert app.session_state.project.horizon_km == 2 and not app.exception
     assert "beyond 1 km adds at most" in shown(app)
+    visit(app, "setup")
+    app.session_state.step = 1
+    app.session_state.shade_time = dt.time(6, 30)
+    app.run()
+    assert text("sun_hidden") in shown(app) and "On this day, the sun reaches the house from" in shown(app)
+    visit(app, "site")
     # The user's own heights replace it, and then there is no distance to choose.
     field(app, text("field.horizon_deg")).set_value("5 10 5 0").run()
     assert text("horizon_km") not in [x.label for x in app.number_input]

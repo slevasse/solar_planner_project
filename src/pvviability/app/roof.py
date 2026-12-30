@@ -24,9 +24,10 @@ from ..project import (
     ROOFS, Building, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle)
 from ..scene import sun_position
 from ..scene_figure import preview_figure
+from ..shading import behind_terrain
 from ..words import number
 from . import pictures
-from .site import corners_from, direction, shadow_ruler, terrain_note, written_corners
+from .site import corners_from, direction, shadow_ruler, sunlight, terrain_note, written_corners
 from .site_map import KINDS, answer, outline_shapes, remove, site_map
 from .site_map.live import live_scene
 from .state import (
@@ -42,7 +43,8 @@ NARROW = 736                # pixels, for what does not need the full page
 WHOLE_ENOUGH = 0.9          # share of a rectangle, below which the user is told
 RACK_PITCH, RACK_SPACING_M = 15.0, 2.5
 MAP_TEXTS = ("tools", "house", "building", "tree", "shape", "surface", "remove", "hint",
-             "hint_add", "hint_shape", "hint_selected", "hint_outline", "outline", "sun", "night")
+             "hint_add", "hint_shape", "hint_selected", "hint_outline", "outline", "sun", "night",
+             "hidden")
 
 
 def roof() -> None:
@@ -186,10 +188,16 @@ def _moment() -> pd.Timestamp:
     moment = pd.Timestamp.combine(s.shade_day, s.shade_time).tz_localize(
         timezone_of(s.project.location), ambiguous=True, nonexistent="shift_forward")
     sun = sun_position(s.project.location, moment).iloc[0]
-    right.caption(t("sun_at", azimuth=number(sun.azimuth, s.language),
-                    direction=direction(sun.azimuth).lower(),
-                    elevation=number(sun.elevation, s.language))
-                  if sun.elevation > 0 else t("sun_down"))
+    project = with_horizon(s.project)
+    where = (t("sun_at", azimuth=number(sun.azimuth, s.language),
+               direction=direction(sun.azimuth).lower(),
+               elevation=number(sun.elevation, s.language))
+             if sun.elevation > 0 else t("sun_down"))
+    if behind_terrain(project, sun_position(s.project.location, moment))[0]:
+        where += " " + t("sun_hidden")
+    right.caption(where)
+    if project.horizon_deg is not None:
+        st.caption(sunlight(project, s.shade_day))
     return moment
 
 

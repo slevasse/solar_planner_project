@@ -42,3 +42,4 @@
   font: 13px var(--st-font); display: flex; align-items: center; gap: 8px;
 }
 .sun .way { display: inline-block; font-size: 22px; line-height: 1; color: #a65b00; font-weight: 700; }
+.map.hidden-sun .leaflet-tile-pane { filter: brightness(0.72); }

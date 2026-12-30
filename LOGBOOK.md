@@ -373,6 +373,13 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D191 | The page says how high the mountains stand, and how much the outer half of the distance adds | So the user can see whether a longer distance matters. At the test site, the land beyond 30 km adds nothing | Developer |
 | D192 | The tests use a stored cut of the Copernicus heights around 45.51, 6.92: 5.5 km in cells of 30 m, and 20 km in cells of 240 m | The licence allows it with the credit line, which stands beside the code that reads it. The place has 38% slope and mountains up to 36° all around | Developer |
 
+### 30 December 2026: step 6, sun behind the mountains
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D193 | While the sun is behind the mountains, the ground and the panels in 3D and the map are drawn in shade, and nothing throws a shadow of its own. The map and the page say why | The calculation gives no direct light then. All use one rule, so they cannot disagree (D170) | Developer |
+| D194 | The page tells from when to when the sun reaches the house on the chosen day, over the mountains. Buildings and trees do not count there | It is the first thing to know at a mountain site, and otherwise takes trying out many times. Each panel has its own hours of shade from buildings, so one line could not tell them | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.

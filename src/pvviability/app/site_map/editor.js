@@ -325,11 +325,12 @@ class Editor {
 
   drawSun(sun) {
     const t = this.data.texts
-    const arrow = element("span", "way", sun.elevation > 0 ? "↑" : "☾")
+    const arrow = element("span", "way", sun.hidden ? "⛰" : sun.elevation > 0 ? "↑" : "☾")
     arrow.setAttribute("aria-hidden", "true")
     // The arrow points at the sun. Shadows fall the other way.
-    if (sun.elevation > 0) arrow.style.transform = `rotate(${sun.azimuth}deg)`
-    this.sun.replaceChildren(arrow, element("span", "", sun.elevation > 0 ? t.sun : t.night))
+    if (sun.elevation > 0 && !sun.hidden) arrow.style.transform = `rotate(${sun.azimuth}deg)`
+    this.sun.replaceChildren(arrow, element("span", "", sun.hidden ? t.hidden : sun.elevation > 0 ? t.sun : t.night))
+    this.frame.classList.toggle("hidden-sun", Boolean(sun.hidden))
   }
 
   // Handles

@@ -97,6 +97,13 @@ def test_no_shadows_at_night():
     assert drawn["shapes"] == [] and drawn["elevation"] < 0
 
 
+def test_no_shadows_while_the_sun_is_behind_the_mountains():
+    moment = pd.Timestamp("2023-06-21 08:00", tz="Europe/Stockholm")
+    assert shadows(DRAWN, moment)["hidden"] is False
+    drawn = shadows(replace(DRAWN, horizon_deg=(60.0,)), moment)
+    assert drawn["hidden"] is True and drawn["shapes"] == [] and drawn["elevation"] > 0
+
+
 def test_everything_that_stands_casts_a_shadow():
     drawn = shadows(DRAWN, pd.Timestamp("2023-06-21 15:00", tz="Europe/Stockholm"))
     assert {s["id"] for s in drawn["shapes"]} == {

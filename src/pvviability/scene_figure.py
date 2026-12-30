@@ -13,7 +13,7 @@ from .project import Project, Tree, monthly_transparency
 from .scene import (
     Mesh, footed, house_mesh, joined, landscape_mesh, obstacle_mesh, panel_cells, shadow, sun_path,
     sun_position)
-from .shading import free_standing_rows
+from .shading import behind_terrain, free_standing_rows
 from .words import month_names, text
 
 # Without the second one, Plotly shows a button that uploads the drawing to its own cloud (QU-7).
@@ -123,8 +123,8 @@ class _Scene:
         self.centre = (everything.min(axis=0) + everything.max(axis=0))[:2] / 2
         self.reach = max(15.0, 1.3 * np.abs(everything[:, :2] - self.centre).max())
 
-        self.fixed = [_ground(self.centre, self.reach, ground, text("ground", language)),
-                      _north(self.centre, self.reach, ground, text("north", language))]
+        self.hidden = behind_terrain(project, sun)
+        self.fixed = [_north(self.centre, self.reach, ground, text("north", language))]
         looks = [("#5d8a4a" if isinstance(o, Tree) else "#b9a48c", max(0.1, 1 - c))
                  for o, c in zip(project.obstacles, clear)]
         names = [o.name for o in project.obstacles]
@@ -160,6 +160,8 @@ class _Scene:
             # Later shadows lie slightly higher, so that they do not flicker.
             lift = 0.02 + 0.002 * k
             points = shadow(mesh, azimuth, max(elevation, LOWEST_SHADOW_DEG), self.ground, lift)
+            if self.hidden[i]:  # everything is in shade, so nothing throws a shadow of its own
+                points = np.repeat(points[:1], len(points), axis=0)
             colour = _rgb(GROUND * share + SHADE * (1 - share))
             if complete:
                 traces.append(_draw(Mesh(points, mesh.triangles), text("shadow", language),
@@ -167,6 +169,9 @@ class _Scene:
             else:
                 x, y, z = points.T.astype("float32")
                 traces.append(go.Mesh3d(x=x, y=y, z=None if self.ground == Ground() else z))
+        land = SHADE if self.hidden[i] else GROUND
+        traces.append(_ground(centre, reach, self.ground, text("ground", language), land)
+                      if complete else go.Mesh3d(color=_rgb(land)))
         for cell, mesh, surface in zip(self.cells, self.panels, self.surfaces):
             lit = cell.lit[:, i, None]
             colours = np.repeat([_rgb(c) for c in DARK + (LIT - DARK) * lit], 2)
@@ -175,8 +180,9 @@ class _Scene:
         return traces
 
     def dark(self):
-        """Return the panels while the sun is down."""
-        return [_draw(m, s.name, _rgb(DARK), flat=True)
+        """Return the ground and the panels while the sun is down."""
+        land = _ground(self.centre, self.reach, self.ground, text("ground", self.language), GROUND)
+        return [land] + [_draw(m, s.name, _rgb(DARK), flat=True)
                 for m, s in zip(self.panels, self.surfaces)]
 
     def layout(self) -> dict:
@@ -234,10 +240,10 @@ def _cell_mesh(corners: np.ndarray) -> Mesh:
     return Mesh(corners.reshape(-1, 3), triangles)
 
 
-def _ground(centre, reach, ground, name):
+def _ground(centre, reach, ground, name, colour):
     square = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)]) * reach + centre
     return _draw(Mesh(np.c_[square, ground.at(*square.T)], np.array([(0, 1, 2), (0, 2, 3)])),
-                 name, _rgb(GROUND), flat=True)
+                 name, _rgb(colour), flat=True)
 
 
 def _north(centre, reach, ground, name, lift=0.1):

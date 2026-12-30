@@ -12,7 +12,7 @@ from .elevation import Elevation, Ground
 from .layout import Mesh, axes, check_fit, panel_corners
 from .localtime import timezone_of
 from .project import Location, Obstacle, Project, Surface, Tree
-from .shading import direct_share, outline_corners, sun_directions
+from .shading import behind_terrain, direct_share, outline_corners, sun_directions
 
 ROUND = 12           # sides of trunks and crowns
 CELLS_ACROSS = 4     # cells per panel for drawing shadows on it
@@ -128,6 +128,15 @@ def sun_path(location: Location, day: dt.date, minutes: int = 15) -> pd.DataFram
     sun = pvlib.solarposition.get_solarposition(index, location.latitude, location.longitude)
     path = pd.DataFrame({"azimuth": sun.azimuth, "elevation": 90 - sun.zenith})
     return path[path.elevation > 0]
+
+
+def hours_of_sun(project: Project, day: dt.date) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    """Return when the sun reaches the house on one day, to 5 minutes. Only the terrain counts."""
+    path = sun_path(project.location, day, 5)
+    seen = ~behind_terrain(project, path)
+    first = np.flatnonzero(seen & ~np.r_[False, seen[:-1]])
+    last = np.flatnonzero(seen & ~np.r_[seen[1:], False])
+    return [(path.index[a], path.index[b]) for a, b in zip(first, last)]
 
 
 def panel_cells(project: Project, surface: Surface, sun: pd.DataFrame) -> PanelCells:

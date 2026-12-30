@@ -156,7 +156,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | VI-17 | Done | On production and sunlight by month, with the limits for the year in words |  |
 | VI-18 | Done | A band around the cash flow, and a plot of the net present values |  |
 | VI-19 | Partly | The landscape shows 5 km around. Near the house, the ground is an even slope, also where it should not be (F13) | 41 |
-| VI-20 | Partly | The calculation is right, but the views draw shadows without the mountains | 40 |
+| VI-20 | Partly | At the house: the map, the 3D views and the page. The landscape has no shadows yet | 42 |
 | VI-21 | Missing | No contour lines | 42 |
 
 ## Quality and openness

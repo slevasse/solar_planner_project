@@ -9,7 +9,7 @@ import streamlit as st
 
 from .. import charts
 from ..project import Building, ProjectError, Shape, Tree, check_project
-from ..scene import sun_path
+from ..scene import hours_of_sun, sun_path
 from ..scene_figure import CONFIG, landscape_figure, scene_figure
 from ..words import Message, month_names, number
 from .result import plot
@@ -76,7 +76,18 @@ def _scene() -> None:
     st.plotly_chart(figure, theme=None, width="stretch", key=f"scene {view} {day}",
                     config=CONFIG)
     st.caption(t("scene_note" if view == "near" else "landscape_note"))
+    if project.horizon_deg is not None:
+        st.caption(sunlight(project, day))
     terrain_note()
+
+
+def sunlight(project, day: dt.date) -> str:
+    """Say when the sun reaches the house on this day, over the mountains."""
+    spans = hours_of_sun(project, day)
+    if not spans:
+        return t("sun_never")
+    return t("sun_hours", hours=f" {t('and')} ".join(
+        t("from_to", first=f"{a:%H:%M}", last=f"{b:%H:%M}") for a, b in spans))
 
 
 def terrain_note() -> None:
