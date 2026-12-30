@@ -11,8 +11,8 @@ from .elevation import Elevation, Ground
 from .house import drawable_parts, drawable_surfaces, part_mesh, with_house
 from .project import Project, Tree, monthly_transparency
 from .scene import (
-    Mesh, footed, house_mesh, joined, landscape_mesh, obstacle_mesh, panel_cells, shadow, sun_path,
-    sun_position)
+    Mesh, footed, ground_mesh, house_mesh, joined, landscape_mesh, obstacle_mesh, panel_cells,
+    shadow, split, sun_path, sun_position)
 from .shading import behind_terrain, free_standing_rows
 from .words import month_names, text
 
@@ -25,6 +25,7 @@ SHADE = np.array([120, 128, 118])
 LIT = np.array([46, 110, 190])
 DARK = np.array([18, 26, 46])
 MANY = 30                   # objects. More are drawn as a few traces, or the view gets slow
+HOME_M = 40                 # around the house. The view starts here on a large site
 LANDSCAPE_M = 5000
 LAND = [[0, "#c9dcb8"], [0.35, "#9dbb86"], [0.7, "#b8a483"], [1, "#efece6"]]
 
@@ -110,18 +111,25 @@ class _Scene:
     def __init__(self, project, surfaces, house, sun, month, language, ground):
         project = replace(project, surfaces=surfaces, house=house)
         self.surfaces, self.sun, self.language, self.ground = surfaces, sun, language, ground
-        meshes = [footed(obstacle_mesh(o), ground) for o in project.obstacles]
+        plain = [obstacle_mesh(o) for o in project.obstacles]
+        meshes = [footed(m, ground) for m in plain]
         clear = [monthly_transparency(o)[month - 1] for o in project.obstacles]
         self.cells = [panel_cells(project, s, sun) for s in surfaces]
         self.panels = [_cell_mesh(c.corners) for c in self.cells]
         houses = [m and footed(m, ground) for m in (house_mesh(project, s) for s in surfaces)]
-        parts = [footed(part_mesh(part), ground) for part in house]
+        plain_parts = [part_mesh(part) for part in house]
+        parts = [footed(m, ground) for m in plain_parts]
 
         everything = np.concatenate([np.zeros((1, 3)) if not (meshes or self.panels or parts)
                                      else np.empty((0, 3)), *(m.vertices for m in [
                                          *meshes, *self.panels, *parts, *filter(None, houses)])])
         self.centre = (everything.min(axis=0) + everything.max(axis=0))[:2] / 2
         self.reach = max(15.0, 1.3 * np.abs(everything[:, :2] - self.centre).max())
+        own = [*self.panels, *parts]
+        self.home = np.concatenate([m.vertices for m in own]).mean(axis=0) if own else np.r_[
+            self.centre, 0]
+        self.near = max(HOME_M, max((1.3 * np.abs(m.vertices[:, :2] - self.home[:2]).max()
+                                     for m in own), default=0))
 
         self.hidden = behind_terrain(project, sun)
         self.fixed = [_north(self.centre, self.reach, ground, text("north", language))]
@@ -142,14 +150,17 @@ class _Scene:
             self.fixed.append(_terrain(project.horizon_deg, self.centre, self.reach,
                                        text("terrain", language)))
 
-        self.casts = [(m, c) for m, c in zip(meshes, clear) if c < 1]
-        self.casts += [(m, 0.0) for m in parts]
+        # The drawn walls may reach deeper than the calculation counts, so they throw no shadow.
+        self.casts = [(m, c) for m, c in zip(plain, clear) if c < 1]
+        self.casts += [(m, 0.0) for m in plain_parts]
         # Only what the calculation counts: a roof that is not drawn as a house part gives no
         # shade there. Plotly cuts long shadows off at the edge of the view.
         rows = list(free_standing_rows(project))
         self.casts += [(_cell_mesh(np.array(rows)), 0.0)] if rows else []
         self.casts = [(joined([m for m, c in self.casts if c == share]), share)
                       for share in dict.fromkeys(c for _, c in self.casts)]
+        if ground.heights is not None:
+            self.casts = [(split(m), share) for m, share in self.casts]
 
     def moving(self, i, complete=True):
         """Return what changes with time. Playback steps leave out what stays the same."""
@@ -168,7 +179,7 @@ class _Scene:
                                     colour, flat=True))
             else:
                 x, y, z = points.T.astype("float32")
-                traces.append(go.Mesh3d(x=x, y=y, z=None if self.ground == Ground() else z))
+                traces.append(go.Mesh3d(x=x, y=y, z=None if self.ground.flat else z))
         land = SHADE if self.hidden[i] else GROUND
         traces.append(_ground(centre, reach, self.ground, text("ground", language), land)
                       if complete else go.Mesh3d(color=_rgb(land)))
@@ -187,15 +198,24 @@ class _Scene:
 
     def layout(self) -> dict:
         axis, (x, y), reach = {"visible": False}, self.centre, self.reach
-        fall = reach * (abs(self.ground.east) + abs(self.ground.north))
-        low, high = min(0, self.ground.at(x, y) - fall), max(reach, self.ground.at(x, y) + fall)
+        heights = ground_mesh(self.ground, self.centre, reach).vertices[:, 2]
+        low, high = min(0, heights.min()), max(reach, heights.max())
         return {"showlegend": False, "scene": {
             "xaxis": axis | {"range": [x - reach, x + reach]},
             "yaxis": axis | {"range": [y - reach, y + reach]},
             "zaxis": axis | {"range": [low, high]}, "aspectmode": "manual",
             "aspectratio": {"x": 1.6, "y": 1.6, "z": 0.8 * (high - low) / reach},
-            "camera": {"eye": {"x": 0.8, "y": -1.9, "z": 1.0},
-                       "center": {"x": 0, "y": 0, "z": -0.25}}}}
+            "camera": self.camera(low, high)}}
+
+    def camera(self, low: float, high: float) -> dict:
+        """Look at the whole site if it is small, and otherwise at the house from nearby."""
+        eye, middle = np.array([0.8, -1.9, 1.0]), np.array([0, 0, -0.25])
+        if self.reach > 1.5 * self.near:
+            # The unit of the camera is the scene, which is 1.6 wide.
+            at = np.r_[self.home[:2] - self.centre, self.home[2] - (low + high) / 2] * 0.8 / self.reach
+            share = self.near / self.reach
+            eye, middle = at + share * (eye - middle), at
+        return {"eye": dict(zip("xyz", map(float, eye))), "center": dict(zip("xyz", map(float, middle)))}
 
 
 def _add_controls(figure: go.Figure, labels: list[str], start: int | None,
@@ -222,6 +242,7 @@ def _draw(mesh: Mesh, name: str, colour, opacity: float = 1.0, flat: bool = Fals
     x, y, z = mesh.vertices.T
     i, j, k = mesh.triangles.T
     light = {"ambient": 1, "diffuse": 0, "specular": 0} if flat else {"ambient": 0.6}
+    light |= {"facenormalsepsilon": 0, "vertexnormalsepsilon": 0}  # or thin triangles are left out
     return go.Mesh3d(x=x, y=y, z=z, i=i, j=j, k=k, name=name, color=colour, opacity=opacity,
                      flatshading=True, lighting=light, hoverinfo="name", **more)
 
@@ -241,9 +262,11 @@ def _cell_mesh(corners: np.ndarray) -> Mesh:
 
 
 def _ground(centre, reach, ground, name, colour):
-    square = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)]) * reach + centre
-    return _draw(Mesh(np.c_[square, ground.at(*square.T)], np.array([(0, 1, 2), (0, 2, 3)])),
-                 name, _rgb(colour), flat=True)
+    trace = _draw(ground_mesh(ground, centre, reach), name, _rgb(colour), flat=True)
+    if ground.heights is not None:  # the light shows hills and hollows
+        trace.lighting.update(ambient=0.75, diffuse=0.4)
+        trace.flatshading = False
+    return trace
 
 
 def _north(centre, reach, ground, name, lift=0.1):

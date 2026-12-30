@@ -14,6 +14,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 import pvviability.app  # noqa: E402
 from pvviability.analysis import Sources  # noqa: E402
 from pvviability.app import folders, state  # noqa: E402
+from pvviability.elevation import Ground  # noqa: E402
 from pvviability.project import load_project, with_value  # noqa: E402
 from pvviability.words import text  # noqa: E402
 
@@ -449,7 +450,8 @@ def draw(at, kind="house", x=0, y=0):
     s = at.session_state
     s.project, s.selected = answer(s.project, s.selected, {"change": {
         "do": "add", "kind": kind, "revision": revision_of(s.project),
-        "corners": [to_map(s.project.location, x, y)]}}, {"house": "House", "tree": "Tree"})
+        "corners": [to_map(s.project.location, x, y)]}}, {"house": "House", "tree": "Tree"},
+        ground=s.land.terrain.ground if s.land and s.land.terrain else Ground())
     return at.run()
 
 
@@ -602,8 +604,12 @@ def test_the_ground_follows_the_terrain_and_heights_only_when_asked(app, monkeyp
     with_house_drawn(app)
     land_loaded(app)
     assert "10% towards the south" in shown(app)
-    assert app.session_state.project.house[0].z_m == 0
-    draw(app, "tree", 0, -20)
+    assert app.session_state.project.house[0].z_m == 0  # it was drawn before the terrain came
+    draw(app, "tree", 0, -30)
+    assert app.session_state.project.obstacles[0].z_m == -3.0  # a new object stands on the ground
+    field(app, text("field.obstacles.y_m") + " (m)").set_value(-20.0).run()
+    assert app.session_state.project.obstacles[0].z_m == -2.0  # and follows it
+    field(app, text("field.obstacles.z_m") + " (m)").set_value(0.0).run()
     press(app, text("set_heights"))
     assert app.session_state.project.obstacles[0].z_m == -2.0 and not app.exception
     press(app, text("undo_heights"))

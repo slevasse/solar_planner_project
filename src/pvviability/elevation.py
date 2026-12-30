@@ -6,14 +6,15 @@ import struct
 import zlib
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Protocol
 
 import numpy as np
 import requests
+from scipy.spatial import cKDTree
 
-from .project import Location, Project, with_value
+from .project import Location
 from .weather import HORIZON_STEPS, HorizonData, HorizonError, WeatherCache, _now
 from .words import Message
 
@@ -30,7 +31,10 @@ NEAR_M, NEAR_CELL_M = 5_500, 30
 FAR_M, FAR_CELL_M = 60_000, 240
 FARTHEST_M = 100_000
 CLOSEST_M = 100  # the heights include buildings and trees, which the user draws
-SLOPE_M = 30, 150   # from here to there, the ground counts as one even slope
+SLOPE_M = 30, 150   # from here to there, the cells decide the even slope near the house
+EVEN_M, REAL_M = 60, 150  # an even slope out to the first, real heights from the second
+GROUND_M = 1500     # how far the ground is known
+FLAT_M = 0.05       # a difference that nobody sees
 RAYS = 7  # for each step of the horizon. Their average is the height for that step
 
 
@@ -46,16 +50,55 @@ class Elevation:
     downloaded_at: str
 
 
+@dataclass(frozen=True, eq=False)
+class Heights:
+    """Heights above the site origin on a square net, with the same steps east and north."""
+
+    line_m: np.ndarray    # (n,), evenly spaced
+    height_m: np.ndarray  # (n, n), rows from south to north
+
+
 @dataclass(frozen=True)
 class Ground:
-    """The ground near the house as an even slope: metres up per metre east and north."""
+    """The ground: an even slope, in metres up per metre east and north, or a net of heights.
+
+    The net includes the slope near the house, where cells of 30 m cannot show the garden.
+    """
 
     east: float = 0.0
     north: float = 0.0
+    heights: Heights | None = None
+
+    @property
+    def flat(self) -> bool:
+        return self.heights is None and self.east == self.north == 0
 
     def at(self, x_m, y_m):
         """Return the height above the ground at the site origin."""
-        return self.east * x_m + self.north * y_m
+        if self.heights is None:
+            return self.east * x_m + self.north * y_m
+        line, z = self.heights.line_m, self.heights.height_m
+        step, last = line[1] - line[0], len(line) - 1
+        column = np.clip((np.asarray(x_m, dtype=float) - line[0]) / step, 0, last)
+        row = np.clip((np.asarray(y_m, dtype=float) - line[0]) / step, 0, last)
+        i, j = np.minimum(row.astype(int), last - 1), np.minimum(column.astype(int), last - 1)
+        up, right = row - i, column - j
+        return ((z[i, j] * (1 - right) + z[i, j + 1] * right) * (1 - up)
+                + (z[i + 1, j] * (1 - right) + z[i + 1, j + 1] * right) * up)
+
+    def lowest(self, corners) -> float:
+        """Return the lowest ground under an outline, also between its corners."""
+        return float(self.at(*_across(corners).T).min())
+
+    def highest(self, corners) -> float:
+        return float(self.at(*_across(corners).T).max())
+
+
+def _across(corners) -> np.ndarray:
+    """Return points on the lines from every corner to every other."""
+    points = np.asarray(corners, dtype=float)[:, :2]
+    share = np.linspace(0, 1, 17 if len(points) < 10 else 9)[:, None, None, None]
+    return (points[:, None] * share + points[None] * (1 - share)).reshape(-1, 2)
 
 
 @dataclass(frozen=True)
@@ -256,8 +299,25 @@ def load_terrain(source: ElevationSource, location: Location, reach_km: float) -
     near, far = _cells(source, location, reach_km)
     heights = horizon_from(near, far, reach_m=1000 * reach_km)
     inner = horizon_from(near, far, reach_m=500 * reach_km)
-    return Terrain(near, far, slope_near(near), heights,
+    return Terrain(near, far, ground_near(near), heights,
                    max(h - i for h, i in zip(heights, inner)))
+
+
+def ground_near(near: Elevation) -> Ground:
+    """Return the ground: an even slope at the house, and the real heights farther out."""
+    slope, level = _slope_near(near)
+    line = np.arange(-GROUND_M, GROUND_M + 1, NEAR_CELL_M, dtype=float)
+    x, y = np.meshgrid(line, line)
+    # The average of nine cells, so that single roofs and trees do not stand out as spikes.
+    found = cKDTree(np.column_stack([near.x_m, near.y_m])).query(
+        np.column_stack([x.ravel(), y.ravel()]), 9)[1]
+    real = near.height_m[found].mean(axis=1).reshape(x.shape) - level
+    share = ((np.hypot(x, y) - EVEN_M) / (REAL_M - EVEN_M)).clip(0, 1)
+    share = share**2 * (3 - 2 * share)  # without a bend at either end
+    height = slope.at(x, y) * (1 - share) + real * share
+    if np.abs(height).max() < FLAT_M:
+        return Ground()
+    return Ground(slope.east, slope.north, Heights(line, height))
 
 
 def slope_near(near: Elevation) -> Ground:
@@ -265,6 +325,11 @@ def slope_near(near: Elevation) -> Ground:
 
     The heights include roofs and trees. Cells far off the slope therefore count for little.
     """
+    return _slope_near(near)[0]
+
+
+def _slope_near(near: Elevation) -> tuple[Ground, float]:
+    """Return the slope, and its height above sea level at the site origin."""
     distance = np.hypot(near.x_m, near.y_m)
     around = (distance >= SLOPE_M[0]) & (distance <= SLOPE_M[1])
     height = near.height_m[around]
@@ -274,41 +339,7 @@ def slope_near(near: Elevation) -> Ground:
         root = np.sqrt(weight)[:, None]
         slope = np.linalg.lstsq(cells * root, height * root[:, 0], rcond=None)[0]
         weight = 1 / np.maximum(np.abs(height - cells @ slope), 0.1)
-    return Ground(float(slope[0]), float(slope[1]))
-
-
-def set_heights(project: Project, ground: Ground) -> tuple[Project, dict]:
-    """Stand all house parts and obstacles on the sloping ground.
-
-    Also return what is needed to put the old heights back.
-    """
-    old = {}
-    for name, key, item in _standing(project):
-        old[name] = item.z_m, project.sources.get(key)
-        height = round(float(ground.at(item.x_m, item.y_m)), 1) + 0.0
-        project = with_value(project, key, height, "data service")
-    return project, old
-
-
-def _standing(project: Project):
-    """Yield everything that stands on the ground, with a name that stays when others go."""
-    for group in ("house", "obstacles"):
-        names = []
-        for i, item in enumerate(getattr(project, group)):
-            yield (group, item.name, names.count(item.name)), f"{group}[{i}].z_m", item
-            names.append(item.name)
-
-
-def restore_heights(project: Project, old: dict) -> Project:
-    """Put back the heights from before set_heights, except those that were changed since."""
-    for name, key, _ in _standing(project):
-        if name in old and project.source_of(key) == "data service":
-            height, source = old[name]
-            project = with_value(project, key, height, source or "default")
-            if source is None:
-                project = replace(project, sources={
-                    k: v for k, v in project.sources.items() if k != key})
-    return project
+    return Ground(float(slope[0]), float(slope[1])), float(slope[2])
 
 
 def _wrapped(bounds: tuple[float, float, float, float], west: int):

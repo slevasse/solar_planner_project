@@ -124,15 +124,15 @@ shadow(mesh, azimuth, elevation, ground, lift)       # every point follows its r
 split(mesh, longest_m) -> Mesh                       # smaller triangles, where the ground is uneven
 ```
 
-- [ ] Test: with an even slope, `at` and `shadow` return today's numbers.
-- [ ] Test: on made-up hills with a known form, `at` is within 0.5 m beyond 150 m, and has no steps.
-- [ ] Test, for every kind of object, six slopes and eight directions: after `set_heights`, no point of the base is above the ground. This includes L-shaped outlines and a hollow under the middle.
-- [ ] `stand`: the base is the lowest ground under the outline. If the height is only a default, the object rises at least 3 m above the highest ground under it (walls of a house 2 m), so it is never buried. Objects whose centre lies on a part of the house keep their height.
-- [ ] Objects whose height came from the terrain follow it when they are moved or resized. Heights that the user typed stay (D116).
-- [ ] The drawing lengthens every base down to the ground, also where the user typed a height that leaves a gap.
-- [ ] Undo keeps what was added between two presses (F1).
-- [ ] The ground in 3D is a net of heights. Extend the test of D171 with uneven ground: the map, the 3D view and the calculation agree on 6000 points, except within 1 m of an edge.
-- [ ] Look at the test site in a browser.
+- [x] Test: with an even slope, `at` and `shadow` return today's numbers.
+- [x] Test: on made-up hills with a known form, `at` is within 0.5 m beyond 150 m, and has no steps.
+- [x] Test, for every kind of object, six slopes and eight directions: after `set_heights`, no point of the base is above the ground. This includes L-shaped outlines and a hollow under the middle.
+- [x] `stand`: the base is the lowest ground under the outline. If the height is only a default, the object rises at least 3 m above the highest ground under it (walls of a house 2 m), so it is never buried. Objects whose centre lies on a part of the house keep their height.
+- [x] Objects whose height came from the terrain follow it when they are moved or resized. Heights that the user typed stay (D116).
+- [x] The drawing lengthens every base down to the ground, also where the user typed a height that leaves a gap.
+- [x] Undo keeps what was added between two presses (F1).
+- [x] The ground in 3D is a net of heights. Extend the test of D171 with uneven ground: the map, the 3D view and the calculation agree on 6000 points, except within 1 m of an edge.
+- [x] Look at the test site in a browser.
 
 ### Task 42: Landscape with contour lines and mountain shadows
 

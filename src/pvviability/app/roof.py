@@ -14,7 +14,7 @@ from folium.plugins import Draw
 from streamlit_folium import st_folium
 
 from .. import house
-from ..elevation import Ground, restore_heights, set_heights
+from ..standing import follow, restore_heights, set_heights, stand
 from ..inputs import unit_of
 from ..layout import check_fit, roof_from_corners, suggest_rows
 from ..localtime import timezone_of
@@ -149,6 +149,8 @@ def _use_outline(as_mine: bool) -> None:
     else:
         s.project = as_neighbour(s.project, outline, t("map_building"))
         s.selected = f"obstacles[{len(s.project.obstacles) - 1}]"
+    if not ground().flat:
+        s.project = stand(s.project, s.selected, ground())
     s.outlines[1][number_] = None  # the others keep their numbers
 
 
@@ -156,7 +158,7 @@ def _heights() -> None:
     """Let the user stand everything on the sloping ground. It never happens by itself (D116)."""
     s = st.session_state
     left, right = st.columns(2)
-    if ground() != Ground() and (s.project.house or s.project.obstacles):
+    if not ground().flat and (s.project.house or s.project.obstacles):
         left.button(t("set_heights"), on_click=_set_heights, help=t("set_heights_help"),
                     width="stretch")
     if s.old_heights:
@@ -165,8 +167,7 @@ def _heights() -> None:
 
 def _set_heights() -> None:
     s = st.session_state
-    s.project, old = set_heights(s.project, ground())
-    s.old_heights = s.old_heights or old  # pressed twice, the first ones are the user's
+    s.project, s.old_heights = set_heights(s.project, ground(), s.old_heights)
 
 
 def _undo_heights() -> None:
@@ -207,7 +208,7 @@ def _on_map(event: dict) -> None:
     names = {"house": t("house"), "building": t("map_building"), "tree": t("map_tree"),
              "shape": t("map_shape")}
     others = {f"outline[{i}]" for i, o in enumerate(_outlines()) if o is not None}
-    s.project, s.selected = answer(before, s.selected, event, names, others)
+    s.project, s.selected = answer(before, s.selected, event, names, others, ground())
     change = event.get("change") or {}
     shape = change.get("kind") == "shape" or isinstance(_item(s.selected), Shape)
     if shape and s.project is before and change.get("do") in ("add", "move"):
@@ -345,6 +346,9 @@ def _change(key: str, value) -> None:
             house.with_house(replace(s.project, surfaces=(item,)))
     except ProjectError as e:
         s.project, s.name_note = before, explain(e)
+        return
+    if key.startswith(("house", "obstacles")) and not key.endswith((".z_m", "height_m")):
+        s.project = follow(s.project, key.rpartition(".")[0], ground())
 
 
 def _rename(key: str, name: str) -> None:

@@ -321,7 +321,7 @@ These were reported to the owner at the end of step 5. Findings that were fixed 
 
 | No. | Finding | What it means for the user | What happens with it |
 | --- | --- | --- | --- |
-| F1 | Undoing **Set heights from the terrain** misses objects that were added between two presses | Their old height does not come back | Task 41 |
+| F1 | Undoing **Set heights from the terrain** misses objects that were added between two presses | Their old height does not come back | Fixed in Task 41 |
 | F2 | Damaged or hand-edited project files can still stop the step Roof, or the list of projects, with an error | An error text instead of an explanation | Open |
 | F3 | Very large roofs are slow. 100 × 100 m sends 23 MB for each change. 400 × 400 m, typed by mistake, takes 8 seconds and 2.8 GB of memory | The page seems to hang | Open |
 | F4 | Outlines from OpenStreetMap without an area give an error, or a house 0 m wide | Rare. The user has to draw the house | Task 43 |
@@ -337,12 +337,13 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | No. | Finding | Measured | What happens with it |
 | --- | --- | --- | --- |
 | F9 | The question to OpenStreetMap asks for a short form that never holds the pieces of a building. So F5 concerns every such building, not only unusual ones | None of the 212 buildings at this site is stored that way | Task 43 |
-| F10 | Shadows are drawn while the sun is behind the mountains. The calculation is right: it gives no direct light then. The views only know the horizon after a calculation, and even then draw the shadows of objects | On 21 June the sun rises at 6:00, but clears the mountains at 8:45. It is behind them again from 18:15, three hours before sunset | Task 40 |
-| F11 | The horizon already reaches 60 km. Only the picture of the landscape stops at 5 km | Here, the land beyond 5 km changes the horizon by at most 0.35°, and the land beyond 20 km by nothing | Task 39 makes the distance a setting |
-| F12 | Buildings float, for two reasons. The height is taken at one corner of the outline, and the drawing lengthens the walls only where the ground lies below the ground at the house | 4.7 m of air under one corner of a building | Task 41 |
-| F13 | The even slope that the ground is drawn with fits only near the house | At 100 m it is up to 12 m off, at 300 m up to 79 m, and at 500 m up to 284 m | Task 41 |
-| F14 | Many buildings make the calculation slow, also when they change nothing | One weather year takes 0.7 seconds with none, 5 with 84, and 9 with 212. The result was the same for all three, because the mountains stand higher | Task 38 |
+| F10 | Shadows are drawn while the sun is behind the mountains. The calculation is right: it gives no direct light then. The views only know the horizon after a calculation, and even then draw the shadows of objects | On 21 June the sun rises at 6:00, but clears the mountains at 8:45. It is behind them again from 18:15, three hours before sunset | Fixed in Task 40 |
+| F11 | The horizon already reaches 60 km. Only the picture of the landscape stops at 5 km | Here, the land beyond 5 km changes the horizon by at most 0.35°, and the land beyond 20 km by nothing | The distance is a setting since Task 39 |
+| F12 | Buildings float, for two reasons. The height is taken at one corner of the outline, and the drawing lengthens the walls only where the ground lies below the ground at the house | 4.7 m of air under one corner of a building | Fixed in Task 41 |
+| F13 | The even slope that the ground is drawn with fits only near the house | At 100 m it is up to 12 m off, at 300 m up to 79 m, and at 500 m up to 284 m | Fixed in Task 41 |
+| F14 | Many buildings make the calculation slow, also when they change nothing | One weather year takes 0.7 seconds with none, 5 with 84, and 9 with 212. The result was the same for all three, because the mountains stand higher | Fixed in Task 38 |
 | F15 | The satellite heights contain only a part of the trees | At 555 forest edges here, the ground rises by 1.7 m in the middle case, and at 106 edges in a Swedish forest by 2.1 m, with a wide spread. So a forest may stand up to a few metres too high | Accepted, and explained in the guide |
+| F16 | Plotly leaves out thin triangles, so roofs and shadows of buildings with many corners had holes | Seen on 4 of 5 buildings at this site | Fixed in Task 41 |
 
 ### 30 December 2026: planning step 6
 
@@ -379,6 +380,18 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | --- | --- | --- | --- |
 | D193 | While the sun is behind the mountains, the ground and the panels in 3D and the map are drawn in shade, and nothing throws a shadow of its own. The map and the page say why | The calculation gives no direct light then. All use one rule, so they cannot disagree (D170) | Developer |
 | D194 | The page tells from when to when the sun reaches the house on the chosen day, over the mountains. Buildings and trees do not count there | It is the first thing to know at a mountain site, and otherwise takes trying out many times. Each panel has its own hours of shade from buildings, so one line could not tell them | Developer |
+
+### 30 December 2026: step 6, real ground
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D195 | The ground is an even slope out to 60 m, and has its real shape from 150 m, as an average over 90 m. In between, the two are blended. It is known out to 1.5 km | Cells of 30 m cannot show a garden, but farther out the slope was up to 284 m wrong (F13). This replaces D116 for the ground beyond the garden | Developer |
+| D196 | Everything stands at the lowest ground under its whole outline. House parts that touch share one level. What stands on the house, such as a chimney, stays there | Nothing can float, and heights in OpenStreetMap count from there too. A wing on its own level would tear the roof apart | Developer |
+| D197 | If the height of a building is only a default, it grows until it rises 3 m above the highest ground under it. The walls of a house rise 2 m | On steep ground, a building of 5 m would otherwise vanish in the slope. The value stays marked as a default | Developer |
+| D198 | New objects stand on the ground from the start, and a height from the terrain follows when an object is moved. Heights that the user typed never change by themselves | The owner asked that buildings always reach the ground. A new object has no older height that could change unnoticed. This replaces the rest of D116 | Developer |
+| D199 | On uneven ground, each point of a shadow follows its own ray to the ground. The map and the 3D view then differ from the calculation in at most 4% of the shaded points, checked with 40,000 points in the valley | A shadow bends over hills, and the map and the 3D view draw it with straight pieces | Developer |
+| D200 | The drawn walls reach the ground also where the user typed a height that leaves a gap. The shadow follows the calculation, which counts from the typed height | The drawing should look right, but must not show shade that is not counted (D170) | Developer |
+| D201 | On a large site, the 3D view starts near the house | With buildings 500 m away, the house would be a dot | Developer |
 
 ## Waiting for the owner
 

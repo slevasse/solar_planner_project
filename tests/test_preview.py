@@ -147,3 +147,23 @@ def test_when_the_sun_reaches_the_house():
     peak = tuple(80.0 if i == 24 else 0.0 for i in range(48))
     assert len(hours_of_sun(replace(flat, horizon_deg=peak), dt.date(2026, 6, 21))) == 2
     assert hours_of_sun(replace(flat, horizon_deg=(60.0,)), dt.date(2026, 12, 21)) == []
+
+
+def test_on_a_large_site_the_view_starts_at_the_house():
+    small = preview_figure(drawn(house=HOUSES[:1]), NOON).layout.scene
+    far = Building("Far", 400, 0, 10, 10, 8)
+    large = preview_figure(drawn(house=HOUSES[:1], obstacles=(far,)), NOON).layout.scene
+    assert small.camera.eye.y == -1.9
+    middle = (large.xaxis.range[0] + large.xaxis.range[1]) / 2
+    wide = large.xaxis.range[1] - large.xaxis.range[0]
+    assert middle + large.camera.center.x * wide / 1.6 == pytest.approx(0, abs=1)
+    away = np.hypot(large.camera.eye.x - large.camera.center.x,
+                    large.camera.eye.y - large.camera.center.y) * wide / 1.6
+    assert 50 < away < 200
+
+
+def test_thin_triangles_are_drawn_too():
+    """By default, Plotly leaves them out, and roofs and shadows get holes."""
+    figure = preview_figure(drawn(house=HOUSES, obstacles=(BOX,)), NOON)
+    meshes = [t for t in figure.data if t.type == "mesh3d"]
+    assert meshes and all(t.lighting.facenormalsepsilon == 0 for t in meshes)

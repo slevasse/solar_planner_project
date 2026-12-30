@@ -24,6 +24,7 @@ from ...project import (
     Building, Obstacle, Project, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle,
     free_name, monthly_transparency, with_value, without)
 from ...scene import ROUND, obstacle_mesh, shadow, sun_position, triangulate
+from ...standing import follow, stand
 from ...shading import behind_terrain, free_standing_rows, outline_corners
 
 LOWEST_SUN_DEG = 3      # below this, shadows are drawn as if the sun stood here
@@ -135,6 +136,11 @@ def _solids(obstacle: Obstacle) -> list[np.ndarray]:
 def _cast(vertices: np.ndarray, azimuth: float, elevation: float,
           ground: Ground) -> np.ndarray:
     """Return where the corners' shadows fall on the ground. A crown throws its shadow aside."""
+    if ground.heights is not None:  # a shadow bends, so more points than the corners are needed
+        ends = np.stack([np.repeat(vertices, len(vertices), axis=0),
+                         np.tile(vertices, (len(vertices), 1))])
+        between = np.linspace(0, 1, 5)[:, None, None]
+        vertices = (ends[0] * between + ends[1] * (1 - between)).reshape(-1, 3)
     return shadow(Mesh(vertices, np.empty((0, 3), dtype=int)), azimuth,
                   max(elevation, LOWEST_SUN_DEG), ground)[:, :2]
 
@@ -185,8 +191,11 @@ def _renumbered(project: Project, seen) -> bool:
         isinstance(count, int) and count > now.get(group, 0) for group, count in seen.items())
 
 
-def apply_change(project: Project, change: dict, name: str = "") -> Project:
+def apply_change(project: Project, change: dict, name: str = "",
+                 ground: Ground = Ground()) -> Project:
     """Return the project after a change on the map. name is for a new object.
+
+    A new object stands on the ground, and one whose height came from there follows it.
 
     change comes from the browser: "revision", "do" ("add", "move" or "remove"), "id" or "kind",
     and "corners" in latitude and longitude. One that makes no sense changes nothing.
@@ -199,7 +208,10 @@ def apply_change(project: Project, change: dict, name: str = "") -> Project:
         if not np.isfinite(corners).all():
             return project
         if change["do"] == "add":
-            return _add(project, change["kind"], corners, name)
+            project = _add(project, change["kind"], corners, name)
+            group = "house" if change["kind"] == "house" else "obstacles"
+            new = f"{group}[{len(getattr(project, group)) - 1}]"
+            return project if ground.flat else stand(project, new, ground)
         group, _, number = change["id"].rstrip("]").partition("[")
         if group not in ("house", "obstacles", "surfaces"):
             return project
@@ -207,14 +219,17 @@ def apply_change(project: Project, change: dict, name: str = "") -> Project:
         if change["do"] == "remove":
             return remove(project, change["id"])
         if change["do"] == "move":
-            return _move(project, f"{group}[{int(number)}]", item, corners)
+            key = f"{group}[{int(number)}]"
+            project = _move(project, key, item, corners)
+            return project if group == "surfaces" else follow(project, key, ground)
     except (ProjectError, KeyError, IndexError, ValueError, TypeError, AttributeError):
         pass
     return project
 
 
 def answer(project: Project, selected: str | None, event: dict,
-           names: dict[str, str], others=frozenset()) -> tuple[Project, str | None]:
+           names: dict[str, str], others=frozenset(),
+           ground: Ground = Ground()) -> tuple[Project, str | None]:
     """Return the project and the selected object after an event from the map.
 
     names has the name for a new object of each kind, and others what can be selected besides
@@ -229,7 +244,7 @@ def answer(project: Project, selected: str | None, event: dict,
     else:
         selected = event.get("selected", selected)
     if isinstance(change, dict):
-        after = apply_change(project, change, names.get(change.get("kind"), ""))
+        after = apply_change(project, change, names.get(change.get("kind"), ""), ground)
         if after is not project and change.get("do") == "add":
             group = "house" if len(after.house) > len(project.house) else "obstacles"
             selected = f"{group}[{len(getattr(after, group)) - 1}]"

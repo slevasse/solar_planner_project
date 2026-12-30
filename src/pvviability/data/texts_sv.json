@@ -303,7 +303,7 @@
  "ground_flat": "Marken nära huset är ungefär plan, enligt Copernicus.",
  "ground_slope": "Marken nära huset sluttar {fall} % mot {direction}. Det kommer från Copernicus, i rutor på 30 m, så din trädgård syns inte.",
  "set_heights": "Sätt höjder efter terrängen",
- "set_heights_help": "Ställer alla husdelar och hinder på den sluttande marken. Det ändrar skuggningen. Annars står allt i nivå med huset, eller på höjden du har angett.",
+ "set_heights_help": "Ställer alla husdelar och hinder på marken, vid den lägsta punkten under dem, utom det som står på huset. Det ändrar skuggningen. Nya objekt står på marken från början och följer den när du flyttar dem.",
  "undo_heights": "Återställ höjderna",
  "preview_alt": "3D-vy av huset, panelerna, det som skuggar och skuggorna vid vald tidpunkt",
  "change_on_map": "Ändra hus, träd och byggnader på kartan",

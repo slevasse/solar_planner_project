@@ -16,6 +16,7 @@ dependencies = [
     "numpy",
     "requests",
     "scipy",
+    "shapely>=2",
     "timezonefinder",
 ]
 

@@ -20,6 +20,8 @@ CELLS_UP = 6
 HOUSE_GAP_M = 0.05   # keeps the roof visibly behind the panels
 LANDSCAPE_CELL_M = 100
 LEAST_STEEP = 0.05   # of the sun against the ground, about 3 degrees
+SPLIT_M = 10         # longest edge of what throws a shadow on uneven ground
+RAY_STEPS = 48
 
 
 @dataclass(frozen=True)
@@ -74,6 +76,8 @@ def shadow(mesh: Mesh, azimuth_deg: float, elevation_deg: float, ground: Ground 
            lift_m: float = 0.0) -> np.ndarray:
     """Return the points of a mesh moved along the sunrays to the ground, or lift_m above it."""
     sun = sun_directions(azimuth_deg, elevation_deg)[0]
+    if ground.heights is not None:
+        return _shadow_on_hills(mesh.vertices, sun, ground, lift_m)
     x, y, z = mesh.vertices.T
     height = (z - ground.at(x, y) - lift_m).clip(0)
     # On a slope that faces away from the sun, shadows would have no end.
@@ -83,12 +87,71 @@ def shadow(mesh: Mesh, azimuth_deg: float, elevation_deg: float, ground: Ground 
     return points
 
 
+def _shadow_on_hills(points: np.ndarray, sun: np.ndarray, ground: Ground,
+                     lift_m: float) -> np.ndarray:
+    """Follow the ray from every point away from the sun, to where it first meets the ground."""
+    def above(distance):
+        p = points - distance[:, None] * sun
+        return p[:, 2] - ground.at(p[:, 0], p[:, 1]) - lift_m
+
+    longest = max(1.0, (points[:, 2].max() - ground.heights.height_m.min()) / sun[2])
+    steps = np.r_[0, np.geomspace(0.5, longest, RAY_STEPS)]
+    near = np.zeros(len(points))          # still above the ground here
+    far = np.where(above(near) <= 0, 0.0, np.inf)
+    for step in steps[1:]:
+        open_ = np.flatnonzero(np.isinf(far))
+        if not len(open_):
+            break
+        p = points[open_] - step * sun
+        down = p[:, 2] <= ground.at(p[:, 0], p[:, 1]) + lift_m
+        far[open_[down]], near[open_[~down]] = step, step
+    far = np.where(np.isinf(far), longest, far)
+    for _ in range(20):  # halve the last step, down to millimetres
+        middle = (near + far) / 2
+        up = above(middle) > 0
+        near, far = np.where(up, middle, near), np.where(up, far, middle)
+    found = points - far[:, None] * sun
+    found[:, 2] = ground.at(found[:, 0], found[:, 1]) + lift_m
+    return found
+
+
+def split(mesh: Mesh, longest_m: float = SPLIT_M) -> Mesh:
+    """Return the same shape with short edges, whose shadow can bend over uneven ground."""
+    points, triangles = mesh.vertices, mesh.triangles
+    while True:
+        edges = np.sort(triangles[:, [[0, 1], [1, 2], [2, 0]]], axis=2)
+        lengths = np.linalg.norm(points[edges[..., 0]] - points[edges[..., 1]], axis=2)
+        long = lengths.max(axis=1) > longest_m
+        if not long.any():
+            return Mesh(points, triangles)
+        halved, at = np.unique(edges[long].reshape(-1, 2), axis=0, return_inverse=True)
+        a, b, c = triangles[long].T
+        ab, bc, ca = (len(points) + at.reshape(-1, 3)).T
+        points = np.concatenate([points, points[halved].mean(axis=1)])
+        triangles = np.concatenate([triangles[~long], *(np.column_stack(t) for t in (
+            (a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)))])
+
+
+def ground_mesh(ground: Ground, centre: np.ndarray, reach_m: float, across: int = 60) -> Mesh:
+    """Return the ground around a point: one square, or a net where it is uneven."""
+    count = 1 if ground.heights is None else across
+    line = np.linspace(-reach_m, reach_m, count + 1)
+    x, y = (v.ravel() for v in np.meshgrid(centre[0] + line, centre[1] + line))
+    return Mesh(np.column_stack([x, y, ground.at(x, y)]), _net(count + 1))
+
+
+def _net(count: int) -> np.ndarray:
+    """Return the triangles between the points of a square net."""
+    first = (np.arange(count - 1)[:, None] * count + np.arange(count - 1)).reshape(-1, 1)
+    return np.concatenate([first + [0, 1, count + 1], first + [0, count + 1, count]])
+
+
 def footed(mesh: Mesh, ground: Ground) -> Mesh:
-    """Let the lowest corners of a mesh reach down to ground that falls away under them."""
+    """Let the base of a mesh reach down to the lowest ground under it."""
     points = mesh.vertices.copy()
-    x, y, z = points.T
+    z = points[:, 2]
     lowest = z <= z.min() + 1e-6
-    points[lowest, 2] += np.minimum(ground.at(x[lowest], y[lowest]), 0)
+    points[lowest, 2] = min(z.min(), ground.lowest(points[lowest]))
     return Mesh(points, mesh.triangles)
 
 
@@ -108,9 +171,7 @@ def landscape_mesh(near: Elevation, reach_m: float = 5000) -> Mesh:
     found = cKDTree(np.column_stack([near.x_m, near.y_m])).query(np.column_stack([x, y]), 9)[1]
     height = near.height_m[found].mean(axis=1)
     height = height - height[len(height) // 2]
-    first = (np.arange(count - 1)[:, None] * count + np.arange(count - 1)).reshape(-1, 1)
-    triangles = np.concatenate([first + [0, 1, count + 1], first + [0, count + 1, count]])
-    return Mesh(np.column_stack([x, y, height]), triangles)
+    return Mesh(np.column_stack([x, y, height]), _net(count))
 
 
 def sun_position(location: Location, moment: pd.Timestamp) -> pd.DataFrame:

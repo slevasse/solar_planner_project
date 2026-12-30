@@ -11,10 +11,9 @@ from conftest import VALLEY, valley
 
 from pvviability.analysis import terrain_of
 from pvviability.elevation import (
-    CopernicusSource, Elevation, Ground, horizon_from, load_terrain, read_tile, restore_heights,
-    set_heights, slope_near)
-from pvviability.project import (
-    Building, Location, Project, RoofPart, Surface, Tree, with_value, without)
+    CopernicusSource, Elevation, Ground, horizon_from, ground_near, load_terrain, read_tile,
+    slope_near)
+from pvviability.project import Location
 from pvviability.weather import HorizonError
 from pvviability.words import translate
 
@@ -98,7 +97,8 @@ class Valley:
 def test_everything_about_the_terrain_is_loaded_together():
     source = Valley()
     found = load_terrain(source, VALLEY, 60)
-    assert found.horizon_deg == horizon_from(*valley()) and found.ground == slope_near(found.near)
+    assert found.horizon_deg == horizon_from(*valley())
+    assert found.ground.at(400, 300) == ground_near(found.near).at(400, 300) != 0
     assert found.outer_deg < 0.5  # what the land from 30 to 60 km adds
     assert load_terrain(source, VALLEY, 4).outer_deg > 0.5
     assert source.asked == 2 * [(5500, 30), (60000, 240)]  # one file serves all distances to 60 km
@@ -313,19 +313,33 @@ def test_ground():
     assert Ground(0, 0).at(np.array([1, 2]), np.array([3, 4])).tolist() == [0, 0]
 
 
-def test_heights_follow_the_ground_only_when_asked_and_can_be_put_back():
-    project = Project("Test", STOCKHOLM, (Surface("Roof", 30, 180, panel_count=4),),
-                      house=(RoofPart("House", 0, -10, 10, 8, 3),),
-                      obstacles=(Building("Shed", 0, 20, 3, 3, 3), Tree("Oak", 10, 0, 9, 5, 2, z_m=1)))
-    project = with_value(project, "obstacles[1].z_m", 1.0)
-    moved, old = set_heights(project, Ground(0, -0.1))
-    assert moved.house[0].z_m == 1.0 and moved.obstacles[0].z_m == -2.0
-    assert moved.obstacles[1].z_m == 0 and moved.source_of("house[0].z_m") == "data service"
-    assert moved.surfaces == project.surfaces
-    assert restore_heights(moved, old) == project
-    twins = replace(project, obstacles=(project.obstacles[0], replace(project.obstacles[0], z_m=2)))
-    assert restore_heights(*set_heights(twins, Ground(0, -0.1))).obstacles == twins.obstacles
-    # What the user has changed or removed since then is left alone.
-    later = without(with_value(moved, "obstacles[1].z_m", 5.0), "obstacles", 0)
-    back = restore_heights(later, old)
-    assert back.house[0].z_m == 0 and back.obstacles[0].z_m == 5.0
+def test_far_from_the_house_the_ground_has_its_real_shape():
+    def height(x, y):
+        return 900 + 0.2 * x + 25 * np.sin(x / 150) * np.cos(y / 170)
+
+    ground = ground_near(land(height, 5490, 30))
+    r = np.random.default_rng(1)
+    turn, far = r.uniform(0, 2 * np.pi, 500), r.uniform(150, 1000, 500)
+    x, y = far * np.sin(turn), far * np.cos(turn)
+    level = height(0.0, 0.0)
+    assert np.abs(ground.at(x, y) - (height(x, y) - level)).max() < 1.5  # an average over 90 m
+    assert ground.at(0, 0) == pytest.approx(0, abs=1e-6) and not ground.flat
+    # Near the house it is the even slope, and there is no step in between.
+    slope = slope_near(land(height, 5490, 30))
+    assert ground.at(30, 20) == pytest.approx(slope.at(30, 20), abs=1e-6)
+    line = np.arange(0, 1000, 0.5)
+    assert np.abs(np.diff(ground.at(line, 0 * line))).max() < 0.4
+    assert Ground().flat and not Ground(0.1, 0).flat
+
+
+def test_the_ground_of_flat_land_is_flat():
+    assert ground_near(land(lambda x, y: 300, 1990, 30)).flat
+
+
+def test_the_ground_in_the_valley():
+    near, _ = valley()
+    ground = ground_near(near)
+    assert 30 < 100 * np.hypot(ground.east, ground.north) < 45
+    far = (np.hypot(near.x_m, near.y_m) > 200) & (np.hypot(near.x_m, near.y_m) < 800)
+    apart = ground.at(near.x_m[far], near.y_m[far]) - near.height_m[far]
+    assert np.abs(apart - np.median(apart)).max() < 25 and apart.std() < 5  # trees and roofs

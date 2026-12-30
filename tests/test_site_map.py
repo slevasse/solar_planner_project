@@ -8,14 +8,16 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import VALLEY, valley
 
 pytest.importorskip("streamlit")
 from pvviability.app.site_map import (  # noqa: E402
     answer, apply_change, outline_shapes, revision_of, shadows, shapes)
-from pvviability.elevation import Ground  # noqa: E402
+from pvviability.elevation import Ground, ground_near  # noqa: E402
 from pvviability.geo import to_map, to_site  # noqa: E402
 from pvviability.shading import crosses, crosses_part, sun_directions  # noqa: E402
 from pvviability.outlines import Outline  # noqa: E402
+from pvviability.standing import base_of, set_heights  # noqa: E402
 from pvviability.project import (  # noqa: E402
     Building, Household, Location, Project, RoofPart, Shape, Surface, Tree, check_project)
 
@@ -334,18 +336,34 @@ EVERYTHING = Project(
                                   "2025-06-21 18:00"])
 def test_map_3d_view_and_calculation_show_the_same_shade(time):
     """One set of points for all three, with everything on the site at once and a low sun."""
+    compare_shade(EVERYTHING, pd.Timestamp(time, tz="Europe/Stockholm"), Ground(), 0.03)
+
+
+@pytest.mark.parametrize("time", ["2025-06-21 10:30", "2025-06-21 16:30", "2025-03-21 11:00"])
+def test_all_three_agree_on_real_ground(time):
+    r = np.random.default_rng(5)
+    many = tuple(Building(f"B{i}", *r.uniform(-140, 140, 2), 9, 7, 6, rotation_deg=31 * i)
+                 for i in range(25))
+    ground = ground_near(valley()[0])
+    project = replace(EVERYTHING, location=VALLEY, surfaces=EVERYTHING.surfaces[3:],
+                      obstacles=EVERYTHING.obstacles + many)
+    project, _ = set_heights(project, ground)
+    compare_shade(project, pd.Timestamp(time, tz="Europe/Paris"), ground, 0.04, 40000)
+
+
+def compare_shade(EVERYTHING, moment, ground, limit, count=6000):
     pytest.importorskip("plotly")
     from pvviability.house import with_house
     from pvviability.scene_figure import preview_figure
     from pvviability.shading import direct_share
 
-    moment = pd.Timestamp(time, tz="Europe/Stockholm")
-    drawn = shadows(EVERYTHING, moment)
-    figure = preview_figure(EVERYTHING, moment)
+    drawn = shadows(EVERYTHING, moment, ground)
+    figure = preview_figure(EVERYTHING, moment, ground=ground)
     (x1, x2), (y1, y2) = (figure.layout.scene[f"{axis}axis"].range for axis in "xy")
     random = np.random.default_rng(2)
-    points = np.column_stack([random.uniform(x1, x2, 6000), random.uniform(y1, y2, 6000),
-                              np.full(6000, 0.03)])
+    points = np.column_stack([random.uniform(x1, x2, count), random.uniform(y1, y2, count),
+                              np.zeros(count)])
+    points[:, 2] = ground.at(*points[:, :2].T) + 0.03
     sun = pd.DataFrame({k: [drawn[k]] for k in ("azimuth", "elevation")}, index=[moment])
     shaded = direct_share(with_house(EVERYTHING), points, sun)[:, 0] < 0.999
 
@@ -356,7 +374,7 @@ def test_map_3d_view_and_calculation_show_the_same_shade(time):
                  - (np.roll(y, -1) - y) * (points[:, :1] - x))
         return (turns >= 0).all(axis=1) | (turns <= 0).all(axis=1)
 
-    on_map = np.any([inside([to_site(STOCKHOLM, *c) for c in ring])
+    on_map = np.any([inside([to_site(EVERYTHING.location, *c) for c in ring])
                      for shape in drawn["shapes"] for ring in shape["rings"]], axis=0)
     in_3d = np.zeros(len(points), dtype=bool)
     for cast in (t for t in figure.data if t.name == "Shadow"):
@@ -367,7 +385,8 @@ def test_map_3d_view_and_calculation_show_the_same_shade(time):
     assert shaded.sum() > 300
     for name, seen in (("map", on_map), ("3D", in_3d)):
         # A drawn crown has corners, and a drawn shadow lies 2 cm above the ground.
-        assert (seen != shaded).sum() <= 0.03 * shaded.sum(), name
+        assert (seen != shaded).sum() <= limit * shaded.sum(), (
+            name, (seen & ~shaded).sum(), (shaded & ~seen).sum(), shaded.sum())
 
 
 def test_a_drawing_from_before_a_removal_cannot_point_at_another_object():
@@ -384,3 +403,16 @@ def test_a_drawing_from_before_a_removal_cannot_point_at_another_object():
     # What is new comes last, so it cannot hit the wrong object.
     new = change(DRAWN, "add", [(20, 20)], kind="tree")
     assert answer(DRAWN, None, {"change": new, "seen": seen}, NAMES)[0] != DRAWN
+
+
+def test_new_and_moved_objects_stand_on_the_ground():
+    slope = Ground(0, -0.1)
+    p = apply_change(DRAWN, change(DRAWN, "add", [(20, 30)], kind="building"), "New", slope)
+    assert p.obstacles[-1].z_m == pytest.approx(slope.lowest(base_of(p.obstacles[-1])), abs=0.1)
+    assert p.source_of("obstacles[3].z_m") == "data service"
+    corners = on_site(p, shape_of(p, "obstacles[3]")) + [0, 20]
+    moved = apply_change(p, change(p, "move", corners, id="obstacles[3]"), ground=slope)
+    assert moved.obstacles[-1].z_m == pytest.approx(p.obstacles[-1].z_m - 2, abs=0.11)
+    old = apply_change(DRAWN, change(DRAWN, "move", on_site(DRAWN, shape_of(DRAWN, "obstacles[0]"))
+                                     + [0, 20], id="obstacles[0]"), ground=slope)
+    assert old.obstacles[0].z_m == 0  # the height was the user's

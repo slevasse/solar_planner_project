@@ -303,7 +303,7 @@
  "ground_flat": "The ground near the house is about level, according to Copernicus.",
  "ground_slope": "The ground near the house falls {fall}% towards the {direction}. This comes from Copernicus, in cells of 30 m, so it does not know your garden.",
  "set_heights": "Set heights from the terrain",
- "set_heights_help": "Stands every house part and obstacle on the sloping ground. This changes the shade. Without it, all of them stand level with the house, or at the height you entered.",
+ "set_heights_help": "Stands every house part and obstacle on the ground, at the lowest point under it, except what stands on the house. This changes the shade. New objects stand on the ground from the start, and follow it when you move them.",
  "undo_heights": "Put the old heights back",
  "preview_alt": "3D view of the house, the panels, what gives shade, and the shadows at the chosen moment",
  "change_on_map": "Change the house, trees and buildings on the map",

@@ -6,12 +6,12 @@
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 86 | 4 | 7 | 5 | 102 |
+| Must | 87 | 4 | 7 | 4 | 102 |
 | Should | 12 | 3 | 0 | 0 | 15 |
 | Could | 2 | 0 | 0 | 1 | 3 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
 | Validation | 4 | 0 | 5 | 0 | 9 |
-| **All** | 118 | 7 | 12 | 6 | 143 |
+| **All** | 119 | 7 | 12 | 5 | 143 |
 
 The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. After them, what remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
@@ -106,7 +106,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | SH-13 | Done | Tested against a box, against 10,000 rays through the drawn shapes, and with an L-shaped house |  |
 | SH-14 | Done | From 1 to 100 km, under Site and shade. Kept in the project | 39 |
 | SH-15 | Missing | No forests yet | 44 |
-| SH-16 | Missing | Buildings on a slope can float, see F12 | 41 |
+| SH-16 | Done | Tested with every kind of object on 17 kinds of ground, and with 150 buildings in the valley | 41 |
 
 ## Household and economics
 
@@ -155,7 +155,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | VI-16 | Done | Large numbers, a plot by month, the report, the command `run` and its CSV file |  |
 | VI-17 | Done | On production and sunlight by month, with the limits for the year in words |  |
 | VI-18 | Done | A band around the cash flow, and a plot of the net present values |  |
-| VI-19 | Partly | The landscape shows 5 km around. Near the house, the ground is an even slope, also where it should not be (F13) | 41 |
+| VI-19 | Partly | The ground has its real shape. The landscape shows only 5 km around | 42 |
 | VI-20 | Partly | At the house: the map, the 3D views and the page. The landscape has no shadows yet | 42 |
 | VI-21 | Missing | No contour lines | 42 |
 
@@ -175,7 +175,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | QU-10 | Done | Terms explained, in English and Swedish. A few built-in words of Streamlit stay in English |  |
 | QU-11 | Done | Everything is calculated locally | |
 | OS-1 | Done | Licence in place. Published on GitHub on 30 December 2026 | 24 |
-| OS-2 | Done | All 49 packages are compatible, checked by a script |  |
+| OS-2 | Done | All 50 packages are compatible, checked by a script |  |
 | OS-3 | Built, not proven | Start scripts for three systems. All three pass on GitHub's computers. Not yet double-clicked on a real Windows computer or Mac | 24 |
 | OS-4 | Done | No paid service or ads | |
 | OS-5 | Done | User guide, contributor guide, explanation of the calculations and examples |  |
