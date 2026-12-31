@@ -521,16 +521,16 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D254 | If prices or the recent sunlight cannot be had, the result page offers the price on the bill, and asks for it if it is missing | A new user must reach a verdict also when a site is down (UX-4) | Developer |
 | D255 | On the command line, `--market-prices` now means elprisetjustnu.se, and `--price-source entsoe` the old source | It works without a token. Nobody can have relied on the old meaning, because it was never tried with a token | Developer |
 
-### 31 December 2026: 31 December 2026: several price years (Task 51)
+### 31 December 2026: several price years (Task 51)
 
 | No. | Decision | Why | Decided by |
 | --- | --- | --- | --- |
-| The result is the average of the last 3 full years, each matched hour by hour with its own sun. The user can choose 1 to 10. A price from the bill still uses one year | One year says little about the next (F34). An average price for each hour of the year would hide the negative hours at noon and the daily swings that a battery lives on | Owner | Developer |
-| The result shows the saving and the net present value with the prices of each year. The years are not drawn at random in the simulated outcomes | The range for the growth of prices already covers a higher or lower level. Drawing the level as well would count it twice. With live prices for the Stockholm example, the net present value goes from −115,000 with 2024 to −78,600 SEK with 2023, inside the range that the growth of prices gives | Developer | Developer |
-| Years without prices are left out, and the result says how many there are. The last year must have prices | A period with a hole would favour some seasons. A year that is missing silently would be misleading | Developer | Developer |
-| A meter file that covers only one year is repeated in the other years with the use of the same weekday and time 52 weeks later. Where the file has the year, its own values are used | Use follows the weekday and the clock. The day moves by at most 13 days in 10 years | Developer | Developer |
-| Each price year is calculated on its own, and the tables are averaged | Memory stays as before (0.85 GB with a battery). A calculation with a battery takes 4 seconds instead of 2, without the downloads | Developer | Developer |
-| A price holds for up to an hour, and the shortest step in the series decides | Prices went from hours to quarters on 1 October 2025. A file with both was refused before | Developer | Developer |
+| D256 | The result is the average of the last 3 full years, each matched hour by hour with its own sun. The user can choose 1 to 10. A price from the bill still uses one year | One year says little about the next (F34). An average price for each hour of the year would hide the negative hours at noon and the daily swings that a battery lives on | Owner |
+| D257 | The result shows the saving and the net present value with the prices of each year. The years are not drawn at random in the simulated outcomes | The range for the growth of prices already covers a higher or lower level. Drawing the level as well would count it twice. With live prices for the Stockholm example, the net present value goes from −115,000 with 2024 to −78,600 SEK with 2023, inside the range that the growth of prices gives | Developer |
+| D258 | Years without prices are left out, and the result says how many there are. The last year must have prices | A period with a hole would favour some seasons. A year that is missing silently would be misleading | Developer |
+| D259 | A meter file that covers only one year is repeated in the other years with the use of the same weekday and time 52 weeks later. Where the file has the year, its own values are used | Use follows the weekday and the clock. The day moves by at most 13 days in 10 years | Developer |
+| D260 | Each price year is calculated on its own, and the tables are averaged | Memory stays as before (0.85 GB with a battery). A calculation with a battery takes 4 seconds instead of 2, without the downloads | Developer |
+| D261 | A price holds for up to an hour, and the shortest step in the series decides | Prices went from hours to quarters on 1 October 2025. A file with both was refused before | Developer |
 
 ## Waiting for the owner
 
