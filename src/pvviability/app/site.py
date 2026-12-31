@@ -17,6 +17,7 @@ from .state import (
     bound, edit, explain, ground, label_of, land, missing, project_input, read_numbers, surfaces,
     t, with_horizon)
 
+LIGHT = ("transparency_pct", "light_after_10m_pct")
 KINDS = {"buildings": Building, "trees": Tree, "forests": Forest, "shapes": Shape}
 DEFAULTS = {"trunk_height_m": 2.0, "crown_diameter_m": 5.0}  # when left empty
 
@@ -175,7 +176,7 @@ def _table(cls, obstacles) -> pd.DataFrame:
     table = pd.DataFrame(rows, columns=[f.name for f in fields(cls)])
     for f in fields(cls):
         table[f.name] = table[f.name].astype(
-            "object" if f.name in ("name", "outline", "holes", "transparency_pct")
+            "object" if f.name in ("name", "outline", "holes", *LIGHT)
             else bool if f.name == "evergreen" else float)
     return table
 
@@ -185,7 +186,7 @@ def _to_cell(name: str, value):
         return written_corners(value)
     if name == "holes":
         return written_holes(value)
-    if name == "transparency_pct":
+    if name in LIGHT:
         values = value if isinstance(value, tuple) else () if value is None else (value,)
         return " ".join(f"{v:g}" for v in values)
     return value
@@ -198,7 +199,7 @@ def _columns(cls) -> dict:
         label = t("name") if f.name == "name" else t(f"field.obstacles.{f.name}")
         if f.name in ("name", "outline", "holes"):
             config[f.name] = st.column_config.TextColumn(label)
-        elif f.name == "transparency_pct":
+        elif f.name in LIGHT:
             config[f.name] = st.column_config.TextColumn(f"{label} (%)")
         elif f.name == "evergreen":
             config[f.name] = st.column_config.CheckboxColumn(label, default=False)
@@ -224,7 +225,7 @@ def _read(cls, table: pd.DataFrame) -> list:
             raise ProjectError(Message(
                 "error_row", row=str(at_row), table=Message(kind), names=tuple(
                     Message("name" if n == "name" else f"field.obstacles.{n}") for n in lacking)))
-        for name, read in (("outline", corners_from), ("holes", holes_from), ("transparency_pct", read_numbers)):
+        for name, read in (("outline", corners_from), ("holes", holes_from), *((n, read_numbers) for n in LIGHT)):
             if name in values:
                 values[name] = read(str(values[name]))
         found.append(cls(**{k: v for k, v in DEFAULTS.items() if k in row} | values))

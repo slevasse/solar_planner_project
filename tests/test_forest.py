@@ -1,5 +1,6 @@
 """Forests: one object with an outline, clearings and a top that follows the ground (SH-15)."""
 
+import json
 import time
 from dataclasses import replace
 
@@ -18,10 +19,10 @@ from pvviability.production import simulate
 from pvviability.project import (
     Building, Forest, Location, Project, ProjectError, Surface, check_project, load_project,
     monthly_transparency, save_project)
-from pvviability.scene import forest_mesh, forest_shadow, obstacle_mesh
+from pvviability.scene import forest_mesh, forest_shadow, forest_shadows, obstacle_mesh, sun_position
 from pvviability.scene_figure import preview_figure
 from pvviability.shading import (
-    blocked_sky, direct_share, forest_area, forest_height, sky_share)
+    blocked_sky, direct_share, forest_area, forest_depth, sky_share)
 from pvviability.weather import HorizonData, HorizonError
 
 PLACE = Location(59.33, 18.07)
@@ -47,42 +48,98 @@ def seen(project, point, azimuth, elevation, ground=Ground(), month=7):
                         ground)[0]
 
 
-def test_a_forest_gives_the_same_shade_as_a_building_of_its_size():
-    box = Building("Box", 0, -45, length_m=30, width_m=40, height_m=15, transparency_pct=4)
+def test_a_forest_shades_where_a_building_of_its_size_does():
+    box = Building("Box", 0, -45, length_m=30, width_m=40, height_m=15)
     r = np.random.default_rng(1)
     points = np.column_stack([r.uniform(-50, 50, 12), r.uniform(-20, 40, 12), r.uniform(0, 8, 12)])
     for count in (300, 3000):  # exact directions, and then whole degrees
         sun = suns(r.uniform(0, 360, count), r.uniform(0.5, 60, count))
         a, b = (direct_share(site(o), points, sun) for o in (WOOD, box))
-        off = np.zeros(a.shape, dtype=bool)
-        for turn, rise in ((0.51, 0), (-0.51, 0), (0, 0.51), (0, -0.51)):
-            near = sun.assign(azimuth=sun.azimuth + turn, elevation=(sun.elevation + rise).clip(0.1))
-            off |= direct_share(site(box), points, near) != b
-        assert (a == b)[~off].all() and 0.02 < (b < 1).mean() < 0.9
-        if count == 300:
-            assert (a == b).all()
-    sky = [sky_share(site(o), points, FLAT)[:, 6] for o in (WOOD, box)]
-    assert sky[0] == pytest.approx(sky[1], abs=1e-9)
+        # Where the way through the trees is very short, nearly all light is left.
+        differs = (a < 0.97) != (b == 0)
+        assert differs.mean() < 0.004 and 0.02 < (b < 1).mean() < 0.9
+        assert (a[b == 0] > 0).all()
 
 
-def test_light_through_a_forest():
-    assert monthly_transparency(WOOD)[6] == pytest.approx(0.04)   # two crowns in a row
-    assert monthly_transparency(WOOD)[0] == pytest.approx(0.36)
-    assert monthly_transparency(replace(WOOD, evergreen=True)) == (0.01,) * 12
-    assert monthly_transparency(replace(WOOD, transparency_pct=10.0)) == (0.1,) * 12
-    # A forest around a clearing is crossed twice, but takes its share once.
-    ring = Forest("Ring", SQUARE, 15, holes=(((-10, -50), (10, -50), (10, -40), (-10, -40)),))
-    assert seen(site(ring), (0, 0, 0), 180, 5) == pytest.approx(0.04)
-    assert seen(site(ring), (0, 0, 0), 180, 5, month=1) == pytest.approx(0.36)
+def marched(forest, ground, point, azimuth, elevation, step=0.1):
+    """Return the metres of trees on a ray, by looking at every step."""
+    area = shapely.transform(shapely.Polygon(forest.outline, forest.holes),
+                             lambda c: c + [forest.x_m, forest.y_m])
+    a, e = np.radians(azimuth), np.radians(elevation)
+    t = np.arange(step / 2, 900, step)
+    x, y = point[0] + t * np.sin(a) * np.cos(e), point[1] + t * np.cos(a) * np.cos(e)
+    z = point[2] + t * np.sin(e)
+    return step * (shapely.contains_xy(area, x, y) & (z < ground.at(x, y) + forest.height_m)).sum()
+
+
+@pytest.mark.parametrize("ground", [Ground(), Ground(0.1, -0.2), ground_near(valley()[0])],
+                         ids=("flat", "slope", "real"))
+@pytest.mark.parametrize("many", [False, True])
+def test_metres_of_trees_against_plain_ray_marching(ground, many):
+    ring = Forest("Ring", ((-70, 20), (80, 25), (90, 160), (-20, 130), (-90, 150)), 18,
+                  holes=(((-10, 60), (40, 60), (40, 100), (-10, 100)),), x_m=5, y_m=-3)
+    r = np.random.default_rng(5)
+    azimuth, elevation = r.uniform(-80, 80, 60) % 360, r.uniform(1, 45, 60)
+    if many:  # in whole degrees, as for a weather record
+        azimuth = azimuth.round()
+        filler = np.repeat(np.arange(0.5, 360), 2)
+        asked = np.r_[azimuth, filler], np.r_[elevation, np.full(len(filler), 5.0)]
+    else:
+        asked = azimuth, elevation
+    points = np.array([[0, 0, ground.at(0, 0) + 4.0], [15, 72, ground.at(15, 72) + 2.0],
+                       [-20, 10, ground.at(-20, 10) + 25]])  # beside, in the clearing, and above
+    got = forest_depth(ring, ground, points, *asked)[:, :60]
+    wanted = np.array([[marched(ring, ground, p, a, e) for a, e in zip(azimuth, elevation)]
+                       for p in points])
+    assert (wanted > 1).mean() > 0.25
+    light = [0.45 ** (metres / 10) for metres in (got, wanted)]
+    assert np.abs(light[0] - light[1]).max() < 0.02
+
+
+def test_light_fades_with_the_distance_through_a_forest():
+    def strip(depth, **values):
+        return Forest("Strip", ((-900, -20 - depth), (900, -20 - depth), (900, -20), (-900, -20)),
+                      30, **values)
+
+    along = np.cos(np.radians(1))
+    for values, month, left in (({}, 7, 0.45), ({}, 1, 0.78), ({"evergreen": True}, 7, 0.32),
+                                ({"light_after_10m_pct": 60.0}, 7, 0.6)):
+        for depth in (5, 10, 20, 40):
+            assert seen(site(strip(depth, **values)), (0, 0, 2), 180, 1, month=month)[
+                0] == pytest.approx(left ** (depth / 10 / along), abs=0.005)
+    near = strip(10)
+    behind = replace(near, name="Behind", y_m=-10.0)
+    assert seen(site(near, behind), (0, 0, 2), 180, 1) == pytest.approx(
+        seen(site(strip(20)), (0, 0, 2), 180, 1), abs=0.005)
+    assert seen(site(strip(10, light_after_10m_pct=0.0)), (0, 0, 2), 180, 1)[0] == 0
+    assert seen(site(strip(10, light_after_10m_pct=100.0)), (0, 0, 2), 180, 1)[0] == 1
+
+
+def test_the_light_does_not_jump_at_the_top_of_a_forest():
+    top = np.degrees(np.arctan(15 / 30))
+    light = seen(site(WOOD), (0, 0, 0), 180, np.arange(top - 8, top + 1, 0.05))
+    assert np.abs(np.diff(light)).max() < 0.02 and light[0] < 0.4
+    assert light[-1] == 1
+
+
+def test_a_sky_behind_trees_agrees_with_the_direct_light():
+    points = np.array([[0, 0, 3.0], [10, 5, 6.0]])
+    sky = sky_share(site(WOOD), points, FLAT)
+    azimuth, elevation = (g.ravel() for g in np.meshgrid(np.arange(1.5, 360, 3), np.arange(1, 90, 2)))
+    weight = np.sin(np.radians(elevation)) * np.cos(np.radians(elevation))
+    for month in (1, 7):
+        rays = direct_share(site(WOOD), points, suns(azimuth, elevation, month))
+        assert sky[:, month - 1] == pytest.approx(rays @ weight / weight.sum(), abs=1e-6)
 
 
 def test_a_clearing_is_open_to_the_sky():
     ring = Forest("Ring", ((-50, -50), (50, -50), (50, 50), (-50, 50)), 20,
                   holes=(((-10, -10), (10, -10), (10, 10), (-10, 10)),))
     edge = np.degrees(np.arctan(20 / 10))
-    assert seen(site(ring), (0, 0, 0), [90, 90, 0], [edge + 0.1, edge - 0.1, 80]).tolist() == [
-        1, 0.04, 1]
-    assert seen(site(replace(ring, holes=())), (0, 0, 0), 90, 89) == 0.04  # under the trees
+    assert seen(site(ring), (0, 0, 0), [90, 90, 0], [edge + 0.1, edge - 5, 80]) == pytest.approx(
+        [1, 0.45 ** ((20 / np.sin(np.radians(edge - 5)) - 10 / np.cos(np.radians(edge - 5))) / 10), 1], abs=0.01)
+    assert seen(site(replace(ring, holes=())), (0, 0, 0), 90, 80) == pytest.approx(
+        0.45 ** (2 / np.sin(np.radians(80))), abs=0.01)  # under the trees
     # Above the trees, only what lies lower than the trees is hidden.
     assert seen(site(replace(ring, holes=())), (0, 0, 25), 90, 1) == 1
     # A clearing that reaches past the edge of the forest makes no forest there.
@@ -90,19 +147,26 @@ def test_a_clearing_is_open_to_the_sky():
     assert seen(site(past), (45, 0, 0), 90, 5) == 1
 
 
+def top_of(forest, ground, point, azimuth):
+    """Return how high the forest is seen, in degrees."""
+    heights = np.arange(0.5, 89, 0.02)
+    way = forest_depth(forest, ground, np.array([point], dtype=float),
+                       np.full(len(heights), azimuth), heights)[0]
+    return heights[way > 0].max(initial=0)
+
+
 def test_the_top_follows_the_ground():
     hill = Ground(0, -0.2)  # the ground rises to the south
     above, below = WOOD, Forest("Wood", tuple((x, -y) for x, y in SQUARE), 15)
-    top = [forest_height(f, hill, np.zeros((1, 3)), np.array([a]))[0, 0]
+    top = [top_of(f, hill, (0, 0, 0), a)
            for f, a in ((above, 180.0), (below, 0.0))]
-    assert top[0] == pytest.approx(np.degrees(np.arctan((15 + 6) / 30)), abs=0.01)
-    assert top[1] == pytest.approx(np.degrees(np.arctan((15 - 6) / 30)), abs=0.01)
+    assert top[0] == pytest.approx(np.degrees(np.arctan((15 + 6) / 30)), abs=0.03)
+    assert top[1] == pytest.approx(np.degrees(np.arctan((15 - 6) / 30)), abs=0.03)
     # The same slope as a net of heights gives the same answer.
     line = np.arange(-300, 301, 30.0)
     x, y = np.meshgrid(line, line)
     real = Ground(0, -0.2, Heights(line, hill.at(x, y)))
-    assert forest_height(above, real, np.zeros((1, 3)), np.array([180.0]))[
-        0, 0] == pytest.approx(top[0], abs=0.01)
+    assert top_of(above, real, (0, 0, 0), 180.0) == pytest.approx(top[0], abs=0.03)
 
 
 def test_a_hill_inside_the_forest_counts():
@@ -110,11 +174,11 @@ def test_a_hill_inside_the_forest_counts():
     x, y = np.meshgrid(line, line)
     ground = Ground(heights=Heights(line, 60.0 * (1 - np.abs(y + 300) / 90).clip(0)))
     wood = Forest("Wood", ((-50, -500), (50, -500), (50, -100), (-50, -100)), 20)
-    [[top]] = forest_height(wood, ground, np.zeros((1, 3)), np.array([180.0]))
+    top = top_of(wood, ground, (0, 0, 0), 180.0)
     assert top == pytest.approx(np.degrees(np.arctan(80 / 300)), abs=0.3)  # 14.9°, not 11.3°
 
 
-def test_forest_height_against_plain_ray_marching():
+def test_the_top_of_a_forest_against_plain_ray_marching():
     ground = ground_near(valley()[0])
     r = np.random.default_rng(3)
     turn = np.sort(r.uniform(0, 2 * np.pi, 40))
@@ -122,16 +186,17 @@ def test_forest_height_against_plain_ray_marching():
     wood = Forest("Wood", tuple(zip(far * np.sin(turn), far * np.cos(turn))), 18, holes=(
         ((-80, -90), (90, -80), (70, 90), (-60, 70)),), x_m=20, y_m=-10)
     points = np.array([[0, 0, 3.0], [30, -40, 5.0], [400, 100, ground.at(400, 100) + 2]])
-    azimuth = np.arange(0.5, 360, 7)
     area = shapely.transform(shapely.Polygon(wood.outline, wood.holes), lambda c: c + [20, -10])
     t = np.arange(0.25, 900, 0.5)
-    for point, got in zip(points, forest_height(wood, ground, points, azimuth)):
-        for a, value in zip(np.radians(azimuth), got):
+    for point in points:
+        for azimuth in np.arange(0.5, 360, 7):
+            a = np.radians(azimuth)
             x, y = point[0] + t * np.sin(a), point[1] + t * np.cos(a)
             inside = shapely.contains_xy(area, x, y)
             slope = (ground.at(x, y) + 18 - point[2]) / t
-            wanted = np.degrees(np.arctan(slope[inside].max())) if inside.any() else -90
-            assert value == pytest.approx(wanted, abs=0.35)
+            wanted = np.degrees(np.arctan(slope[inside].max())) if inside.any() else 0
+            if wanted > 1:
+                assert top_of(wood, ground, point, azimuth) == pytest.approx(wanted, abs=0.35)
 
 
 def test_a_large_forest_is_quick():
@@ -157,7 +222,7 @@ def test_forests_are_saved_and_checked(tmp_path):
     assert load_project(tmp_path / "p.json").obstacles == (ring,)
     assert check_project(site(ring)) == []
     for wrong in ({"outline": ((0, 0), (1, 1))}, {"holes": (((0, 0), (1, 1)),)}, {"height_m": 0},
-                  {"evergreen": 1}, {"transparency_pct": 101}, {"holes": 5}):
+                  {"evergreen": 1}, {"light_after_10m_pct": 101}, {"holes": 5}):
         with pytest.raises(ProjectError):
             check_project(site(replace(ring, **wrong)))
 
@@ -166,7 +231,7 @@ def test_forests_are_saved_and_checked(tmp_path):
 def test_forests_are_listed_among_the_inputs(language, title):
     ring = Forest("Ring", SQUARE, holes=(SQUARE,))
     rows = {i.label: i.value for i in all_inputs(site(ring), language=language) if i.section == title}
-    assert len(rows) == 7 and any("36" in value for value in rows.values())
+    assert len(rows) == 7 and any("78" in value for value in rows.values())
 
 
 class Terrain:
@@ -213,7 +278,7 @@ def test_every_step_uses_the_same_ground():
     assert produced == pytest.approx(a.simulated.production.ac_kwh.sum(), rel=0.02)
     dark = blocked_sky(a.project, np.array([180.0]), np.array([20.0, 40.0, 60.0]), 7,
                        a.simulated.ground)
-    assert dark[0, 0] == pytest.approx(0.96) and dark[2, 0] == 0
+    assert 0.8 < dark[0, 0] < 1 and dark[2, 0] == 0
 
 
 def test_the_command_line_knows_forests(tmp_path, capsys):
@@ -246,6 +311,20 @@ def test_a_place_in_the_valley_can_be_calculated_with_a_forest():
     project = replace(site(wood), location=VALLEY)
     assert sky_share(project, points, FLAT, ground).shape == (1, 12)
     assert (sky_share(project, points, FLAT, ground) < 1).all()
+
+
+def test_a_file_from_before_keeps_about_the_same_light(tmp_path):
+    save_project(site(WOOD), tmp_path / "p.json")
+    raw = json.loads((tmp_path / "p.json").read_text())
+    del raw["obstacles"][0]["light_after_10m_pct"]
+    for old, new in ((None, None), (16, 63.2), (0, 0), ([4] * 12, (44.7,) * 12)):
+        raw["obstacles"][0]["transparency_pct"] = old
+        raw["sources"] = {"obstacles[0].transparency_pct": "default"}
+        (tmp_path / "old.json").write_text(json.dumps(raw))
+        project = load_project(tmp_path / "old.json")
+        assert project.obstacles[0].light_after_10m_pct == (new if new is None else pytest.approx(new, abs=0.05))
+        assert project.source_of("obstacles[0].light_after_10m_pct") == "default"
+        check_project(project)
 
 
 # Drawn
@@ -301,13 +380,73 @@ def test_forests_in_the_live_view_and_over_a_day():
     figure = preview_figure(project, moment + pd.Timedelta(minutes=15), ground=ground)
     assert time.perf_counter() - started < 0.5
     drawn = next(t for t in figure.data if t.name == "Large")
-    assert drawn.opacity == pytest.approx(0.96) and max(drawn.z) <= figure.layout.scene.zaxis.range[1]
+    assert drawn.opacity == pytest.approx(1 - 0.45**2) and max(drawn.z) <= figure.layout.scene.zaxis.range[1]
     winter = preview_figure(project, pd.Timestamp("2026-01-21 12:00", tz="Europe/Paris"), ground=ground)
-    assert next(t for t in winter.data if t.name == "Large").opacity == pytest.approx(0.64)
+    assert next(t for t in winter.data if t.name == "Large").opacity == pytest.approx(1 - 0.78**2)
     started = time.perf_counter()
     day = scene_figure(project, moment.date(), ground=ground)
     assert time.perf_counter() - started < 6
     assert len(day.to_json()) < 12_000_000
+
+
+def light_on_map(project, points, moment, ground):
+    """Return the light that the map shows at each point, from the zones that cover it."""
+    pytest.importorskip("streamlit")
+    from pvviability.app.site_map import shadows
+    from pvviability.geo import to_site
+
+    light = np.ones(len(points))
+    for shape in shadows(project, moment, ground)["shapes"]:
+        rings = [[to_site(project.location, *c) for c in ring] for ring in shape["rings"]]
+        inside = np.zeros(len(points), dtype=bool)
+        for ring in rings:  # each hole takes away what the ring around it gave
+            inside ^= shapely.contains_xy(shapely.Polygon(ring), *points[:, :2].T)
+        light[inside] *= 1 - shape["strength"]
+    return light
+
+
+@pytest.mark.parametrize("ground", [Ground(), ground_near(valley()[0])], ids=("flat", "real"))
+@pytest.mark.parametrize("hour, evergreen", [(8, False), (11, True), (18, False)])
+def test_the_map_and_the_3d_view_show_how_dark_the_shade_is(ground, hour, evergreen):
+    pytest.importorskip("plotly")
+    wood = replace(RING, holes=(), evergreen=evergreen)
+    project = replace(site(wood), location=VALLEY)
+    moment = pd.Timestamp(f"2026-06-21 {hour}:00", tz="Europe/Paris")
+    r = np.random.default_rng(4)
+    points = np.column_stack([r.uniform(-140, 140, 5000), r.uniform(-60, 220, 5000), np.zeros(5000)])
+    points[:, 2] = ground.at(*points[:, :2].T) + 0.03
+    sun = sun_position(VALLEY, moment)
+    true = direct_share(project, points, sun, ground)[:, 0]
+    shown = light_on_map(project, points, moment, ground)
+    # The zones end at 100, 70, 35 and 10% of the light.
+    zones = len(set(shown.round(3)))
+    assert zones >= 4, set(shown.round(3))
+    assert (np.abs(shown - true) < 0.2).mean() > 0.97
+    figure = preview_figure(project, moment, ground=ground)
+    in_3d = np.ones(len(points))
+    for trace in (t for t in figure.data if t.name == "Shadow"):
+        corners = np.column_stack([trace.x, trace.y])[np.column_stack([trace.i, trace.j, trace.k])]
+        covered = shapely.contains_xy(shapely.union_all([
+            s for s in shapely.polygons(corners.astype(float)) if s.area > 1e-6]).buffer(0.01), *points[:, :2].T)
+        grey = int(trace.color[4:].split(",")[0])
+        in_3d[covered] = grey
+    # The same zones, with the same step from light to dark.
+    tones = {tone: set(in_3d[(shown > tone - 0.01) & (shown < tone + 0.01)]) for tone in set(shown.round(3))}
+    common = [pd.Series(in_3d[np.abs(shown - tone) < 0.01]).mode()[0] for tone in sorted(tones, reverse=True)]
+    assert common[1:] == sorted(common[1:], reverse=True) and len(set(common)) == zones
+    same = sum((in_3d[np.abs(shown - tone) < 0.01] == c).sum()
+               for tone, c in zip(sorted(tones, reverse=True), common))
+    assert same / len(points) > 0.97
+
+
+@pytest.mark.parametrize("share, zones", [(0.0, 1), (100.0, 0), (45.0, 4)])
+def test_a_forest_that_lets_all_or_no_light_through(share, zones):
+    found = forest_shadows(replace(RING, light_after_10m_pct=share), Ground(), 180.0, 30.0, share / 100)
+    assert len(found) == zones
+    if zones == 1:
+        assert found[0][0] == 0
+    for (_, one), (_, other) in zip(found, found[1:]):
+        assert one.intersection(other).area < 1e-3
 
 
 @pytest.mark.parametrize("ground", [Ground(), ground_near(valley()[0])])

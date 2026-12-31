@@ -414,7 +414,7 @@ def _one(key: str, item, group: str, name: str, may_be_empty: bool) -> None:
     elif name == "holes":
         bound(st.text_input, f"field.{at}", label, written_holes(value),
               lambda new: change(holes_from(new)), help=t("holes_note"))
-    elif name == "transparency_pct":
+    elif name in ("transparency_pct", "light_after_10m_pct"):
         values = value if isinstance(value, tuple) else () if value is None else (value,)
         bound(st.text_input, f"field.{at}", label, " ".join(f"{v:g}" for v in values),
               lambda new: change(read_numbers(new) if new.strip() else None),

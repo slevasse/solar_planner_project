@@ -26,11 +26,12 @@ from ...outlines import Outline
 from ...project import (
     Building, Forest, Obstacle, Project, ProjectError, RoofPart, Shape, Surface, Tree, _check_obstacle,
     free_name, monthly_transparency, with_value, without)
-from ...scene import ROUND, forest_shadow, obstacle_mesh, shadow, sun_position, triangulate
+from ...scene import FEW_STEPS, ROUND, SHADE_STEPS, forest_shadows, obstacle_mesh, shadow, sun_position, triangulate
 from ...standing import follow, stand
-from ...shading import behind_terrain, free_standing_rows, outline_corners
+from ...shading import behind_terrain, forest_area, free_standing_rows, outline_corners
 
 LOWEST_SUN_DEG = 3      # below this, shadows are drawn as if the sun stood here
+FAR_FOREST_M = 150     # beyond this, the shadow of a forest is drawn with fewer steps
 ARROW_M = 3.0
 SAME_M = 0.01           # smaller changes come from rounding, not from the user
 SAME_DEG = 0.05
@@ -116,13 +117,17 @@ def shadows(project: Project, moment: pd.Timestamp, ground: Ground = Ground()) -
             found.append((id, strength, solids, None))
 
     house = tuple(drawable_parts(project).values())
+    home = shapely.Point(house[0].x_m, house[0].y_m) if house else shapely.Point(0, 0)
     for i, obstacle in enumerate(project.obstacles):
         strength = 1 - monthly_transparency(obstacle)[moment.month - 1]
         if not isinstance(obstacle, Forest):
             add(f"obstacles[{i}]", strength, *_solids(obstacle))
         elif strength > 0 and (forest := clear_of_house(obstacle, house)) is not None:
-            found.append((f"obstacles[{i}]", strength, (), _rings(forest_shadow(
-                forest, ground, azimuth, max(elevation, LOWEST_SUN_DEG)))))
+            far = forest_area(forest).distance(home) > FAR_FOREST_M
+            found += [(f"obstacles[{i}]", 1 - light, (), _rings(zone))
+                      for light, zone in forest_shadows(
+                          forest, ground, azimuth, max(elevation, LOWEST_SUN_DEG), 1 - strength,
+                          FEW_STEPS if far else SHADE_STEPS)]
     for i, part in drawable_parts(project).items():
         add(f"house[{i}]", 1.0, part_mesh(part).vertices)
     for i, surface in drawable_surfaces(project).items():

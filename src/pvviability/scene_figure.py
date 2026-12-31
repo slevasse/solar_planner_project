@@ -11,8 +11,9 @@ from .elevation import Ground, Heights
 from .house import drawable_parts, drawable_surfaces, part_mesh, with_clearings, with_house
 from .project import Forest, Project, Tree, monthly_transparency
 from .scene import (
-    SPLIT_M, Land, Mesh, above_ground, cast_levels, contour_step, footed, forest_mesh, ground_mesh, house_mesh, joined,
-    land_in_sun, obstacle_mesh, panel_cells, shadow, split, sun_path, sun_position, without_bottom)
+    FEW_STEPS, SHADE_STEPS, SPLIT_M, Land, Mesh, above_ground, cast_levels, contour_step, denser_mesh, footed,
+    forest_mesh, ground_mesh, house_mesh, joined, land_in_sun, obstacle_mesh, panel_cells, shadow,
+    split, sun_path, sun_position, without_bottom, zone_depths, zone_tones)
 from .shading import behind_terrain, free_standing_rows
 from .words import month_names, text
 
@@ -38,7 +39,8 @@ def scene_figure(project: Project, day: dt.date, minutes: int = 15,
     """Return the scene for one day, with a time slider and playback."""
     project = with_house(project)
     sun = sun_path(project.location, day, minutes)
-    scene = _Scene(project, project.surfaces, project.house, sun, day.month, language, ground)
+    scene = _Scene(project, project.surfaces, project.house, sun, day.month, language, ground,
+                   FEW_STEPS)
     start = int(np.argmax(sun.elevation)) if len(sun) else None
     now = scene.moving(start) if len(sun) else scene.dark()
     figure = go.Figure(scene.fixed + now)
@@ -167,7 +169,8 @@ def _heights(land: Land, first: float, step: float, name: str) -> go.Scatter3d:
 class _Scene:
     """What is drawn: fixed holds what never changes, and moving() what follows the sun."""
 
-    def __init__(self, project, surfaces, house, sun, month, language, ground):
+    def __init__(self, project, surfaces, house, sun, month, language, ground,
+                 steps=SHADE_STEPS):
         project = with_clearings(replace(project, surfaces=surfaces, house=house))
         self.surfaces, self.sun, self.language, self.ground = surfaces, sun, language, ground
         plain = [obstacle_mesh(o, ground) for o in project.obstacles]
@@ -194,7 +197,9 @@ class _Scene:
 
         self.hidden = behind_terrain(project, sun)
         self.fixed = [_north(self.centre, self.reach, ground, text("north", language))]
-        looks = [(GREEN.get(type(o), "#b9a48c"), max(0.1, 1 - c))
+        # A forest looks as thick as 20 m of it: the light passes two of its sides.
+        looks = [(GREEN.get(type(o), "#b9a48c"),
+                  max(0.1, 1 - (c * c if isinstance(o, Forest) else c)))
                  for o, c in zip(project.obstacles, clear)]
         names = [o.name for o in project.obstacles]
         if len(meshes) <= MANY:
@@ -223,15 +228,29 @@ class _Scene:
         if ground.heights is not None:
             self.casts = [(self._bendable(m), share) for m, share in self.casts]
         # Forests come in small pieces already.
-        self.casts += [(forest_mesh(o, ground, cast_levels(ground)), c)
-                       for o, c in zip(project.obstacles, clear) if isinstance(o, Forest) and c < 1]
+        self.woods = [(o, c) for o, c in zip(project.obstacles, clear)
+                      if isinstance(o, Forest) and c < 1]
+        self.casts += [(forest_mesh(o, ground, cast_levels(ground)), zone_tones(c, steps)[0])
+                       for o, c in self.woods]
         self.casts = [(joined([m for m, c in self.casts if c == share]), share)
                       for share in dict.fromkeys(c for _, c in self.casts)]
+        # The darker zones of a forest shadow change their form with the sun.
+        self.steps = steps
+        if any(c > 0 for _, c in self.woods):
+            self.casts += [(k, zone_tones(0.5, steps)[k]) for k in range(1, len(steps))]
+        self.casts.sort(key=lambda cast: -cast[1])  # what is darker lies on top
 
     def _bendable(self, mesh: Mesh) -> Mesh:
         """Cut what throws a shadow on uneven ground into pieces, small ones near the house."""
         far = np.abs(mesh.vertices[:, :2] - self.home[:2]).max(axis=1).min() > FINE_M
         return split(mesh, FAR_SPLIT_M if far else SPLIT_M)
+
+    def _zone(self, number: int, azimuth: float, elevation: float, i: int) -> Mesh:
+        """Return what throws the shadow in one of the darker zones behind the forests."""
+        parts = [] if self.hidden[i] else [m for forest, light in self.woods if light > 0 and (
+            m := denser_mesh(forest, zone_depths(light, self.steps)[number], self.ground, azimuth,
+                             elevation)) is not None]
+        return joined(parts) if parts else Mesh(np.r_[self.centre, 0][None], np.zeros((1, 3), int))
 
     def moving(self, i, complete=True):
         """Return what changes with time. Playback steps leave out what stays the same."""
@@ -239,6 +258,9 @@ class _Scene:
         centre, reach, language = self.centre, self.reach, self.language
         traces = [_sun(azimuth, elevation, centre, reach, text("sun", language))]
         for k, (mesh, share) in enumerate(self.casts):
+            own_form = isinstance(mesh, int)
+            if own_form:
+                mesh = self._zone(mesh, azimuth, max(elevation, LOWEST_SHADOW_DEG), i)
             # Later shadows lie slightly higher, so that they do not flicker.
             lift = 0.02 + 0.002 * k
             points = shadow(mesh, azimuth, max(elevation, LOWEST_SHADOW_DEG), self.ground, lift)
@@ -252,7 +274,9 @@ class _Scene:
                                     colour, flat=True))
             else:
                 x, y, z = points.T.astype("float32")
-                traces.append(go.Mesh3d(x=x, y=y, z=None if self.ground.flat else z))
+                form = dict(zip("ijk", mesh.triangles.T.astype("int32"))) if own_form else {}
+                traces.append(go.Mesh3d(x=x, y=y, z=None if self.ground.flat and not own_form
+                                        else z, **form))
         land = SHADE if self.hidden[i] else GROUND
         traces.append(_ground(centre, reach, self.ground, text("ground", language), land)
                       if complete else go.Mesh3d(color=_rgb(land)))

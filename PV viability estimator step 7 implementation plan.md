@@ -54,12 +54,12 @@ forest_depth(forest, ground, points, azimuth_deg, elevation_deg) -> np.ndarray  
 _hits yields (near, amount, share)   # light = share[month] ** amount. amount: hit or not, or metres / 10
 ```
 
-- [ ] Test: depth against plain ray marching in steps of 0.1 m, on flat, sloping and real ground, with clearings: the light differs by at most 0.02.
-- [ ] Test: 10 m of trees let through 45% in leaf, 78% bare and 32% if evergreen. Two forests of 10 m side by side equal one of 20 m.
-- [ ] Test: the ray over the top is untouched, and the light changes without a jump at the top.
-- [ ] Test: other obstacles give exactly the same numbers as before.
-- [ ] Implement, and measure with the forests of the mountain test site. Goal: a weather year still under 10 seconds.
-- [ ] Test and implement: old files, the table, the form, the list of inputs and the report.
+- [x] Test: depth against plain ray marching in steps of 0.1 m, on flat, sloping and real ground, with clearings: the light differs by at most 0.02.
+- [x] Test: 10 m of trees let through 45% in leaf, 78% bare and 32% if evergreen. Two forests of 10 m side by side equal one of 20 m.
+- [x] Test: the ray over the top is untouched, and the light changes without a jump at the top.
+- [x] Test: other obstacles give exactly the same numbers as before.
+- [x] Implement, and measure with the forests of the mountain test site. Goal: a weather year still under 10 seconds.
+- [x] Test and implement: old files, the table, the form, the list of inputs and the report.
 
 ### Task 49: The same on the map and in 3D
 
@@ -73,8 +73,8 @@ forest_shadows(forest, ground, azimuth, elevation, light) -> list[tuple[float, G
 # itself moved d metres along the ray. So each darker zone is the shadow of a smaller forest.
 ```
 
-- [ ] Test: at 5,000 points on the ground, the zone on the map agrees with the calculated light.
-- [ ] Implement on the map and in 3D. Measure a change with the forests of the test site. Goal: under 1 second.
+- [x] Test: at 5,000 points on the ground, the zone on the map agrees with the calculated light.
+- [x] Implement on the map and in 3D. Measure a change with the forests of the test site. Goal: under 1 second.
 
 ### Task 50: Prices from elprisetjustnu.se
 

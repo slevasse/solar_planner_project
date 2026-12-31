@@ -151,8 +151,14 @@ class Forest:
     x_m: float = 0.0
     y_m: float = 0.0
     evergreen: bool = False
-    transparency_pct: float | tuple[float, ...] | None = None  # None: as two crowns in a row
+    # How much of the light is left after 10 m of forest. None: depends on the leaves.
+    light_after_10m_pct: float | tuple[float, ...] | None = None
 
+
+# Light let through in per cent: evergreen, with leaves, and without. By a crown, and by 10 m of
+# forest. After 40 m, a forest lets through as much as two crowns in a row.
+TREE_LIGHT, FOREST_LIGHT = (10, 20, 60), (32, 45, 78)
+OLD_FOREST_M = 40  # files from before give the light through a forest as after this distance
 
 _KW_PER_A = math.sqrt(3) * 0.4  # three phases, 400 V
 
@@ -434,20 +440,21 @@ def free_name(names: list[str], name: str) -> str:
     return name
 
 
+def light_field(obstacle: Obstacle) -> str:
+    """Return the name of the field that says how much light an obstacle lets through."""
+    return "light_after_10m_pct" if isinstance(obstacle, Forest) else "transparency_pct"
+
+
 def monthly_transparency(obstacle: Obstacle) -> tuple[float, ...]:
-    """Return the share of light let through in each month, from 0 to 1."""
-    pct = obstacle.transparency_pct
+    """Return the share of light let through in each month, from 0 to 1. For a forest, by 10 m."""
+    pct = getattr(obstacle, light_field(obstacle))
     if pct is None:
-        if obstacle.evergreen:
-            pct = 10
-        else:
-            pct = tuple(20 if month in LEAF_MONTHS else 60 for month in range(1, 13))
+        evergreen, leaves, bare = FOREST_LIGHT if isinstance(obstacle, Forest) else TREE_LIGHT
+        pct = evergreen if obstacle.evergreen else tuple(
+            leaves if month in LEAF_MONTHS else bare for month in range(1, 13))
     if not isinstance(pct, tuple):
         pct = (pct,) * 12
-    share = tuple(p / 100 for p in pct)
-    if isinstance(obstacle, Forest) and obstacle.transparency_pct is None:
-        share = tuple(round(s * s, 6) for s in share)  # light crosses at least two crowns
-    return share
+    return tuple(p / 100 for p in pct)
 
 
 def load_project(path: Path) -> Project:
@@ -459,6 +466,7 @@ def load_project(path: Path) -> Project:
     except ValueError as e:
         raise ProjectError(f"{path} is not a valid project file: {e}") from e
 
+    _renew_forests(raw)
     _check_keys(Project, raw, "project")
     for name in ("surfaces", "obstacles", "house"):
         if not isinstance(raw.get(name, []), list):
@@ -480,6 +488,29 @@ def load_project(path: Path) -> Project:
         **sections)
     project.sources.update(_read_sources(raw, _source_fields(project)))
     return project
+
+
+def _renew_forests(raw) -> None:
+    """Read the light through a forest from a file of before, which gave one share for any way."""
+    found = raw.get("obstacles") if isinstance(raw, dict) else None
+    sources = raw.get("sources") if found else None
+    for i, forest in enumerate(found if isinstance(found, list) else ()):
+        if not isinstance(forest, dict) or forest.get("kind") != "forest":
+            continue
+        if "transparency_pct" in forest:
+            old = forest.pop("transparency_pct")
+            forest.setdefault("light_after_10m_pct", _by_10_m(old))
+        if isinstance(sources, dict) and (
+                source := sources.pop(f"obstacles[{i}].transparency_pct", None)):
+            sources.setdefault(f"obstacles[{i}].light_after_10m_pct", source)
+
+
+def _by_10_m(pct):
+    if isinstance(pct, list):
+        return [_by_10_m(p) for p in pct]
+    if isinstance(pct, (int, float)) and 0 <= pct <= 100:
+        return round(100 * (pct / 100) ** (10 / OLD_FOREST_M), 1)
+    return pct  # nothing, or wrong, which the checks say
 
 
 def save_project(project: Project, path: Path) -> None:
@@ -725,14 +756,15 @@ def _check_obstacle(o: Obstacle) -> None:
 
         if forest_area(o).area < 0.01:
             raise ProjectError(Message("error_no_trees", where=where))
-    pct = o.transparency_pct
+    name = light_field(o)
+    pct = getattr(o, name)
     if isinstance(pct, tuple):
         if len(pct) != 12:
-            raise ProjectError(f"transparency_pct{where} must be one number or twelve.")
+            raise ProjectError(f"{name}{where} must be one number or twelve.")
         for value in pct:
-            _check_number("transparency_pct", value, 0, 100, where=where)
+            _check_number(name, value, 0, 100, where=where)
     elif pct is not None or not isinstance(o, (Tree, Forest)):
-        _check_number("transparency_pct", pct, 0, 100, where=where)
+        _check_number(name, pct, 0, 100, where=where)
 
 
 def _check_outline(outline, where: str) -> None:

@@ -1,8 +1,9 @@
 """Shade from obstacles, terrain and other panel rows, for points in metres.
 
 A point sees the sun, and every direction of the sky, along a straight ray. Each obstacle
-that the ray crosses lets through its own share of the light. A forest stands on the ground and
-follows it, so the functions here take the ground too.
+that the ray crosses lets through its own share of the light. In a forest, light fades with the
+distance: every 10 m let through the same share of what is left. A forest stands on the ground
+and follows it, so the functions here take the ground too.
 """
 
 from functools import lru_cache
@@ -20,9 +21,11 @@ from .words import Message
 
 SKY_STEP_AZIMUTH_DEG = 3
 SKY_STEP_ELEVATION_DEG = 2
-FOREST_STEP_M, FOREST_STEP = 5.0, 0.02  # between points on its top: metres, or share of the distance
+FOREST_STEP_M, FOREST_STEP = 2.0, 0.03  # between points on its top: metres, or share of the distance
 FOREST_WAYS = 360    # directions. With more of them, a forest is seen in whole degrees
 FOREST_BLOCK = 2_000_000  # crossings tested at a time
+FOREST_LIGHT_M = 10  # the light through a forest is given for this distance
+LOWEST_RAY_DEG, RAY_RATIO = 0.25, 1.02  # the heights for which the way through a forest is calculated
 
 
 def sun_directions(azimuth_deg, elevation_deg) -> np.ndarray:
@@ -46,8 +49,8 @@ def direct_share(project: Project, points: np.ndarray, sun: pd.DataFrame,
     month = sun.index.month.to_numpy()[up] - 1
     directions = sun_directions(azimuth, elevation)
     seen = np.ones((len(points), len(up)))
-    for near, hit, transparency in _hits(project, points, directions, ground):
-        seen[:, near] *= np.where(hit, np.asarray(transparency)[month[near]], 1)
+    for near, amount, share_left in _hits(project, points, directions, ground):
+        seen[:, near] *= _light(amount, np.asarray(share_left)[month[near]])
     seen[:, behind_terrain(project, sun)[up]] = 0
     share[:, up] = seen
     return share
@@ -88,8 +91,8 @@ def sky_share(project: Project, points: np.ndarray, normal: np.ndarray,
         key = tuple(transparency[month] for *_, transparency in hits)
         if key not in known:
             seen = np.ones((len(points), len(weight)))
-            for (near, hit, _), value in zip(hits, key):
-                seen[:, near] *= np.where(hit, value, 1)
+            for (near, amount, _), value in zip(hits, key):
+                seen[:, near] *= _light(amount, value)
             known[key] = seen @ (weight * open_sky) / weight.sum()
         result[:, month] = known[key]
     return result
@@ -109,9 +112,9 @@ def blocked_sky(project: Project, azimuth_deg: np.ndarray, elevation_deg: np.nda
     above_level = np.maximum(elevation_deg, 0.01)  # crosses() needs rays that climb
     azimuth, elevation = (grid.ravel() for grid in np.meshgrid(azimuth_deg, above_level))
     seen = np.ones((len(points), len(azimuth)))
-    for near, hit, transparency in _hits(project, points, sun_directions(azimuth, elevation),
-                                         ground, also_hidden=True):
-        seen[:, near] *= np.where(hit, transparency[month - 1], 1)
+    for near, amount, share_left in _hits(project, points, sun_directions(azimuth, elevation),
+                                          ground, also_hidden=True):
+        seen[:, near] *= _light(amount, share_left[month - 1])
     return 1 - seen.mean(axis=0).reshape(len(elevation_deg), len(azimuth_deg))
 
 
@@ -133,6 +136,12 @@ def apply_shading(light: pd.DataFrame, direct_share, sky_share) -> pd.DataFrame:
     return out
 
 
+def _light(amount: np.ndarray, share) -> np.ndarray:
+    """Return the light left behind an obstacle: its share where the ray hits it, or for a
+    forest its share once for every FOREST_LIGHT_M of trees."""
+    return np.where(amount, share, 1) if amount.dtype == bool else share ** amount
+
+
 def crosses(obstacle: Obstacle, points: np.ndarray, directions: np.ndarray,
             ground: Ground = Ground()) -> np.ndarray:
     """Return whether each ray crosses the obstacle, with shape (points, directions).
@@ -148,14 +157,15 @@ def crosses_part(part: RoofPart, points: np.ndarray, directions: np.ndarray) -> 
 
 
 def _whole(crossing, points, directions) -> np.ndarray:
-    near, hit = crossing
+    near, amount = crossing
     every = np.zeros((len(points), len(directions)), dtype=bool)
-    every[:, near] = hit
+    every[:, near] = amount > 0
     return every
 
 
 def _crossing(obstacle: Obstacle, points, directions, ground) -> tuple[np.ndarray, np.ndarray]:
-    """Return the numbers of the directions that pass near, and which of those rays cross."""
+    """Return the numbers of the directions that pass near, and which of those rays cross. For a
+    forest, how many times FOREST_LIGHT_M each of them goes through trees."""
     if isinstance(obstacle, Forest):
         return _crossing_forest(obstacle, points, directions, ground)
     base = np.array([obstacle.x_m, obstacle.y_m, obstacle.z_m])
@@ -181,31 +191,39 @@ def _crossing_part(part: RoofPart, points, directions) -> tuple[np.ndarray, np.n
 
 def _crossing_forest(forest: Forest, points, directions, ground):
     azimuth = np.degrees(np.arctan2(directions[:, 0], directions[:, 1])).round(6) % 360
-    ways, at = np.unique(azimuth, return_inverse=True)
-    if len(ways) > FOREST_WAYS:
-        ways, at = np.unique(azimuth.round() % 360, return_inverse=True)
-    height = forest_height(forest, ground, points, ways)
-    elevation = np.degrees(np.arcsin(directions[:, 2].clip(-1, 1)))
-    near = np.flatnonzero(elevation < height.max(axis=0)[at])
-    return near, elevation[near] < height[:, at[near]]
+    metres = forest_depth(forest, ground, points, azimuth,
+                          np.degrees(np.arcsin(directions[:, 2].clip(-1, 1))))
+    near = np.flatnonzero(metres.any(axis=0))
+    return near, metres[:, near] / FOREST_LIGHT_M
 
 
-def forest_height(forest: Forest, ground: Ground, points: np.ndarray,
-                  azimuth_deg: np.ndarray) -> np.ndarray:
-    """Return how high the top of a forest is seen, in degrees, with shape (points, azimuths).
+def forest_depth(forest: Forest, ground: Ground, points: np.ndarray, azimuth_deg: np.ndarray,
+                 elevation_deg: np.ndarray) -> np.ndarray:
+    """Return how many metres each ray goes through a forest, with shape (points, directions).
 
-    Every ray below that angle meets the forest, or the ground under it. -90 stands for no forest.
-    Along a direction, the highest point lies where the outline is crossed, or on a hill between.
+    A ray is in the forest where it is over its area and below its top. The ground under the
+    forest counts as forest too. For each compass direction, the way is calculated for a row of
+    heights, and read in between.
     """
-    edges = _forest_edges(forest)
-    turn = np.radians(azimuth_deg)
-    ways = np.stack([np.sin(turn), np.cos(turn)], axis=1)
-    count = max(1, FOREST_BLOCK // max(1, len(ways) * len(edges)))
-    return np.concatenate([_forest_height(forest, edges, ground, points[i:i + count], ways)
-                           for i in range(0, len(points), count)])
+    ways, at = np.unique(azimuth_deg, return_inverse=True)
+    if len(ways) > FOREST_WAYS:
+        ways, at = np.unique(np.round(azimuth_deg) % 360, return_inverse=True)
+    edges, turn = _forest_edges(forest), np.radians(ways)
+    metres = np.zeros((len(points), len(at)))
+    if not len(edges):
+        return metres
+    compass = np.stack([np.sin(turn), np.cos(turn)], axis=1)
+    count = max(1, FOREST_BLOCK // max(1, len(ways) * max(len(edges), 100)))
+    for i in range(0, len(points), count):
+        block = points[i:i + count]
+        rays = _rays_to_edges(edges, block, compass)
+        pieces = _forest_pieces(forest, ground, block, compass, *rays)
+        metres[i:i + count] = _read_depth(*pieces, len(block), len(ways), at, elevation_deg)
+    return metres
 
 
-def _forest_height(forest, edges, ground, points, ways) -> np.ndarray:
+def _rays_to_edges(edges, points, ways) -> tuple[np.ndarray, np.ndarray]:
+    """Return every crossing with an edge: the number of the ray, and the distance, by ray."""
     # A ray is cut by an edge if the ends of the edge lie on different sides of it, and ahead.
     ends = edges[None] - points[:, None, None, :2]                      # (points, edges, 2, 2)
     side = np.einsum("peic,ac->paei", ends[..., ::-1] * [1, -1], ways)  # across the ray
@@ -216,31 +234,94 @@ def _forest_height(forest, edges, ground, points, ways) -> np.ndarray:
     distance = (d1 * s2 - d2 * s1) / (s2 - s1)
     ahead = distance > 0
     ray, distance = (p * len(ways) + a)[ahead], distance[ahead]
-    steepest = np.full(len(points) * len(ways), -np.inf)
+    order = np.lexsort((distance, ray))
+    return ray[order], distance[order]
 
-    def see(ray, distance):
-        p, a = np.divmod(ray, len(ways))
-        x, y = (points[p, :2] + distance[:, None] * ways[a]).T
-        above = ground.at(x, y) + forest.height_m - points[p, 2]
-        np.maximum.at(steepest, ray, above / np.maximum(distance, 1e-9))
 
-    see(ray, distance)
-    crossed = np.bincount(ray, minlength=len(steepest))
-    inside = np.flatnonzero(crossed % 2)  # these rays start in the forest
-    see(inside, np.zeros(len(inside)))
-    if ground.heights is not None and len(ray):  # an even slope has no hills in between
-        farthest = distance.max()
-        steps = [FOREST_STEP_M]
-        while steps[-1] < farthest:
-            steps.append(steps[-1] + max(FOREST_STEP_M, FOREST_STEP * steps[-1]))
-        some, longest = np.unique(ray), farthest + 1
-        edge = np.sort(ray * longest + distance)  # by ray, and then by distance
-        test = (some[:, None] * longest + np.array(steps[:-1])).ravel()
-        ray = np.repeat(some, len(steps) - 1)
-        before = np.searchsorted(edge, test) - np.r_[0, np.cumsum(crossed)][ray]
-        within = (crossed[ray] - before) % 2 == 1  # an odd number of edges lies ahead
-        see(ray[within], np.tile(steps[:-1], len(some))[within])
-    return np.degrees(np.arctan(steepest)).reshape(len(points), len(ways))
+def _forest_pieces(forest, ground, points, ways, ray, distance):
+    """Cut the part of each ray over the forest into short pieces.
+
+    Return for each piece the number of the ray, its length seen from above, and how high the top
+    of the forest is seen at its two ends, in degrees.
+    """
+    # From an odd number of edges on, counted from the far end, a ray is in the forest.
+    count = np.bincount(ray, minlength=len(points) * len(ways))
+    first = np.cumsum(count) - count
+    left = count[ray] - (np.arange(len(ray)) - first[ray])
+    starts_inside = np.flatnonzero(count % 2)
+    enters, leaves = left % 2 == 0, left % 2 == 1
+    ray = np.r_[starts_inside, ray[enters]]
+    start = np.r_[np.zeros(len(starts_inside)), distance[enters]]
+    # Each way out belongs to the way in just before it.
+    out = np.r_[first[starts_inside], np.flatnonzero(enters) + 1]
+    assert leaves[out].all()
+    end = distance[out]
+
+    steps = [0.0]
+    while len(end) and steps[-1] < end.max():
+        steps.append(steps[-1] + max(FOREST_STEP_M, FOREST_STEP * steps[-1]))
+    steps = np.array(steps)
+    low, high = np.searchsorted(steps, start, "right"), np.searchsorted(steps, end, "left")
+    pieces = high - low + 1
+    which = np.repeat(np.arange(len(ray)), pieces)
+    number = np.arange(len(which)) - np.repeat(np.cumsum(pieces) - pieces, pieces)
+    after = steps[np.minimum(low[which] + number, len(steps) - 1)]
+    before = np.where(number == 0, start[which], steps[low[which] + number - 1])
+    after = np.where(number == pieces[which] - 1, end[which], after)
+
+    p, a = np.divmod(ray[which], len(ways))
+
+    def height(d):
+        x, y = (points[p, :2] + d[:, None] * ways[a]).T
+        return np.degrees(np.arctan2(ground.at(x, y) + forest.height_m - points[p, 2],
+                                     np.maximum(d, 1e-9)))
+
+    return ray[which], after - before, height(before), height(after)
+
+
+def _read_depth(ray, length, one, other, points: int, ways: int, at, elevation_deg):
+    """Return the metres through the forest for each point and direction.
+
+    A piece counts whole for a ray below both ends of its top, and in part between them.
+    """
+    metres = np.zeros((points, len(at)))
+    lowest, top = np.minimum(one, other), np.maximum(one, other)
+    seen = top > 0
+    if not seen.any():
+        return metres
+    ray, length, lowest, top = ray[seen], length[seen], lowest[seen], top[seen]
+    lowest = np.minimum(lowest, top - 1e-3)
+    highest = np.zeros(points * ways)
+    np.maximum.at(highest, ray, top)
+    rows = 2 + int(np.ceil(np.log(max(1.0, top.max() / LOWEST_RAY_DEG)) / np.log(RAY_RATIO)))
+    heights = LOWEST_RAY_DEG * RAY_RATIO ** np.arange(rows)
+
+    # Seen as a function of the height of the ray, each piece is level and then falls evenly to
+    # nothing. Two sums from the highest row down give all of them together.
+    whole, part = np.searchsorted(heights, lowest, "right"), np.searchsorted(heights, top, "left")
+    steep = length / (top - lowest)
+
+    def total(changes):
+        values = sum(np.bincount(ray * (rows + 1) + row, weight, points * ways * (rows + 1))
+                     for row, weight in changes)
+        return np.cumsum(values.reshape(points * ways, rows + 1)[:, ::-1], axis=1)[:, ::-1][:, 1:]
+
+    # Row k gets what is noted at k + 1 and higher.
+    table = (total([(whole, length - steep * top), (part, steep * top)])
+             - heights * total([(whole, -steep), (part, steep)]))
+    table = table.clip(0).reshape(points, ways, rows)
+    highest = highest.reshape(points, ways)
+
+    for p in range(points):
+        below = np.flatnonzero(elevation_deg < highest[p, at])
+        way, height = at[below], np.maximum(elevation_deg[below], LOWEST_RAY_DEG)
+        row = np.clip((np.log(height / LOWEST_RAY_DEG) / np.log(RAY_RATIO)).astype(int), 0, rows - 2)
+        end = np.minimum(heights[row + 1], highest[p, way])  # there is nothing above the top
+        last = np.where(end < heights[row + 1], 0, table[p, way, row + 1])
+        share = ((height - heights[row]) / np.maximum(end - heights[row], 1e-9)).clip(0, 1)
+        flat = table[p, way, row] * (1 - share) + last * share
+        metres[p, below] = flat / np.cos(np.radians(elevation_deg[below]))
+    return metres
 
 
 @lru_cache(maxsize=256)
@@ -314,8 +395,9 @@ def panels_in_obstacles(project: Project) -> list[Message]:
 
 
 def _hits(project: Project, points, directions, ground, also_hidden=False):
-    """Yield the directions that each obstacle and panel row can block, which rays it does block,
-    and its monthly transparency. What the terrain hides is left out, unless it is asked for."""
+    """Yield for each obstacle and panel row the directions that it can block, the amount of it
+    on each of those rays, and the monthly share of light it lets through, for _light(). What the
+    terrain hides is left out, unless it is asked for."""
     for obstacle in project.obstacles:
         if also_hidden or not hidden_by_terrain(project, obstacle, points):
             yield *_crossing(obstacle, points, directions, ground), monthly_transparency(obstacle)

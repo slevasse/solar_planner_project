@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pvlib
 import shapely
+import shapely.affinity
 from scipy.ndimage import map_coordinates
 from scipy.spatial import cKDTree
 
@@ -16,7 +17,7 @@ from .layout import Mesh, axes, check_fit, panel_corners
 from .localtime import timezone_of
 from .project import Forest, Location, Obstacle, Project, Surface, Tree
 from .shading import (
-    behind_terrain, direct_share, forest_area, outline_corners, sun_directions)
+    FOREST_LIGHT_M, behind_terrain, direct_share, forest_area, outline_corners, sun_directions)
 
 ROUND = 12           # sides of trunks and crowns
 CELLS_ACROSS = 4     # cells per panel for drawing shadows on it
@@ -25,6 +26,8 @@ HOUSE_GAP_M = 0.05   # keeps the roof visibly behind the panels
 FOREST_CELL_M = 30   # widest piece of the top of a forest on uneven ground
 FOREST_CELLS = 400   # at most about this many. A large forest gets wider pieces
 FOREST_LEVELS = 4
+SHADE_STEPS = (1.0, 0.7, 0.35, 0.1)  # the light where one zone of a forest shadow meets the next
+FEW_STEPS = (1.0, 0.35)              # for forests far away, and for a whole day
 LAND_POINTS = 101     # of the landscape, along each side
 CONTOURS = (5, 20), (10, 50), (20, 100), (50, 200), (100, 500), (200, 1000), (500, 2000)
 MOST_LINES = 30
@@ -72,7 +75,11 @@ def forest_mesh(forest: Forest, ground: Ground, levels: int = 1) -> Mesh:
 
     levels is the number of pieces from the bottom to the top of a side.
     """
-    area = forest_area(forest)
+    return _wood_mesh(forest_area(forest), lambda x, y: forest.height_m, ground, levels)
+
+
+def _wood_mesh(area: shapely.Geometry, height, ground: Ground, levels: int) -> Mesh:
+    """Return the mesh of trees on an area. height(x, y) is their height above the ground."""
     if area.is_empty:
         return Mesh(np.empty((0, 3)), np.empty((0, 3), dtype=int))
     if ground.heights is None:
@@ -93,7 +100,8 @@ def forest_mesh(forest: Forest, ground: Ground, levels: int = 1) -> Mesh:
     _, first, count = np.unique(np.sort(edges, axis=1), axis=0, return_index=True, return_counts=True)
     a, b = edges[first[count == 1]].T
     base = ground.at(*points.T) * np.ones(len(points))
-    rings = [np.column_stack([points, base + forest.height_m * k / levels])
+    tall = np.maximum(height(*points.T), 0) * np.ones(len(points))
+    rings = [np.column_stack([points, base + tall * k / levels])
              for k in range(levels, -1, -1)]
     sides = [np.concatenate([np.column_stack([a + low, b + low, b + low - len(points)]),
                              np.column_stack([a + low, b + low - len(points), a + low - len(points)])])
@@ -117,7 +125,76 @@ def without_bottom(mesh: Mesh) -> Mesh:
 def forest_shadow(forest: Forest, ground: Ground, azimuth_deg: float,
                   elevation_deg: float) -> shapely.Geometry:
     """Return the shadow of a forest on the ground as one shape, the ground under it included."""
-    mesh = forest_mesh(forest, ground, cast_levels(ground))
+    return _as_shape(forest_mesh(forest, ground, cast_levels(ground)), ground, azimuth_deg,
+                     elevation_deg)
+
+
+@lru_cache(maxsize=64)
+def forest_shadows(forest: Forest, ground: Ground, azimuth_deg: float, elevation_deg: float,
+                   light: float, steps: tuple[float, ...] = SHADE_STEPS
+                   ) -> tuple[tuple[float, shapely.Geometry], ...]:
+    """Return the zones of the shadow of a forest, from light to dark, with the light in each.
+
+    light is what 10 m of the forest let through.
+    """
+    if light >= 1:
+        return ()
+    whole = forest_shadow(forest, ground, azimuth_deg, elevation_deg)
+    found = []
+    for tone, inner in zip(zone_tones(light, steps), (*zone_depths(light, steps)[1:], None)):
+        mesh = None if inner is None else denser_mesh(
+            forest, inner, ground, azimuth_deg, elevation_deg)
+        dark = shapely.Polygon() if mesh is None else _as_shape(
+            mesh, ground, azimuth_deg, elevation_deg).intersection(whole)
+        found.append((tone, whole.difference(dark)))
+        whole = dark
+    return tuple((tone, zone) for tone, zone in found if zone.area > 0.01)
+
+
+def zone_depths(light: float, steps: tuple[float, ...] = SHADE_STEPS) -> tuple[float, ...]:
+    """Return how many metres of forest a ray crosses at least in each zone."""
+    if light <= 0:
+        return (0.0,)
+    return tuple(FOREST_LIGHT_M * np.log(step) / np.log(light) for step in steps)
+
+
+def zone_tones(light: float, steps: tuple[float, ...] = SHADE_STEPS) -> tuple[float, ...]:
+    """Return the light to draw in each zone: the middle between its ends."""
+    if light <= 0:
+        return (0.0,)
+    return tuple((a + b) / 2 for a, b in zip(steps, (*steps[1:], 0.0)))
+
+
+def denser_mesh(forest: Forest, metres: float, ground: Ground, azimuth_deg: float,
+                elevation_deg: float) -> Mesh | None:
+    """Return the part of a forest that only rays with at least so many metres of trees meet.
+
+    A ray crosses that much if one of its points is in the forest, and the point so many metres
+    on is in the forest too. So it is the part that the forest shares with itself after a move
+    along the ray. A ray that leaves a forest and enters it again counts as two short ones.
+    """
+    turn, rise = np.radians(azimuth_deg), np.radians(elevation_deg)
+    east, north = metres * np.cos(rise) * np.array([np.sin(turn), np.cos(turn)])
+    area = forest_area(forest)
+    area = area.intersection(shapely.affinity.translate(area, -east, -north))
+    parts = [p for p in shapely.get_parts(area) if p.geom_type == "Polygon" and p.area > 0.01]
+
+    def height(x, y):
+        uphill = ground.at(x + east, y + north) - ground.at(x, y)
+        return forest.height_m + np.minimum(0, uphill - metres * np.sin(rise))
+
+    if not parts:
+        return None
+    mesh = _wood_mesh(shapely.multipolygons(parts), height, ground,
+                      min(2, cast_levels(ground)))  # its edge needs less care than the outer one
+    trees = height(*mesh.vertices[:, :2].T) > 0
+    keep = np.broadcast_to(trees, len(mesh.vertices))[mesh.triangles].any(axis=1)
+    return _only_used(Mesh(mesh.vertices, mesh.triangles[keep])) if keep.any() else None
+
+
+def _as_shape(mesh: Mesh, ground: Ground, azimuth_deg: float,
+              elevation_deg: float) -> shapely.Geometry:
+    """Return the shadow of a mesh on the ground as one shape."""
     points = shadow(mesh, azimuth_deg, elevation_deg, ground)[:, :2]
     triangles = shapely.polygons(points[mesh.triangles])
     whole = shapely.union_all(triangles[shapely.area(triangles) > 1e-6])

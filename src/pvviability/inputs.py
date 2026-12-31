@@ -101,7 +101,7 @@ def _row(project, title, group, name, rules, language, path="") -> Input:
     if value is None and (used := from_rules(project, key, rules)) is not None:
         by_law = key in ("tariff.energy_tax_per_kwh", "tariff.vat_pct", "finance.subsidy")
         value, source = used, "rules" if by_law else source
-    if name == "transparency_pct" and not isinstance(value, (int, float)):
+    if name in ("transparency_pct", "light_after_10m_pct") and not isinstance(value, (int, float)):
         i = int(path.split("[")[1].rstrip("]"))
         value = tuple(round(100 * v, 1) for v in monthly_transparency(project.obstacles[i]))
     currency = project.finance.currency if project.finance else "SEK"

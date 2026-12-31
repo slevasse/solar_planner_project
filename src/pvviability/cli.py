@@ -544,7 +544,7 @@ def _details(project: Project, key: str, item, shown: tuple[str, ...] = ()) -> l
     lines = []
     for f in fields(item):
         value = getattr(item, f.name)
-        if f.name == "transparency_pct" and not isinstance(value, (int, float)):
+        if f.name in ("transparency_pct", "light_after_10m_pct") and not isinstance(value, (int, float)):
             value = "/".join(f"{100 * share:g}" for share in monthly_transparency(item))
             unit_note = " from January to December"
         else:
