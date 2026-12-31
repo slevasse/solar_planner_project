@@ -39,6 +39,7 @@ def address(serve, tmp_path_factory):
 
 @pytest.fixture
 def page(browser, address):
+    playwright = pytest.importorskip("playwright.sync_api")
     page = browser.new_page(viewport={"width": 1300, "height": 1200}, locale="en-GB")
     page.set_default_timeout(10_000)
     errors = []
@@ -47,6 +48,9 @@ def page(browser, address):
     page.get_by_test_id("stSidebar").get_by_role("combobox").first.click()
     page.get_by_role("option", name=address[1], exact=True).click()
     page.get_by_test_id("stBaseButton-secondary").filter(has_text=re.compile("^Open$")).click()
+    # A click before the project is open would be lost.
+    name = page.get_by_test_id("stSidebar").get_by_role("textbox", name="Project name")
+    playwright.expect(name).to_have_value(address[1])
     page.get_by_text("Site and shade").first.click()
     page.get_by_text("Landscape", exact=True).wait_for()
     page.wait_for_function(f"() => {PLOT}?._fullLayout?.scene?._scene")

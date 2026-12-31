@@ -1,7 +1,8 @@
 """A server and a browser for the tests in this folder.
 
 They need the extra "browser" and once `playwright install chromium`, and are skipped without.
-PVVIABILITY_BROWSER chooses another browser, for example firefox.
+PVVIABILITY_BROWSER chooses another browser, for example firefox. PVVIABILITY_BROWSER_WINDOW=1
+opens it in a window. Without a graphics card, Firefox draws in 3D only in a window.
 """
 
 import contextlib
@@ -15,6 +16,7 @@ import urllib.request
 import pytest
 
 BROWSER = os.environ.get("PVVIABILITY_BROWSER", "chromium")
+WINDOW = os.environ.get("PVVIABILITY_BROWSER_WINDOW") == "1"
 
 
 @pytest.fixture(scope="session")
@@ -50,7 +52,7 @@ def browser():
     playwright = pytest.importorskip("playwright.sync_api")
     with playwright.sync_playwright() as p:
         try:
-            opened = getattr(p, BROWSER).launch()
+            opened = getattr(p, BROWSER).launch(headless=not WINDOW)
         except playwright.Error as e:
             if os.environ.get("CI"):
                 raise

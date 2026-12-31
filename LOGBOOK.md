@@ -375,6 +375,7 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | F40 | The page Compare offers no way around when prices cannot be had | It shows the error | Open, small |
 | F41 | The 3D view under "Site and shade" went back to its first camera position when the time or the date changed (reported by the owner) | Streamlit's own chart got a new identity for every day. Plotly also stores the camera only in the layout of its first drawing, and only when the mouse is let go inside the picture, so any later drawing lost it | Fixed (D274, D275) |
 | F42 | Terrain that arrived while a picture was being drawn was not used until the next click. The picture stayed flat, and the landscape could not be chosen | The page looked only for terrain that was still loading after the drawing. Found because a new browser test failed once in Firefox | Fixed (D276) |
+| F43 | The browser tests failed on GitHub in Firefox, and passed in Chromium | GitHub's computers have no graphics card. Firefox without a window then has no WebGL, so nothing is drawn in 3D. Repeated in a container with Ubuntu 24.04. The tool itself is not affected | Fixed (D277) |
 
 ### 30 December 2026: planning step 6
 
@@ -568,6 +569,7 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D274 | "Site and shade" uses the same live view as the step Roof, now also with the frames of the time slider | Streamlit's own chart loses the camera even with a fixed identity and Plotly's own setting for it. This was tried first. The view loses Streamlit's button for full screen | Developer |
 | D275 | Once the user has turned the view, the camera is read from the picture just before each drawing. It stays when the time, the date or the distance of the landscape changes, and during playback. It starts anew for another project, and when switching between the house and the landscape | The house and the landscape have different scales, so one camera does not suit both. Until the user turns the view, it follows what is drawn | Developer |
 | D276 | The page is drawn again if other terrain is there after the drawing than before it | The same check covers "Site and shade" and the step Roof | Developer |
+| D277 | On GitHub, Firefox runs in a window on a virtual screen | It then draws with software. Leaving out the 3D tests there would hide real faults | Developer |
 
 ## Waiting for the owner
 
