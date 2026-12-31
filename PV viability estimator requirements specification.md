@@ -67,7 +67,7 @@ A person with no solar knowledge must be able to reach a first verdict without h
 - **UX-1 (Must):** A guided setup asks only for the inputs marked “Yes” above and the contract type (IN-19). Everything else sits under advanced settings.
 - **UX-2 (Must):** Orientation can be set by choosing a compass direction and a roof pitch from pictures, as well as by typing degrees.
 - **UX-3 (Should):** The user can mark the roof on a map to get its direction and area.
-- **UX-4 (Must):** The tool works without accounts or data tokens. If market prices are unavailable, the user enters the price from an electricity bill, and the tool applies a typical hourly pattern labelled as an estimate.
+- **UX-4 (Must):** The tool works without accounts or data tokens. A new project in Sweden starts with market prices, which need neither. If they are unavailable, or the user prefers it, the user enters the price from an electricity bill, and the tool applies a typical hourly pattern labelled as an estimate.
 - **UX-5 (Must):** The verdict is written in plain language, shows its uncertainty and states that it is an estimate, not financial advice.
 - **UX-6 (Must):** In a test with five people new to solar, at least four reach a verdict within 15 minutes.
 - **UX-7 (Should):** The interface meets the WCAG 2.2 AA accessibility standard.
@@ -77,11 +77,11 @@ A person with no solar knowledge must be able to reach a first verdict without h
 - **UX-11 (Should):** The user can start from building outlines in OpenStreetMap, where they exist.
 - **UX-13 (Must):** The user can create all buildings that OpenStreetMap knows within a chosen distance of the site, up to 500 m, in one step. Buildings that are already drawn are not created twice, and the step can be undone. The user’s own house is never made an obstacle: until it is drawn, the building at the centre stays an outline. With 200 buildings, the limits in UX-9 and QU-6 still hold.
 - **UX-14 (Must):** The user can create the forests within a chosen distance in the same way.
-- **UX-12 (Must):** Where market prices are chosen, the tool links to the ENTSO-E website, explains step by step how to get a token and how long it takes, and can check that a token works.
+- **UX-12 (Must):** Where market prices from ENTSO-E are chosen, the tool links to the ENTSO-E website, explains step by step how to get a token and how long it takes, and can check that a token works.
 
 ## Data sources
 
-The tool downloads data and runs every calculation locally. PVGIS, the EU tool, supplies historical sunlight and weather, Copernicus supplies terrain heights, and ENTSO-E supplies prices. PVGIS production estimates are used only for validation, never in the user’s results. File import must be available as a fallback for every online source.
+The tool downloads data and runs every calculation locally. PVGIS, the EU tool, supplies historical sunlight and weather, Copernicus supplies terrain heights, and elprisetjustnu.se or ENTSO-E supplies prices. PVGIS production estimates are used only for validation, never in the user’s results. File import must be available as a fallback for every online source.
 
 | Data | Source | What the design must handle |
 | --- | --- | --- |
@@ -90,6 +90,7 @@ The tool downloads data and runs every calculation locally. PVGIS, the EU tool, 
 | Terrain heights | [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/) | Needs no account. Cells of 30 m that include buildings and forest, so the nearest cells cannot be used for shade. The licence and credit line must be confirmed before use |
 | Terrain horizon | Calculated from the terrain heights, with the PVGIS horizon tool as second source | Covers hills and mountains, not trees or buildings near the house |
 | Outlines of buildings and forests | [OpenStreetMap](https://www.openstreetmap.org/copyright), through Overpass | Only when the user asks. Many are missing, and few have a height. Forests can be many kilometres wide and have clearings |
+| Day-ahead prices in Sweden | [elprisetjustnu.se](https://www.elprisetjustnu.se/elpris-api) | No account. From 1 November 2022, without VAT, in SEK and EUR. Any use is allowed, but there is no promise that the site is up. Its prices come from ENTSO-E, so OS-6 applies |
 | Day-ahead prices | [ENTSO-E](https://transparencyplatform.zendesk.com/hc/en-us/articles/12845911031188) | Needs a personal token, granted within 3 working days. Republishing prices may need permission (see OS-6). Prices are [15-minute since 1 October 2025](https://www.smard.de/en/15-minute-wholesale-prices-available-218078), hourly before |
 | Electricity use | Meter file from the grid company | Formats vary, so columns must be mappable |
 
@@ -100,6 +101,8 @@ The tool downloads data and runs every calculation locally. PVGIS, the EU tool, 
 - **DS-5 (Must):** Gaps are reported. Short gaps are interpolated, and gaps over 3 hours need the user’s approval.
 - **DS-6 (Must):** Downloads are cached with their source, version and date, so a saved project can be rerun offline.
 - **DS-7 (Must):** Terrain does not depend on PVGIS. The horizon is calculated on the user’s computer from open elevation data that needs no account. PVGIS remains as a second source, and the user’s own values replace both.
+- **DS-8 (Must):** Swedish market prices can be had without an account. They come from elprisetjustnu.se, are downloaded by the user’s own computer, and are never shipped with the tool (OS-6). ENTSO-E and the user’s own file remain as other sources.
+- **DS-9 (Must):** Market prices cover several full years, each matched hour by hour with the sun of the same year, and the results are averaged. The default is 3 years, and the user can choose 1 to 10. The result shows what each year’s prices would give. If fewer years have prices, the result says so.
 
 ## Simulation requirements
 
@@ -116,6 +119,7 @@ The simulation runs in steps of one hour or less, and uses 15-minute steps where
 - **PR-7 (Must):** Check that the panels fit on each surface, including edge margins and spacing, and show the layout.
 - **PR-8 (Must):** Warn when the inverter’s output is too high for the main fuse, and advise the user to confirm with an electrician or the grid company.
 - **PR-9 (Must):** Give the sunlight on each surface, in W/m² for every hour and with and without shade, as a result of its own, before anything about panels is applied.
+- **PR-10 (Must):** Give the electricity that each panel delivers in an average year, so that all panels together equal the installation, and what the installation would lose without that panel.
 
 ### Obstacles and shading
 
@@ -133,8 +137,9 @@ The simulation runs in steps of one hour or less, and uses 15-minute steps where
 - **SH-12 (Should):** Help the user measure obstacles, by estimating height from a photo or shadow length, or by importing map height data.
 - **SH-13 (Must):** The parts of a house shade the panels on its other parts.
 - **SH-14 (Must):** The user can set how far from the site the terrain counts for the horizon, from 1 to 100 km. The default is 60 km, and the project keeps the choice.
-- **SH-15 (Must):** A forest is one object with an outline, clearings, a height above the ground and a transparency. Its top follows the terrain.
+- **SH-15 (Must):** A forest is one object with an outline, clearings, a height above the ground and a setting for its light (SH-17). Its top follows the terrain.
 - **SH-16 (Must):** A building or a part of the house reaches down to the ground on every side, also on a slope, in the drawings and in the calculation. Its height counts from the lowest ground under it, as in OpenStreetMap.
+- **SH-17 (Must):** Light fades with the distance that it travels through a forest. The setting is the light left after 10 m, by month if wanted. The calculation, the map and the 3D view use the same rule.
 
 Proposed transparency defaults are 0% for terrain and buildings, 10% for evergreens, and 20% in leaf and 60% bare for deciduous trees. A forest counts as two such trees in a row, so 1%, 4% and 36%.
 
@@ -189,10 +194,12 @@ The outcomes come from the simulation in EC-9. The verdict must show the percent
 - **VI-1 (Must):** Show a 3D view of the panels, buildings, trees and terrain horizon, with north marked.
 - **VI-2 (Must):** Show the sun’s position and shadows for a chosen date and time, with a slider and playback.
 - **VI-3 (Must):** Draw obstacles with a see-through appearance that matches their transparency.
-- **VI-4 (Must):** Colour each panel by yearly shading loss.
+- **VI-4 (Must):** Colour each panel by yearly shading loss, with one colour scale for all surfaces and for all designs that are shown together.
 - **VI-19 (Must):** Draw the ground from terrain heights, and let the user zoom out to the surrounding landscape. Further from the house than the garden, the ground has its real shape and not an even slope.
 - **VI-20 (Must):** While the sun is behind the terrain, no view shows sunlight or shadows of objects at the house, and the page says why. This also holds before the first calculation.
 - **VI-21 (Must):** The landscape has contour lines, labelled in metres above sea level. It shows 5, 10 or 20 km around the house, with the shadows of the mountains for a chosen time.
+- **VI-22 (Must):** Show the yearly electricity of every panel on a drawing of each surface and in a table, next to its share of the total and the average panel, so that panels that add little stand out.
+- **VI-23 (Should):** The same drawing and table are in the report.
 - **VI-5 (Must):** Let the user add, move, turn and resize house parts and obstacles directly on the map, with the 3D view following. Everything that can be dragged can also be typed.
 
 ### Plots

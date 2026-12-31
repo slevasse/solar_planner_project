@@ -350,7 +350,7 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | F20 | A house drawn after the forests were created stood inside the trees | In the order that the page itself leads to, half of the roof lay in the forest, and the yearly energy fell from 638 to 302 kWh. Found by the independent review | Fixed in Task 47 |
 | F21 | "Create all buildings" could cover the user's own house | OpenStreetMap often has one outline for a whole row of houses. The energy fell from 1792 to 16 kWh. Found by the independent review | Fixed in Task 47 |
 | F22 | On real ground, a part of the shadows in 3D lay under the drawn ground | 10% of the shaded points with buildings out to 120 m, and 53% out to 450 m, up to 1.15 m deep. The calculation and the map were right. Found by the independent review | Fixed in Task 47: under 1% |
-| F23 | A forest that is created in two steps with different distances counts as two where the pieces meet | 476 instead of 510 kWh a year in one example, 7% less. Remove the created forests before choosing a larger distance. Found by the independent review | Open |
+| F23 | A forest that is created in two steps with different distances counts as two where the pieces meet | 476 instead of 510 kWh a year in one example, 7% less. Remove the created forests before choosing a larger distance. Found by the independent review | Task 48 |
 | F24 | Pressing "Apply" under the table of obstacles marks all values as the user's own | Guessed heights then look known, and objects no longer follow the terrain when they are moved. Older than this step. Found by the independent review | Open |
 | F25 | After the place is changed, objects keep the ground heights of the old place | Until "Set heights from the terrain" is pressed. Found by the independent review | Open |
 | F26 | A building of unknown height that grew on steep ground does not shrink again on flat ground | 10.3 m instead of 6.6 m after moving it there and back. Found by the independent review | Open |
@@ -363,9 +363,10 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 
 | No. | Finding | Why it matters | Status |
 | --- | --- | --- | --- |
-| F31 | The fixed share of light through a forest (D215) gives too much shade behind thin strips of trees, and probably where the sun only just passes through the treetops | Example on flat ground at 59° N: trees 20 m high, 15 m south of a panel 6 m up, sun from a clear sky, sky light left out. With the fixed share, 66% of the direct sunlight is left whether the forest is 10 or 300 m deep. With light lost by distance, 86% is left for 10 m and 78% for 100 m or more. This assumes that 45% is left after 10 m in leaf and 78% when bare, chosen to match D215 at 40 m. Half or one and a half times that loss moves the result by about 5 points. Not compared with measurements | Open: proposed to the owner |
-| F32 | elprisetjustnu.se gives spot prices without an account or token | Without VAT, in SEK and EUR, for SE1 to SE4. The site promises prices from 1 November 2022, by the quarter since 1 October 2025. All 365 days of 2025 for SE3 came in 1.1 seconds, with no hour missing. The site allows any use and sets no limit, but promises no uptime. Its prices come from ENTSO-E, so OS-6 still applies: do not ship them with the tool | Open: proposed to the owner |
+| F31 | The fixed share of light through a forest (D215) gives too much shade behind thin strips of trees, and probably where the sun only just passes through the treetops | Example on flat ground at 59° N: trees 20 m high, 15 m south of a panel 6 m up, sun from a clear sky, sky light left out. With the fixed share, 66% of the direct sunlight is left whether the forest is 10 or 300 m deep. With light lost by distance, 86% is left for 10 m and 78% for 100 m or more. This assumes that 45% is left after 10 m in leaf and 78% when bare, chosen to match D215 at 40 m. Half or one and a half times that loss moves the result by about 5 points. Not compared with measurements | Task 48 |
+| F32 | elprisetjustnu.se gives spot prices without an account or token | Without VAT, in SEK and EUR, for SE1 to SE4. The site promises prices from 1 November 2022, by the quarter since 1 October 2025. All 365 days of 2025 for SE3 came in 1.1 seconds, with no hour missing. The site allows any use and sets no limit, but promises no uptime. Its prices come from ENTSO-E, so OS-6 still applies: do not ship them with the tool | Task 50 |
 | F33 | Svenska kraftnät has spot prices in its new data service, without a token and under CC BY 4.0, but they stop on 1 July 2026 | From 2020, in EUR only. For SE3, 214 hours of 2025 are missing. In the 8546 hours of 2025 that both have, 99.3% agree with elprisetjustnu.se within 0.02 EUR/MWh. The service says that it is working on the problem | Open: not suitable as the main source now |
+| F34 | One price year is a fragile basis for the value of solar power | Average price weighted by the sun on a south roof in Stockholm, in 2023, 2024 and 2025: SE3 51, 29 and 34 öre per kWh, SE1 41, 23 and 14, SE4 66, 40 and 43. The tool uses only 2025. An average price for every hour of the year gives nearly the same value (39 instead of 38 öre in SE3), but leaves only 1.8% of the solar energy in hours with a negative price instead of 9.5%, and makes the daily price swings 14% smaller | Task 51 |
 
 ### 30 December 2026: planning step 6
 
@@ -489,6 +490,15 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D239 | While a removal on the map waits for its answer, other changes are ignored, except additions | The numbers of the objects change with the answer, so a change could hit the wrong one. This adds to D232 | Developer |
 | D240 | In 3D, shadows are raised where the drawn ground would hide them. Their place does not change | The ground is drawn with flat pieces (F22) | Developer |
 | D241 | With the terrain left out, the pages say that the ground is flat and mountains are missing. A forest whose clearings leave no trees is refused | The views must never look like a place without mountains, and an empty forest broke the page | Developer |
+
+### 31 December 2026: step 7, decisions of the owner
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D242 | Light fades with the distance through a forest, with one setting: the light left after 10 m. This replaces D215 | The owner proposed it, and measurements support it (F31) | Owner |
+| D243 | Prices of several real years, hour by hour, and not an average price for every hour of the year | An average hides negative prices and swings (F34) | Owner |
+| D244 | A new Swedish project starts with market prices from elprisetjustnu.se. The price on the bill remains as the way out | It needs no setup, and is closer to the real value | Owner |
+| D245 | Each panel shows its own energy beside the total, and all surfaces share one colour scale | The owner wants to see which panels add little, and to compare surfaces | Owner |
 
 ## Waiting for the owner
 
