@@ -50,8 +50,8 @@ def scene_figure(project: Project, day: dt.date, minutes: int = 15,
                      for i, label in enumerate(labels)]
     _add_controls(figure, labels, start, language)
     title = f"{project.name}, {day.day} {month_names(language)[day.month - 1]} {day.year}"
-    figure.update_layout(title=title, margin={"l": 10, "r": 10, "t": 50, "b": 90},
-                         **scene.layout())
+    figure.update_layout(title=title, uirevision="site",
+                         margin={"l": 10, "r": 10, "t": 50, "b": 90}, **scene.layout())
     return figure
 
 

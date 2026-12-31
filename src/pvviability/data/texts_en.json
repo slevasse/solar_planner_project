@@ -310,6 +310,8 @@
  "scene_day": "Show shadows on",
  "scene_title": "The site in 3D",
  "scene_note": "Drag to turn it. The red line points north.",
+ "scene_alt_near": "3D view of the site with the shadows on the chosen day, and a slider for the time",
+ "scene_alt_landscape": "3D view of the land around with the shade of the mountains on the chosen day, and a slider for the time",
  "scene_none": "The sun does not rise on this day",
  "scene_view": "Show",
  "view_near": "Near the house",

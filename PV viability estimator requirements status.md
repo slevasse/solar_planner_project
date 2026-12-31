@@ -142,7 +142,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | ID | Status | What exists, and what is missing | Task |
 | --- | --- | --- | --- |
 | VI-1 | Done | Panels, house, obstacles, terrain and north |  |
-| VI-2 | Done | Any date, with a slider and playback |  |
+| VI-2 | Done | Any date, with a slider and playback. The camera stays where the user turned it |  |
 | VI-3 | Done | See-through obstacles follow the transparency of the month |  |
 | VI-4 | Done | Panels coloured by yearly shading loss, seen straight on, with one scale for all surfaces and designs. The 3D view shows the light at the chosen time |  |
 | VI-5 | Done | Obstacles are drawn and changed on the map, tested in Chromium and Firefox | |

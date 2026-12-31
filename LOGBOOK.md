@@ -373,6 +373,8 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | F38 | A price file with a hole in an earlier year stops the calculation instead of using fewer years | The error is clear and names the day | Open, small |
 | F39 | A project without a price zone can be calculated with market prices, and then fails with a clear error | The zone follows from the place, so it is empty only outside Sweden or if the user removes it | Open, small |
 | F40 | The page Compare offers no way around when prices cannot be had | It shows the error | Open, small |
+| F41 | The 3D view under "Site and shade" went back to its first camera position when the time or the date changed (reported by the owner) | Streamlit's own chart got a new identity for every day. Plotly also stores the camera only in the layout of its first drawing, and only when the mouse is let go inside the picture, so any later drawing lost it | Fixed (D274, D275) |
+| F42 | Terrain that arrived while a picture was being drawn was not used until the next click. The picture stayed flat, and the landscape could not be chosen | The page looked only for terrain that was still loading after the drawing. Found because a new browser test failed once in Firefox | Fixed (D276) |
 
 ### 30 December 2026: planning step 6
 
@@ -558,6 +560,14 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D271 | In the compared years, a hole of more than 48 hours stops the calculation, and the page offers the last full year. Shorter ones are filled on request from the days around, and a note says so | The button to fill gaps did nothing there. A year that is not over must not get sun from other years, because its prices belong to its own sun | Developer |
 | D272 | A price file that is chosen but not loaded counts as missing | The page said that the prices came from the file, while the result used the bill | Developer |
 | D273 | A forest with a value of its own from an older file gives a warning with the old and the new value, until the user enters one | The light can differ much from before in forests that are much thinner or deeper than 40 m. The change is meant, but must be seen | Developer |
+
+### 31 December 2026: the camera stays under "Site and shade"
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D274 | "Site and shade" uses the same live view as the step Roof, now also with the frames of the time slider | Streamlit's own chart loses the camera even with a fixed identity and Plotly's own setting for it. This was tried first. The view loses Streamlit's button for full screen | Developer |
+| D275 | Once the user has turned the view, the camera is read from the picture just before each drawing. It stays when the time, the date or the distance of the landscape changes, and during playback. It starts anew for another project, and when switching between the house and the landscape | The house and the landscape have different scales, so one camera does not suit both. Until the user turns the view, it follows what is drawn | Developer |
+| D276 | The page is drawn again if other terrain is there after the drawing than before it | The same check covers "Site and shade" and the step Roof | Developer |
 
 ## Waiting for the owner
 

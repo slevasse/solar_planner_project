@@ -96,6 +96,7 @@ def _views() -> bool:
         st.info(t("draw_needs_place"))
         return False
     moment = _moment()
+    used = (found := land()) and found.terrain
     left, right = st.columns(2)
     with left:
         site_map(with_horizon(s.project), moment, s.selected, "site_map", _on_map,
@@ -110,7 +111,7 @@ def _views() -> bool:
         else:
             live_scene(figure, "preview", t("preview_alt"), HEIGHT)
             st.caption(t("scene_note"))
-        terrain_note()
+        terrain_note(used)
         _heights()
     clear = with_clearings(replace(
         s.project, surfaces=tuple(house.drawable_surfaces(s.project).values()),

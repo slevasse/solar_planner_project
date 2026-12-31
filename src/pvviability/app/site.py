@@ -10,9 +10,10 @@ import streamlit as st
 from .. import charts
 from ..project import Building, Forest, ProjectError, Shape, Tree, check_project
 from ..scene import hours_of_sun, landscape, sun_path
-from ..scene_figure import CONFIG, landscape_figure, scene_figure
+from ..scene_figure import landscape_figure, scene_figure
 from ..words import Message, month_names, number
 from .result import plot
+from .site_map.live import live_scene
 from .state import (
     bound, edit, explain, ground, label_of, land, missing, project_input, read_numbers, surfaces,
     t, with_horizon)
@@ -64,9 +65,10 @@ def _scene() -> None:
     except ProjectError as e:
         st.error(explain(e))
         return
-    project = with_horizon(s.project)
     found = land()
-    ready = found is not None and found.terrain is not None
+    used = found and found.terrain
+    project = with_horizon(s.project)
+    ready = used is not None
     view = st.segmented_control(t("scene_view"), ("near", "landscape"), default="near",
                                 format_func=label_of("view_{}".format), required=True,
                                 disabled=not ready, key="scene_view")
@@ -77,15 +79,14 @@ def _scene() -> None:
                           1000 * s.project.horizon_km)
         figure = landscape_figure(project, shown, day, s.language)
     else:
-        view, reach = "near", None
+        view = "near"
         figure = scene_figure(project, day, language=s.language, ground=ground())
-    figure.update_layout(height=640)
-    st.plotly_chart(figure, theme=None, width="stretch", key=f"scene {view} {reach} {day}",
-                    config=CONFIG)
+    # Streamlit's own chart turns back to the first view when the time or the day changes.
+    live_scene(figure, f"scene {s.opened} {view}", t(f"scene_alt_{view}"), 640)
     st.caption(t("scene_note" if view == "near" else "landscape_note"))
     if project.horizon_deg is not None:
         st.caption(sunlight(project, day))
-    terrain_note()
+    terrain_note(used)
 
 
 def sunlight(project, day: dt.date) -> str:
@@ -97,14 +98,16 @@ def sunlight(project, day: dt.date) -> str:
         t("from_to", first=f"{a:%H:%M}", last=f"{b:%H:%M}") for a, b in spans))
 
 
-def terrain_note() -> None:
-    """Say how the ground slopes, or why it is drawn flat."""
+def terrain_note(used) -> None:
+    """Say how the ground slopes, or why it is drawn flat. used: the terrain in the picture."""
     s = st.session_state
     found = land()
     if found is None:
         if None not in (s.project.location.latitude, s.project.location.longitude):
             st.caption(t("terrain_left_out" if s.project.horizon_deg is None else "ground_left_out"))
         return
+    if found.terrain is not used:  # it arrived while the picture was drawn
+        st.rerun()
     if found.job.running:
         _wait_for_land()
         return

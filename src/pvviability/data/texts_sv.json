@@ -310,6 +310,8 @@
  "scene_day": "Visa skuggor den",
  "scene_title": "Platsen i 3D",
  "scene_note": "Dra för att vrida. Det röda strecket pekar mot norr.",
+ "scene_alt_near": "3D-vy av platsen med skuggorna den valda dagen, och ett reglage för tiden",
+ "scene_alt_landscape": "3D-vy av landskapet runt om med bergens skugga den valda dagen, och ett reglage för tiden",
  "scene_none": "Solen går inte upp den här dagen",
  "scene_view": "Visa",
  "view_near": "Nära huset",

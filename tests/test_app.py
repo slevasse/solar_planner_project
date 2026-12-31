@@ -656,7 +656,7 @@ def test_examples_open_on_every_page_and_step(app, tmp_path):
         assert not app.exception, file.name
         visit(app, "site")  # needs no electricity use and no cost
         assert not app.exception and not app.error, file.name
-        assert len(app.get("plotly_chart")) == 2, file.name
+        assert preview(app)["frames"] and len(app.get("plotly_chart")) == 1, file.name
 
 
 def test_the_day_view_works_for_a_drawn_house(app):
@@ -665,7 +665,7 @@ def test_the_day_view_works_for_a_drawn_house(app):
     press_first = [b for b in app.button if b.label == text("fill")][0]
     press_first.click().run()
     visit(app, "site")
-    assert not app.exception and len(app.get("plotly_chart")) == 2
+    assert not app.exception and preview(app)["frames"]
     press(app, text("change_on_map"))
     assert app.session_state.page == "setup" and app.session_state.step == 1
 
@@ -722,9 +722,9 @@ def test_the_ground_follows_the_terrain_and_heights_only_when_asked(app, monkeyp
     [view] = app.segmented_control
     view.set_value("landscape").run()
     assert not app.exception and text("landscape_note") in shown(app)
-    assert len(app.get("plotly_chart")) == 2
+    assert preview(app)["data"][0]["type"] == "surface"
     app.segmented_control(key="landscape_km").set_value(20).run()
-    assert not app.exception and len(app.get("plotly_chart")) == 2
+    assert not app.exception and preview(app)["frames"]
 
 
 def test_forests_have_fields_and_a_table_like_other_obstacles(app):
@@ -1009,7 +1009,9 @@ def test_no_chart_offers_to_upload_itself(app):
     [b for b in app.button if b.label == text("fill")][0].click().run()
     visit(app, "site")
     configs = [json.loads(chart.proto.config) for chart in app.get("plotly_chart")]
-    assert configs and all(c.get("showSendToCloud") is False or c.get("displayModeBar") is False
+    configs += [json.loads(c.proto.json)["config"] for c in app.get("bidi_component")
+                if c.proto.component_name.endswith("live_scene")]
+    assert len(configs) == 2 and all(c.get("showSendToCloud") is False or c.get("displayModeBar") is False
                            for c in configs)
 
 
@@ -1196,3 +1198,31 @@ def test_a_price_file_that_is_not_there_is_asked_for(app):
     app.session_state.settings.price_file = b"time,price\n"
     app.run()
     assert text("prices_now_file") in shown(app) and text("missing_price_file") not in shown(app)
+
+
+def test_terrain_that_arrives_while_the_picture_is_drawn_is_used(app, monkeypatch):
+    """Otherwise the picture stays flat, and the landscape cannot be chosen, until the next click."""
+    from pvviability.app import site
+
+    drawn = threading.Event()
+
+    class Slow(Slope):
+        def fetch(self, *asked):
+            drawn.wait(30)
+            return super().fetch(*asked)
+
+    def drawing(*given, **more):
+        figure = scene_figure(*given, **more)
+        drawn.set()
+        app.session_state.land.job.wait(30)
+        return figure
+
+    scene_figure = site.scene_figure
+    monkeypatch.setattr(state, "elevation_source", Slow)
+    monkeypatch.setattr(site, "scene_figure", drawing)
+    with_house_drawn(app)
+    press(app, "Next")
+    [b for b in app.button if b.label == text("fill")][0].click().run()
+    visit(app, "site")
+    [view] = app.segmented_control
+    assert not view.disabled and "10% towards the south" in shown(app)
