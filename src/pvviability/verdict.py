@@ -42,12 +42,30 @@ class Verdict:
     cash_high: np.ndarray
 
 
+@dataclass(frozen=True)
+class PriceYear:
+    """The result with the sun, use and prices of one year (DS-9)."""
+
+    name: str
+    spot: float     # average price without VAT, per kWh
+    per_kwh: float  # what a kWh from the panels is worth, used at home or sold
+    saving: float   # in the first year
+    net_present_value: float
+
+
+def first_year(flow: CashFlow) -> tuple[float, float]:
+    """Return the worth of a kWh from the panels, and the saving, in the first year."""
+    saving = float(flow.purchase_saving[0, 1] + flow.export_income[0, 1])
+    return saving / float(flow.produced_kwh[0, 1]), saving
+
+
 class Scenario:
     """Runs the cash flow of one design with inputs moved within their ranges."""
 
     def __init__(self, project: Project, period: Period, production: ProductionResult,
                  rules: Rules | None, tree_growth: np.ndarray | float = 1.0):
         self.project, self.rules, self._tree_growth = project, rules, tree_growth
+        self._period = period
         matched = period.frame["production_kwh"].sum() / period.years
         if matched <= 0:
             raise ValueError("The installation produces nothing in the compared period.")
@@ -64,8 +82,13 @@ class Scenario:
         return self.run()
 
     def run(self, cost=0.0, consumption=0.0, production=0.0, price_growth=0.0,
-            weather=None, project: Project | None = None) -> CashFlow:
-        """Run with every input between -1 (low end), 0 (base) and 1 (high end)."""
+            weather=None, project: Project | None = None,
+            price_year: str | None = None) -> CashFlow:
+        """Run with every input between -1 (low end), 0 (base) and 1 (high end).
+
+        price_year is the name of one year of the period, to use only its sun, use and prices.
+        """
+        table = self._table if price_year is None else self._table.of_year(price_year)
         project = project or self.project
         u, f = project.uncertainty, project.finance
         weather = self.weather_years.mean() if weather is None else weather
@@ -73,11 +96,22 @@ class Scenario:
         if np.ndim(weather) == 2:
             production = np.atleast_1d(production)[:, None]
         growth = np.asarray(price_growth) * u.price_growth_points
-        return cash_flow(project, self._table, self.rules, weather * production,
+        return cash_flow(project, table, self.rules, weather * production,
                          1 + np.asarray(consumption) * u.consumption_pct / 100,
                          1 + np.asarray(cost) * u.cost_pct / 100,
                          f.purchase_growth_pct + growth, f.export_growth_pct + growth,
                          self._tree_growth)
+
+    def price_effects(self) -> tuple[PriceYear, ...]:
+        """Return what the result would be if every year had the prices of one of the years."""
+        if not self._period.starts:
+            return ()
+        years = []
+        for name, part in self._period.by_year().items():
+            flow = self.run(price_year=name)
+            years.append(PriceYear(name, float(part.frame["spot"].mean()), *first_year(flow),
+                                   float(flow.net_present_value[0])))
+        return tuple(years)
 
     def simulate(self) -> CashFlow:
         """Return the cash flow of many outcomes. The same seed gives the same ones."""

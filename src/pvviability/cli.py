@@ -20,6 +20,7 @@ from .analysis import (
 from .conclusion import verdict_lines
 from .consumption import read_meter
 from .elevation import CopernicusSource, ElevationSource
+from .figures import price_years
 from .house import DERIVED, can_turn
 from .inputs import ON_FACE, in_words
 from .layout import check_fit
@@ -32,7 +33,6 @@ from .project import (
     save_project)
 from .rules import RuleError, load_rules
 from .tables import TableError
-from .value import follow_energy
 from .weather import (
     PVGIS_YEARS, Gap, HorizonError, HorizonSource, PvgisFile, PvgisSource, WeatherError,
     WeatherGapError, WeatherSource)
@@ -340,7 +340,7 @@ def write_production(project: Project, result: ProductionResult, path: Path) -> 
 
 def write_hours(a: Analysis, path: Path) -> None:
     """Save production, use, battery, grid and price for every step of the compared period."""
-    flows = follow_energy(a.project, a.period, a.rules)
+    flows = a.flows
     frame = a.period.frame
     table = pd.DataFrame({
         "time_local": [t.isoformat() for t in frame.index.tz_convert(a.period.timezone)],
@@ -397,6 +397,11 @@ def _verdict_report(a: Analysis) -> str:
               f"{years(flow.payback_years(discounted=True)):>14}",
               f"  {'Cost per kWh produced, panels only':<40}"
               f"{amount(a.solar_flow.cost_per_kwh[0], 2):>14}"]
+    if (table := price_years(a)) is not None:
+        lines += ["", text("chart_years")]
+        lines += ["  " + "".join(f"{cell:<26}" if i == 0 else f"{cell:>24}"
+                                 for i, cell in enumerate(row)).replace("\u00a0", " ")
+                  for row in (table[0], *table[1])]
     if (b := a.battery_flow) is not None:
         lines += ["The battery on its own",
                   f"  {'Net present value':<40}{amount(b.net_present_value[0]):>14}",

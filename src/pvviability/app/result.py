@@ -11,7 +11,7 @@ from ..analysis import Simulated
 from ..cli import write_hours, write_production
 from ..conclusion import verdict_lines
 from ..figures import (
-    ENERGY, GROUPS, data_sources, energy_numbers, key_numbers, spread_note)
+    ENERGY, GROUPS, data_sources, energy_numbers, key_numbers, price_years, spread_note)
 from ..jobs import Job
 from ..localtime import to_local
 from ..prices import PriceError
@@ -63,6 +63,7 @@ def show() -> None:
         st.write(f"**{t('cases')}**  \n" + t("cases_text", **{
             name: money(a.verdict.cases[name], a.project.finance.currency, s.language)
             for name in ("low", "high")}).replace("$", r"\$"))
+        _price_years(a)
         plot(t("chart_cash"), charts.cash_chart(a, s.language), t("chart_cash_note"))
         plot(t("chart_outcomes"), charts.outcome_chart(a, s.language), t("chart_outcomes_note"))
         plot(t("chart_effects"), charts.effect_chart(a, s.language), t("chart_effects_note"))
@@ -79,6 +80,16 @@ def show() -> None:
     with shade:
         _shade(a)
     _downloads(a)
+
+
+def _price_years(a) -> None:
+    """The result with the prices of each year on its own (DS-9)."""
+    years = price_years(a, st.session_state.language)
+    if years is not None:
+        header, rows = years
+        st.write(f"**{t('chart_years')}**")
+        st.caption(t("chart_years_note"))
+        st.table(pd.DataFrame(rows, columns=header).set_index(header[0]))
 
 
 def _energy(done: Simulated) -> None:

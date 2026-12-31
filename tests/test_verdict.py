@@ -1,3 +1,4 @@
+from itertools import cycle
 from dataclasses import replace
 import datetime as dt
 
@@ -29,7 +30,7 @@ class Weather:
     def fetch(self, location, first, last):
         Weather.calls += 1
         frames = [clear_sky(location, y) * [f, f, 1, 1]
-                  for y, f in zip(range(first, last + 1), (0.5, 0.45, 0.55))]
+                  for y, f in zip(range(first, last + 1), cycle((0.5, 0.45, 0.55)))]
         return WeatherData(pd.concat(frames), "Fake", "db", "2026-12-29T00:00:00+00:00")
 
 

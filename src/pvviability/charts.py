@@ -16,7 +16,6 @@ from .project import Project
 from .scene import sun_path
 from .shading import blocked_sky
 from .spread import monthly_spread
-from .value import follow_energy
 from .words import money, month_names, number, percent, short_months, text
 
 # Colours keep their meaning in every plot. Checked for colour blindness in this order.
@@ -87,7 +86,7 @@ def energy_chart(done: Simulated, language: str = "en", spread: str = "range") -
 
 def monthly_chart(a: Analysis, language: str = "en") -> Chart:
     """Solar power used and sold, and power bought, for each month (VI-7)."""
-    flows = follow_energy(a.project, a.period, a.rules, _long_term_scale(a))
+    flows = a.average_flows
     into = flows.charged.sum() + flows.from_grid.sum()
     solar = flows.charged.sum() / into if into else 1.0  # the rest of the battery is grid power
     local = a.period.frame.index.tz_convert(a.period.timezone)
@@ -109,7 +108,7 @@ def monthly_chart(a: Analysis, language: str = "en") -> Chart:
 
 def period_chart(a: Analysis, first: dt.date, days: int, language: str = "en") -> Chart:
     """Production, use, battery and price for a day or a week (VI-8)."""
-    flows = follow_energy(a.project, a.period, a.rules)
+    flows = a.flows
     frame = a.period.frame
     local = frame.index.tz_convert(a.period.timezone)
     start = pd.Timestamp(first, tz=a.period.timezone)
@@ -369,12 +368,6 @@ def compare_chart(analyses: list[Analysis], language: str = "en") -> Chart:
     figure.update_xaxes(title=f"{text('npv', language)}, {analyses[0].project.finance.currency}")
     table = pd.DataFrame({text("npv", language): base, "10%": low, "90%": high}, names).round(0)
     return _finish(figure, language, height=140 + 60 * len(names)), table
-
-
-def _long_term_scale(a: Analysis) -> float:
-    """Return the average year in the long record, compared with the matched period."""
-    matched = a.period.frame["production_kwh"].sum() / a.period.years
-    return float(a.simulated.production.yearly().mean() / matched)
 
 
 def _finish(figure: go.Figure, language: str, height: int = 380) -> go.Figure:

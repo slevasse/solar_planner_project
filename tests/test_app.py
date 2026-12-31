@@ -88,6 +88,9 @@ def test_a_new_swedish_project_starts_with_market_prices(app, monkeypatch):
     finish(app)
     assert not app.exception and asked[-1] == "elprisetjustnu"
     assert app.session_state.analysis.period.matched and not state_outdated(app)
+    # Three years of prices, each with a row of its own, and their average.
+    [years] = [x.value for x in app.table if text("price_year_spot") in x.value]
+    assert list(years.index) == ["2023", "2024", "2025", text("price_year_all")]
 
     # The site is down, and the user has never typed the price on the bill.
     monkeypatch.setattr(state, "make_sources", lambda p, c: sources(p, c, True))

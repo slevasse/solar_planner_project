@@ -2,6 +2,7 @@
 
 from .analysis import Analysis, Simulated
 from .spread import yearly_spread
+from .verdict import first_year
 from .weather import PVGIS_NAME
 from .words import Message, money, number, percent, text, translate
 
@@ -41,6 +42,27 @@ def key_numbers(a: Analysis, language: str = "en") -> dict[str, str]:
     if a.battery_flow is not None:
         numbers["battery"] = amount(a.battery_flow.net_present_value[0])
     return numbers
+
+
+def price_years(a: Analysis, language: str = "en") -> tuple[list[str], list[list[str]]] | None:
+    """Return a header and a row for each price year and their average (DS-9), as text.
+
+    None if there is only one year, so that there is nothing to compare.
+    """
+    years, currency = a.price_effects, a.project.finance.currency
+    if len(years) < 2:
+        return None
+
+    def row(name, spot, per_kwh, saving, value):
+        return [name, money(spot, currency, language, 2), money(per_kwh, currency, language, 2),
+                money(saving, currency, language), money(value, currency, language)]
+
+    header = [text(key, language) for key in (
+        "price_year_name", "price_year_spot", "price_year_worth", "number_saving", "npv")]
+    rows = [row(y.name, y.spot, y.per_kwh, y.saving, y.net_present_value) for y in years]
+    return header, [*rows, row(
+        text("price_year_all", language), float(a.period.frame["spot"].mean()),
+        *first_year(a.flow), float(a.flow.net_present_value[0]))]
 
 
 def energy_numbers(done: Simulated, language: str = "en") -> dict[str, str]:

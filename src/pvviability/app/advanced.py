@@ -61,8 +61,8 @@ def show() -> None:
         with st.expander(t(f"section_{name}")):
             _group(name, getattr(s.project, name))
     with st.expander(t("section_project")):
-        for name in ("country", "price_year"):
-            _field(name, f"field.{name}", {"country": str, "price_year": int}[name])
+        for name, kind in (("country", str), ("price_year", int), ("price_years", int)):
+            _field(name, f"field.{name}", kind)
 
 
 def _group(section: str, owner, path: str = "") -> None:

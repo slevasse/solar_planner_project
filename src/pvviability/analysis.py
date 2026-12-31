@@ -4,10 +4,12 @@ code all use analyse()."""
 import datetime as dt
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 import numpy as np
 import pandas as pd
 
+from .balance import Flows
 from .economics import CashFlow
 from .elevation import NEAR_CELL_M, NEAR_M, ElevationSource, Ground, ground_near
 from .house import with_house
@@ -16,8 +18,8 @@ from .prices import PriceSource
 from .production import ProductionResult, simulate
 from .project import Forest, Location, Obstacle, Project, ProjectError, Tree, check_project
 from .rules import Rules, load_rules
-from .value import YearlyValue, yearly_value
-from .verdict import Scenario, Verdict, judge
+from .value import YearlyValue, follow_energy, yearly_value
+from .verdict import PriceYear, Scenario, Verdict, judge
 from .weather import (
     Gap, HorizonData, HorizonError, HorizonSource, WeatherData, WeatherError, WeatherSource, fill_gaps)
 from .words import Message
@@ -70,10 +72,23 @@ class Analysis:
     battery_flow: CashFlow | None  # what the battery adds
     verdict: Verdict
     warnings: tuple[str, ...]
+    price_effects: tuple[PriceYear, ...] = ()  # one for each year with market prices
 
     @property
     def project(self) -> Project:
         return self.simulated.project
+
+    @cached_property
+    def flows(self) -> Flows:
+        """The energy in every step of the matched period. Kept, as a battery takes a second."""
+        return follow_energy(self.project, self.period, self.rules)
+
+    @cached_property
+    def average_flows(self) -> Flows:
+        """The same with the sun of an average year in the long record."""
+        matched = self.period.frame["production_kwh"].sum() / self.period.years
+        scale = float(self.simulated.production.yearly().mean() / matched)
+        return follow_energy(self.project, self.period, self.rules, scale)
 
 
 def no_progress(share: float, step: str) -> None:
@@ -137,7 +152,7 @@ def analyse(project: Project, sources: Sources, years: tuple[int, int],
     value = yearly_value(project, period, rules, scenario.weather_years.mean())
     progress(1.0, "done")
     return Analysis(done, period, rules, value, flow, solar_flow, battery_flow, verdict,
-                    tuple(warnings))
+                    tuple(warnings), scenario.price_effects())
 
 
 def tree_growth(project: Project, weather: pd.DataFrame,

@@ -8,7 +8,7 @@ from . import charts
 from .analysis import Analysis, Simulated
 from .conclusion import verdict_lines
 from .figures import (
-    ENERGY, GROUPS, data_sources, energy_numbers, key_numbers, spread_note)
+    ENERGY, GROUPS, data_sources, energy_numbers, key_numbers, price_years, spread_note)
 from .inputs import all_inputs
 from .words import text, translate
 
@@ -123,6 +123,10 @@ def _design(a: Analysis, language: str, t, drawn: _Charts, spread: str) -> list[
     parts += [f"<h3>{t('key_numbers')}</h3>", _table([], [
         [t(f"number_{name}"), escape(numbers[name])]
         for group in GROUPS.values() for name in group if name in numbers])]
+    if (years := price_years(a, language)) is not None:
+        header, rows = years
+        parts += [f"<h3>{t('chart_years')}</h3><p class='note'>{t('chart_years_note')}</p>",
+                  _table([escape(h) for h in header], [[escape(c) for c in r] for r in rows])]
     parts += [drawn.draw(t("chart_production"),
                          charts.production_chart(a.simulated, language, spread)),
               f"<p class='note'>{escape(spread_note(a.simulated, spread, language))}</p>"]

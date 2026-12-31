@@ -66,8 +66,8 @@ def all_inputs(project: Project, rules: Rules | None = None, language: str = "en
         return text(key, language, **values)
 
     rows = [_row(project, t("section_project"), "project", name, rules, language)
-            for name in ("country", "price_year", "horizon_deg", "horizon_km")
-            if not (name in ("country", "price_year") and project.goal == "energy")
+            for name in ("country", "price_year", "price_years", "horizon_deg", "horizon_km")
+            if not (name in ("country", "price_year", "price_years") and project.goal == "energy")
             # The distance says nothing about heights that the user wrote.
             and not (name == "horizon_km" and project.horizon_deg is not None
                      and project.source_of("horizon_deg") == "user")]
