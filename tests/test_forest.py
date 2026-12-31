@@ -18,7 +18,7 @@ from pvviability.inputs import all_inputs
 from pvviability.production import simulate
 from pvviability.project import (
     Building, Forest, Location, Project, ProjectError, Surface, check_project, load_project,
-    monthly_transparency, save_project)
+    monthly_transparency, save_project, with_value)
 from pvviability.scene import forest_mesh, forest_shadow, forest_shadows, obstacle_mesh, sun_position
 from pvviability.scene_figure import preview_figure
 from pvviability.shading import (
@@ -457,3 +457,24 @@ def test_a_forest_without_any_trees_left_is_refused_and_breaks_nothing(ground):
         check_project(site(bare))
     assert len(forest_mesh(bare, ground).triangles) == 0
     preview_figure(site(bare), pd.Timestamp("2026-06-21 12:00", tz="Europe/Paris"), ground=ground)
+
+
+def test_a_forest_from_before_says_that_its_light_changed(tmp_path):
+    f = tmp_path / "p.json"
+    save_project(site(WOOD), f)
+    raw = json.loads(f.read_text())
+    del raw["sources"]["obstacles[0].light_after_10m_pct"], raw["obstacles"][0]["light_after_10m_pct"]
+    raw["obstacles"][0]["transparency_pct"] = 30
+    f.write_text(json.dumps(raw))
+    project = load_project(f)
+    [warning] = [w for w in check_project(project) if getattr(w, "key", "") == "warn_forest_light"]
+    assert "30%" in warning and "74%" in warning and project.obstacles[0].name in warning
+    # It is still there after saving, until the user gives a value.
+    save_project(project, f)
+    assert warning in check_project(load_project(f))
+    decided = with_value(project, "obstacles[0].light_after_10m_pct", 70.0)
+    assert not [w for w in check_project(decided) if getattr(w, "key", "") == "warn_forest_light"]
+    # Nothing is said about a forest without a value of its own.
+    raw["obstacles"][0]["transparency_pct"] = None
+    f.write_text(json.dumps(raw))
+    assert not [w for w in check_project(load_project(f)) if "30%" in w or "fades" in w]

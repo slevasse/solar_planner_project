@@ -15,8 +15,8 @@ from ..tables import TableError, read_table
 from ..words import number, translate
 from . import roof
 from .state import (
-    bound, calculate, choose_place, edit, energy_only, explain, harmless, in_sweden, label_of, missing,
-    needs_bill_price, place_changed, price_choice, project_input, t, with_file)
+    bound, calculate, choose_place, choose_prices, edit, energy_only, explain, harmless, in_sweden, label_of,
+    missing, needs_bill_price, place_changed, price_choice, project_input, t, with_file)
 
 STEPS = ("place", "roof", "size", "use", "cost")
 ENERGY_STEPS = STEPS[:3]
@@ -162,26 +162,30 @@ def _use() -> None:
     if price_choice() == "bill":
         st.button(t("use_market_prices"), type="tertiary", on_click=_to_market_prices)
     else:
-        st.caption(t(f"prices_now_{price_choice()}"))
+        if price_choice() != "file" or s.settings.price_file is not None:
+            st.caption(t(f"prices_now_{price_choice()}"))
+        else:
+            st.warning(t("price_file_needed"))
+            st.button(t("choose_price_file"), on_click=_to_sources)
         if price_choice() != "file":
             zone = s.project.tariff.zone
             options = list(dict.fromkeys([*ZONES, *([zone] if zone else [])]))
             project_input(st.selectbox, "tariff.zone", t("field.tariff.zone"), options=options,
                           help=t("zone_guess") if s.project.source_of("tariff.zone") != "user"
                           else None)
-        st.button(t("use_bill_price"), type="tertiary", on_click=_choose_prices, args=("bill",))
+        st.button(t("use_bill_price"), type="tertiary", on_click=choose_prices, args=("bill",))
     project_input(st.number_input, "tariff.grid_fee_per_kwh", t("grid_fee"), decimal=True,
                   min_value=0.0, step=0.01, format="%.3f")
 
 
-def _choose_prices(source: str) -> None:
-    st.session_state.settings.prices = source
-
-
 def _to_market_prices() -> None:
     if in_sweden(st.session_state.project):
-        _choose_prices("elprisetjustnu")
+        choose_prices("elprisetjustnu")
         return
+    _to_sources()
+
+
+def _to_sources() -> None:
     st.session_state.page, st.session_state.show_sources = "advanced", True
 
 

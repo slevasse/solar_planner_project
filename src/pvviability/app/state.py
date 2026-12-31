@@ -23,7 +23,7 @@ from ..open_meteo import OpenMeteoSource
 from ..places import likely_zone
 from ..prices import TOKEN_VARIABLE, ElprisetPrices, EntsoePrices, read_prices
 from ..project import (
-    Finance, Household, Location, Project, Surface, value_of, with_value)
+    PRICE_SOURCES, Finance, Household, Location, Project, Surface, value_of, with_value)
 from ..rules import RuleError, load_rules
 from ..storage import LocalStore
 from ..weather import PVGIS_YEARS, PvgisFile, PvgisSource, WeatherError
@@ -104,7 +104,8 @@ def open_project(project: Project, file: Path | None = None) -> None:
                       finance=project.finance or Finance(None))
     s.project, s.step, s.selected, s.old_heights = project, 0, None, None
     s.created, s.created_note = {}, None
-    s.start_prices = _start_prices([project])
+    # The project knows where its prices came from, so that it gives the same result again.
+    s.settings.prices, s.start_prices = "", _start_prices([project])
     s.opened += 1  # gives every widget a new key, so no old value survives
     s.analysis = s.analysed_for = s.failure = None
 
@@ -221,6 +222,7 @@ def missing() -> list[str]:
         "tilt": any(s.tilt_deg is None for s in needed),
         "size": any(s.panel_count is None and s.kwp is None for s in project.surfaces),
         "use": use.yearly_kwh is None and use.meter is None,
+        "price_file": price_choice() == "file" and st.session_state.settings.price_file is None,
         "price": project.tariff.energy_price_per_kwh is None and needs_bill_price(),
         "vat": project.country == "other" and project.tariff.vat_pct is None,
         "cost": money.installed_cost is None}
@@ -310,7 +312,14 @@ def with_horizon(project: Project) -> Project:
 
 
 def _start_prices(projects) -> str:
-    """Projects that came with a price from the bill keep using it."""
+    """Return the source that saved projects came with, or an empty text if they had none.
+
+    Files from before that was saved keep using a price from the bill. Projects with different
+    sources are compared with market prices if any of them uses those.
+    """
+    own = [p.price_source for p in projects if p.price_source]
+    if own:
+        return min(own, key=PRICE_SOURCES.index)
     return "bill" if all(p.tariff.energy_price_per_kwh is not None for p in projects) else ""
 
 
@@ -332,6 +341,20 @@ def price_choice(projects: list[Project] = ()) -> str:
     if start:
         return start
     return "elprisetjustnu" if all(map(in_sweden, projects or [s.project])) else "bill"
+
+
+def choose_prices(source: str) -> None:
+    """Take prices from here. Market prices need the sunlight of the same hours."""
+    s = st.session_state
+    s.settings.prices = source
+    if source != "bill":
+        s.settings.recent = True
+
+
+def to_save() -> Project:
+    """Return the project as it is saved: with the source of its prices."""
+    project = st.session_state.project
+    return project if energy_only() else replace(project, price_source=price_choice())
 
 
 def settings_now(projects: list[Project] = ()) -> Settings:

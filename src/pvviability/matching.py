@@ -19,11 +19,13 @@ from .prices import PriceSource, typical_prices
 from .production import simulate
 from .project import Project, ProjectError
 from .rules import Rules
-from .weather import WeatherSource, fill_period
+from .weather import (
+    MAX_INTERPOLATED_HOURS, RecentError, WeatherError, WeatherGapError, WeatherSource, fill_period)
 from .words import Message
 
 VALUE_YEARS = 3  # weather years to use when there is no matched period
 MAX_PRICE_GAP_HOURS = 3
+MAX_RECENT_GAP_HOURS = 48  # in the sun of the matched period
 LONGEST_PRICE = pd.Timedelta(hours=1)
 WEEKS = pd.Timedelta(weeks=52)
 
@@ -78,7 +80,8 @@ def vat_share(project: Project, rules: Rules | None) -> float:
 
 def build_period(project: Project, long_term: pd.DataFrame, rules: Rules | None,
                  recent: WeatherSource | None = None, market: PriceSource | None = None,
-                 price_file: pd.Series | None = None, ground: Ground = Ground()) -> Period:
+                 price_file: pd.Series | None = None, ground: Ground = Ground(),
+                 accept_gaps: bool = False) -> Period:
     """Match production, use and prices.
 
     long_term is the filled weather record. recent supplies the sun of the matched period.
@@ -97,8 +100,7 @@ def build_period(project: Project, long_term: pd.DataFrame, rules: Rules | None,
                  market.first if market is not None else None)
         starts, end = _span(project, zone, first)
         start = starts[0]
-        data = recent.fetch(project.location, start.year, (end - pd.Timedelta(hours=1)).year)
-        weather, _ = fill_period(data.frame, start, end)
+        data, weather, gaps = _recent_weather(project, recent, start, end, zone, accept_gaps)
         sources = (Message("source_recent", source=data.source, database=data.database,
                            date=data.downloaded_at[:10]),)
 
@@ -107,6 +109,8 @@ def build_period(project: Project, long_term: pd.DataFrame, rules: Rules | None,
     production = production.set_axis(hours)
     temperature = weather["temp_air"].set_axis(hours)
     notes = []
+    if recent is not None and gaps:
+        notes.append(Message("note_recent_gaps", hours=str(sum(g.hours for g in gaps))))
     frame = pd.DataFrame({"production_kwh": production})
     if "cloud_pct" in weather:
         frame["cloud_pct"] = weather["cloud_pct"].to_numpy()
@@ -152,6 +156,27 @@ def build_period(project: Project, long_term: pd.DataFrame, rules: Rules | None,
     matched = prices is not None and (meter is None or measured is not None)
     return Period(frame, step / 60, zone, matched, tuple(notes), sources, weather,
                   starts if prices is not None else ())
+
+
+def _recent_weather(project, source, start, end, zone, accept_gaps):
+    """Return the sun of the matched period, and the gaps that were filled.
+
+    A few hours can be filled from the days around. A year that is not over, or a hole of days,
+    must not be made up, since the prices would then belong to another sun.
+    """
+    try:
+        data = source.fetch(project.location, start.year, (end - pd.Timedelta(hours=1)).year)
+        weather, gaps = fill_period(data.frame, start, end, accept_long=True, from_days=True)
+    except WeatherError as e:
+        raise RecentError(Message("error_recent", reason=e)) from e
+    if longest := [g for g in gaps if g.hours > MAX_RECENT_GAP_HOURS]:
+        raise RecentError(Message(
+            "error_recent_year", hours=str(sum(g.hours for g in longest)),
+            start=f"{longest[0].start.tz_convert(zone):%Y-%m-%d}"))
+    long = tuple(g for g in gaps if g.hours > MAX_INTERPOLATED_HOURS)
+    if long and not accept_gaps:
+        raise WeatherGapError(long)
+    return data, weather, gaps
 
 
 def _last_years(weather: pd.DataFrame, count: int) -> pd.DataFrame:

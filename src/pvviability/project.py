@@ -14,7 +14,9 @@ from pathlib import Path
 
 from .words import Message
 
-SOURCES = ("user", "default", "data service", "house")  # house: follows from the house parts
+# house: follows from the house parts. converted: the user's own, from a file with an older meaning
+SOURCES = ("user", "default", "data service", "house", "converted")
+PRICE_SOURCES = ("elprisetjustnu", "entsoe", "file", "bill")
 LEAF_MONTHS = range(5, 11)  # May to October
 
 
@@ -331,6 +333,7 @@ class Project:
     country: str = "SE"  # whose tax rules apply. "other" means the user enters them
     price_year: int = 2025  # the last year whose sun, use and prices are compared hour by hour
     price_years: int = 3    # how many years that is, up to and including price_year
+    price_source: str = ""  # one of PRICE_SOURCES, or empty when nothing was chosen
     household: Household | None = None
     battery: Battery | None = None
     tariff: Tariff = Tariff()
@@ -485,7 +488,7 @@ def load_project(path: Path) -> Project:
                     for i, part in enumerate(raw.get("house", []))),
         horizon_deg=_tuples(raw.get("horizon_deg")),
         **{name: raw[name] for name in ("goal", "country", "price_year", "price_years",
-                                        "horizon_km") if name in raw},
+                                        "price_source", "horizon_km") if name in raw},
         **sections)
     project.sources.update(_read_sources(raw, _source_fields(project)))
     return project
@@ -501,9 +504,21 @@ def _renew_forests(raw) -> None:
         if "transparency_pct" in forest:
             old = forest.pop("transparency_pct")
             forest.setdefault("light_after_10m_pct", _by_10_m(old))
+            key = f"obstacles[{i}]."
+            if old is not None and not (isinstance(sources, dict)
+                                        and key + "transparency_pct" in sources):
+                sources = raw.setdefault("sources", {})
+                if isinstance(sources, dict):
+                    sources[key + "light_after_10m_pct"] = "converted"
         if isinstance(sources, dict) and (
                 source := sources.pop(f"obstacles[{i}].transparency_pct", None)):
             sources.setdefault(f"obstacles[{i}].light_after_10m_pct", source)
+
+
+def _span_of(values: list[int]) -> str:
+    """Write one value, or the lowest and the highest."""
+    low, high = min(values), max(values)
+    return f"{low}%" if low == high else f"{low}–{high}%"
 
 
 def _by_10_m(pct):
@@ -577,8 +592,16 @@ def check_project(project: Project) -> list[str]:
                 needed_width=round(fit.needed_width_m, 1),
                 needed_length=round(fit.needed_length_m, 1), width=float(s.roof_width_m),
                 length=float(s.roof_length_m), most=fit.most_panels))
-    for obstacle in project.obstacles:
+    for i, obstacle in enumerate(project.obstacles):
         _check_obstacle(obstacle)
+        key = f"obstacles[{i}].light_after_10m_pct"
+        if isinstance(obstacle, Forest) and project.source_of(key) == "converted":
+            now = obstacle.light_after_10m_pct
+            now = now if isinstance(now, tuple) else (now,)
+            old = [round(100 * (p / 100) ** (OLD_FOREST_M / 10)) for p in now]
+            warnings.append(Message(
+                "warn_forest_light", name=obstacle.name, old=_span_of(old),
+                new=_span_of([round(p) for p in now])))
     warnings += panels_in_obstacles(project)
     if project.horizon_deg is not None:
         if not isinstance(project.horizon_deg, tuple) or not project.horizon_deg:
@@ -596,6 +619,8 @@ def _check_money(project: Project) -> list[str]:
         raise ProjectError(f"country must be one of: {', '.join(COUNTRIES)}.")
     _check_whole("price_year", project.price_year, 1983, 2100)
     _check_whole("price_years", project.price_years, 1, 10)
+    if project.price_source not in ("", *PRICE_SOURCES):
+        raise ProjectError(f"price_source must be one of: {', '.join(PRICE_SOURCES)}.")
     warnings = []
     if project.household is not None:
         warnings += _check_household(project)

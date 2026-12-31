@@ -56,6 +56,10 @@ class Gap:
     hours: int
 
 
+class RecentError(WeatherError):
+    """There is no sunlight for the period that is compared with prices and use."""
+
+
 class HorizonError(WeatherError):
     """The terrain could not be downloaded. The rest can go on without it."""
 
@@ -238,11 +242,13 @@ def fill_gaps(frame: pd.DataFrame, start_year: int, end_year: int,
 
 
 def fill_period(frame: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp,
-                accept_long: bool = False) -> tuple[pd.DataFrame, tuple[Gap, ...]]:
+                accept_long: bool = False,
+                from_days: bool = False) -> tuple[pd.DataFrame, tuple[Gap, ...]]:
     """Return a frame with every hour from start until end, and the gaps that were filled.
 
     Gaps of up to 3 hours are interpolated. Longer ones raise WeatherGapError unless
-    accept_long is set, and then get the average for the same date and hour in other years.
+    accept_long is set, and then get the average for the same date and hour in other years. With
+    from_days, they are read in between the same hour of the days before and after.
     """
     hours = pd.date_range(start, end, freq="h", inclusive="left")
     in_period = frame[frame.index.floor("h").isin(hours)]
@@ -273,7 +279,9 @@ def fill_period(frame: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp,
 
     filled = full
     if is_long.any():
-        average = full.groupby([index.month, index.day, index.hour]).transform("mean")
+        average = (full.groupby(index.hour).transform(
+            lambda values: values.interpolate(limit_direction="both")) if from_days else
+            full.groupby([index.month, index.day, index.hour]).transform("mean"))
         filled = full.where(~is_long, full.fillna(average))
         if filled[is_long].isna().any(axis=None):
             raise WeatherError(Message("error_gap_unfilled"))

@@ -18,7 +18,7 @@ from ..prices import (
 from ..weather import PVGIS_YEARS
 from ..words import translate
 from .state import (
-    bound, cache_dir, edit, energy_only, explain, harmless, label_of, missing, price_choice, read_numbers,
+    bound, cache_dir, choose_prices, edit, energy_only, explain, harmless, label_of, missing, price_choice, read_numbers,
     rules_for,    setting, t, token_of)
 
 ELSEWHERE = ("name", "meter", "peak_fees", "part", "face")  # shown in another way or on another page
@@ -269,7 +269,7 @@ def _data_sources() -> None:
     setting(st.checkbox, "recent", t("use_recent"))
     chosen = price_choice()
     bound(st.radio, "setting.prices", t("prices_from"), chosen,
-          lambda new: setattr(s.settings, "prices", new),
+          choose_prices,
           options=["elprisetjustnu", "entsoe", "file", "bill"],
           format_func=label_of("prices_{}".format))
     if chosen in ("elprisetjustnu", "entsoe"):

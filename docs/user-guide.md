@@ -28,7 +28,7 @@ The five steps under **Your home** ask for what the tool cannot know. **Calculat
 - **Place:** search for the address, click the map or type coordinates.
 - **Roof:** draw the house on the map, as described below. If you do not want to draw, choose a direction and a pitch from the pictures instead.
 - **Size:** for each side of the roof, enter the number of panels, or press **Fill** to use the whole side. The tool checks that they fit, and compares them with the main fuse.
-- **Electricity:** enter the yearly use from the bill, or load a file with measured values from your grid company. If you heat with electricity, say so: it matters a lot, because heating is needed when the sun is weak. If you do not know your contract type, the tool uses the monthly average price. In Sweden, the hourly market prices come from elprisetjustnu.se, without an account. Choose the price on your bill instead if you prefer that.
+- **Electricity:** enter the yearly use from the bill, or load a file with measured values from your grid company. If you heat with electricity, say so: it matters a lot, because heating is needed when the sun is weak. If you do not know your contract type, the tool uses the monthly average price. In Sweden, the hourly market prices come from elprisetjustnu.se, without an account. Choose the price on your bill instead if you prefer that. The project remembers your choice, but a price file has to be loaded again each time.
 - **Cost:** enter prices with VAT and before deductions. The tool subtracts the Swedish green technology deduction itself. Remember costs outside the quote, such as roof repairs.
 
 ### Draw the house
@@ -54,7 +54,7 @@ Beside the map, choose a distance from 50 to 500 m. The outlines come from OpenS
 
 What you have drawn already is not created twice, and a building or forest that you moved does not come back at its old place. A building that would cover your house is not created. This happens when OpenStreetMap has one outline for a whole row of houses. If a part beside yours is higher than your roof, draw that part. If you do not like the outcome, one button removes all created buildings, and another all created forests.
 
-A forest is one object: an outline, a height above the ground that its top follows, and how fast the light fades in it. The deeper the light has to go through the trees, the less is left. Without a value of your own, 10 m of trees let through 45% of the light with leaves, 78% without, and 32% for evergreens. After 40 m, that is 4, 37 and 1%. So a thin strip of trees gives a light shade, and a deep forest nearly a full one. On the map and in 3D, the shadow gets darker in steps. Draw single trees where one tree matters. Around the house that you drew, 5 m always stay free of forest, also when you draw or move the house later. If panels end up inside a building or a forest, the page says so.
+A forest is one object: an outline, a height above the ground that its top follows, and how fast the light fades in it. The deeper the light has to go through the trees, the less is left. Without a value of your own, 10 m of trees let through 45% of the light with leaves, 78% without, and 32% for evergreens. After 40 m, that is 4, 37 and 1%. So a thin strip of trees gives a light shade, and a deep forest nearly a full one. If you gave a forest your own value in an older version, the result page shows how it was converted, so check it. On the map and in 3D, the shadow gets darker in steps. Draw single trees where one tree matters. Around the house that you drew, 5 m always stay free of forest, also when you draw or move the house later. If panels end up inside a building or a forest, the page says so.
 
 ### The ground
 
@@ -84,7 +84,7 @@ The tab **Panels** shows how much electricity each panel gives in an average yea
 
 ### Several price years
 
-With market prices, the result is the average of three years, each with its own sun and prices. The table under **Money** shows the result with the prices of each year. If the years differ much, your result depends much on what electricity will cost. Under **Advanced settings**, **Project**, you can choose another last year and from 1 to 10 years. elprisetjustnu.se has prices from November 2022, so 2023 is its first full year.
+With market prices, the result is the average of three years, each with its own sun and prices. The table under **Money** shows the result with the prices of each year. If the years differ much, your result depends much on what electricity will cost. Under **Advanced settings**, **Project**, you can choose another last year and from 1 to 10 years. elprisetjustnu.se has prices from November 2022, so 2023 is its first full year. A year that is not over yet cannot be used.
 
 ## Shade
 

@@ -134,7 +134,7 @@ def analyse(project: Project, sources: Sources, years: tuple[int, int],
 
     progress(0.55, "matching")
     period = build_period(project, done.frame, rules, sources.recent, sources.market,
-                          sources.price_file, done.ground)
+                          sources.price_file, done.ground, accept_gaps)
     progress(0.7, "economics")
     growth = tree_growth(project, done.frame, done.ground)
     scenario = Scenario(project, period, done.production, rules, growth)

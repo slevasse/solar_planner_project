@@ -1081,3 +1081,118 @@ def test_names_cannot_load_pictures_from_the_web(app):
         visit(app, page)
         labels = [w.label for kind in (app.number_input, app.checkbox, app.button, app.expander) for w in kind]
         assert not app.exception and "![" not in shown(app) + " ".join(labels), page
+
+
+def with_market(monkeypatch, recent=None):
+    """Use made-up market prices, and return the list of price sources that are asked for."""
+    asked = []
+
+    def sources(project, settings):
+        asked.append(settings.prices)
+        market = Market() if settings.prices == "elprisetjustnu" else None
+        sun = (recent or Weather()) if settings.recent else None
+        return Sources(Weather(), recent=sun, market=market)
+
+    from pvviability.app import compare
+
+    for page in (state, compare):  # which has its own name for it
+        monkeypatch.setattr(page, "make_sources", sources)
+    return asked
+
+
+def test_a_saved_project_keeps_its_source_of_prices(app, monkeypatch):
+    asked = with_market(monkeypatch)
+    fill_in(app)  # with a price from the bill, which a fixed contract needs anyway
+    app.session_state.step = 3
+    app.run()
+    field(app, text("contract")).set_value("fixed").run()
+    press(app, text("use_market_prices"))
+    press(app, text("save"))
+    press(app, text("duplicate"))
+    press(app, text("use_bill_price"))
+    press(app, text("save"))
+
+    for name, expected in (("My home", "elprisetjustnu"), ("My home (copy)", "bill")):
+        field(app, text("open_saved")).set_value(name).run()
+        press(app, text("open"))
+        visit(app, "setup")
+        press(app, text("calculate"))
+        finish(app)
+        assert not app.exception and asked[-1] == expected
+    # The two are compared with one source, and the page says which.
+    visit(app, "compare")
+    app.multiselect[0].set_value(["My home", "My home (copy)"]).run()
+    press(app, text("calculate"))
+    app.session_state.compare_job.wait(60)
+    app.run()
+    assert set(asked[-2:]) == {"elprisetjustnu"}
+    assert text("compare_prices", source=text("prices_elprisetjustnu")) in shown(app)
+
+
+@pytest.mark.parametrize("message", [
+    "Open-Meteo refused the request: Daily API request limit exceeded.",
+    Message("error_open_meteo")])
+def test_without_recent_sunlight_the_price_on_the_bill_is_offered(app, monkeypatch, message):
+    from pvviability.weather import WeatherError
+
+    class Refuses:
+        def fetch(self, *args):
+            raise WeatherError(message)
+
+    asked = with_market(monkeypatch, Refuses())
+    fill_in(app)
+    app.session_state.settings.prices = "elprisetjustnu"
+    press(app, text("calculate"))
+    finish(app)
+    assert str(message) in shown(app)
+    press(app, text("skip_recent"))
+    finish(app)
+    assert app.session_state.analysis is not None and asked[-1] == "bill"
+
+    # Back to market prices: they need that sunlight, so it is asked for again.
+    visit(app, "setup")
+    app.session_state.step = 3
+    app.run()
+    press(app, text("use_market_prices"))
+    assert app.session_state.settings.recent
+    # Someone who turns it off is told, and can go on either way.
+    app.session_state.settings.recent = False
+    press(app, text("calculate"))
+    finish(app)
+    assert text("error_same_period") in shown(app)
+    press(app, text("use_bill_price"))
+    finish(app)
+    assert app.session_state.analysis is not None and asked[-1] == "bill"
+
+
+def test_a_year_without_all_its_sunlight_offers_the_year_before(app, monkeypatch):
+    class UntilNow(Weather):
+        def fetch(self, location, first, last):
+            data = super().fetch(location, first, last)
+            return replace(data, frame=data.frame[data.frame.index < "2026-12-20"])
+
+    with_market(monkeypatch, UntilNow())
+    fill_in(app)
+    app.session_state.settings.prices = "elprisetjustnu"
+    app.session_state.project = replace(app.session_state.project, price_year=2026)
+    press(app, text("calculate"))
+    finish(app)
+    assert "2026-12-20" in shown(app)
+    assert text("fill_gaps") not in [b.label for b in app.button]
+    press(app, text("use_year_before", year=2025))
+    finish(app)
+    assert app.session_state.project.price_year == 2025
+    assert app.session_state.analysis.price_effects[-1].name == "2025"
+
+
+def test_a_price_file_that_is_not_there_is_asked_for(app):
+    fill_in(app)
+    app.session_state.settings.prices = "file"
+    app.session_state.step = 3
+    app.run()
+    assert text("prices_now_file") not in shown(app)
+    assert text("missing_price_file") in shown(app)
+    assert [b for b in app.button if b.label == text("calculate")][0].disabled
+    app.session_state.settings.price_file = b"time,price\n"
+    app.run()
+    assert text("prices_now_file") in shown(app) and text("missing_price_file") not in shown(app)

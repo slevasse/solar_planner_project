@@ -48,6 +48,8 @@ def show() -> None:
         t(a.verdict.kind), *(numbers[name].get(n, "–") for group in GROUPS.values()
                              for n in group)] for name, a in s.compared.items()},
         [t("verdict"), *(t(f"number_{n}") for group in GROUPS.values() for n in group)])
+    if s.get("compared_prices"):
+        st.caption(t("compare_prices", source=t(f"prices_{s.compared_prices}")))
     st.table(table.replace(r"\$", r"\\$", regex=True))
     plot(t("npv"), charts.compare_chart(analyses, s.language), t("compare_range"))
     st.caption(t("compare_nothing"))
@@ -81,6 +83,7 @@ def _start(names: list[str]) -> None:
                 (settings.first_year, settings.last_year), settings.accept_gaps, progress=part)
         return results
 
+    s.compared_prices = settings.prices
     s.compared, s.compare_error, s.compare_job = {}, None, Job(work)
 
 

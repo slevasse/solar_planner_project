@@ -8,7 +8,7 @@ import streamlit as st
 from pvviability.app import advanced, compare, folders, help, result, setup, site
 from pvviability.app.state import (
     PAGES, bound, explain, go_to, label_of, new_project, open_project, start_session, store, t,
-    use_folder, with_file)
+    to_save, use_folder, with_file)
 from pvviability.project import ProjectError, load_project, save_project
 from pvviability.storage import FileExists, duplicate
 from pvviability.words import LANGUAGES
@@ -77,7 +77,7 @@ def _projects() -> None:
             _folder("open_folder")
     st.button(t("new_project"), width="stretch",
               on_click=lambda: open_project(new_project(t("my_home"))))
-    st.download_button(t("download_project"), partial(_as_file, s.project),
+    st.download_button(t("download_project"), partial(_as_file, to_save()),
                        f"{s.project.name or 'project'}.json", "application/json",
                        width="stretch")
     with st.expander(t("upload_project")):
@@ -103,7 +103,7 @@ def _save(filename: str | None = None, replace_file: bool = False) -> None:
     elif filename is None and (old := saved.file_of(s.project.name)) is not None:
         filename = old.name  # another project has this name, so ask first
     try:
-        s.file = saved.save(s.project, filename, replace_file)
+        s.file = saved.save(to_save(), filename, replace_file)
         s.save_note = t("saved_as", file=str(s.file)) if folders.own_computer() else t("saved")
     except FileExists as e:
         s.save_failed, s.save_again = explain(e), filename

@@ -368,6 +368,11 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | F33 | Svenska kraftnät has spot prices in its new data service, without a token and under CC BY 4.0, but they stop on 1 July 2026 | From 2020, in EUR only. For SE3, 214 hours of 2025 are missing. In the 8546 hours of 2025 that both have, 99.3% agree with elprisetjustnu.se within 0.02 EUR/MWh. The service says that it is working on the problem | Open: not suitable as the main source now |
 | F34 | One price year is a fragile basis for the value of solar power | Average price weighted by the sun on a south roof in Stockholm, in 2023, 2024 and 2025: SE3 51, 29 and 34 öre per kWh, SE1 41, 23 and 14, SE4 66, 40 and 43. The tool uses only 2025. An average price for every hour of the year gives nearly the same value (39 instead of 38 öre in SE3), but leaves only 1.8% of the solar energy in hours with a negative price instead of 9.5%, and makes the daily price swings 14% smaller | Fixed in Task 51 |
 | F35 | elprisetjustnu.se gives one step a wrong end on the day that the clock is set back | Four quarters of 2025 came twice when the ends were used. All starts from 1 November 2022 to 30 December 2026 are right, checked for SE3 | Fixed in Task 50: only the starts are used |
+| F36 | A price site that never answers keeps the user waiting for about 4 minutes, and Cancel does not help | Simulated by the reviewer. Each try waits 60 seconds | Open, small |
+| F37 | The error for a price file that is too short does not say that an earlier last year would work | Seen with a file from January 2024 to February 2025 | Open, small |
+| F38 | A price file with a hole in an earlier year stops the calculation instead of using fewer years | The error is clear and names the day | Open, small |
+| F39 | A project without a price zone can be calculated with market prices, and then fails with a clear error | The zone follows from the place, so it is empty only outside Sweden or if the user removes it | Open, small |
+| F40 | The page Compare offers no way around when prices cannot be had | It shows the error | Open, small |
 
 ### 30 December 2026: planning step 6
 
@@ -542,6 +547,17 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D265 | The scale for shade ends at 5, 10, 20, 30, 50 or 100%, whichever the most shaded panel of all surfaces needs. The report uses one scale for all designs in it | With fixed steps, most results have the same scale, also when they are opened one after the other | Developer |
 | D266 | The weakest panel is named in one sentence. When all panels are within 2% of each other, the sentence says that | The answer to the question comes first, and the numbers after it | Developer |
 | D267 | The energy of each panel is calculated in every run | It adds 0.2 seconds for 20 panels and 0.8 seconds for 80 panels over 19 years, and no memory | Developer |
+
+### 31 December 2026: the independent review of step 7
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D268 | The project file keeps the source of its prices. Opening a project uses that source, and the command line does so too. This replaces the rule in D252 that the choice belongs to the session. Files from before still follow D252 | Found by the review: a project with a fixed contract was calculated with market prices, and after saving and opening with the price on the bill. The verdict changed from marginal to worth it without a word | Developer |
+| D269 | Projects with different price sources are compared with one, market prices first, and the page names it | Otherwise a comparison would show the difference between the prices and not between the designs | Developer |
+| D270 | Whatever goes wrong with the sunlight of the compared years, the price on the bill is offered. Choosing market prices turns that sunlight on again | Only a lost connection had a way around. A refusal, such as too many requests, had none | Developer |
+| D271 | In the compared years, a hole of more than 48 hours stops the calculation, and the page offers the last full year. Shorter ones are filled on request from the days around, and a note says so | The button to fill gaps did nothing there. A year that is not over must not get sun from other years, because its prices belong to its own sun | Developer |
+| D272 | A price file that is chosen but not loaded counts as missing | The page said that the prices came from the file, while the result used the bill | Developer |
+| D273 | A forest with a value of its own from an older file gives a warning with the old and the new value, until the user enters one | The light can differ much from before in forests that are much thinner or deeper than 40 m. The change is meant, but must be seen | Developer |
 
 ## Waiting for the owner
 

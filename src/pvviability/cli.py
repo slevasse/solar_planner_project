@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None, source: WeatherSource | None = None,
     except WeatherGapError as e:
         print("Error: the weather data has long gaps. The longest, in local time:",
               *_longest(e.gaps, project),
-              "Add --accept-gaps to fill them with the average of other years.",
+              "Add --accept-gaps to fill them with estimates from other years or the days around.",
               sep="\n", file=sys.stderr)
     except HorizonError as e:
         other = "copernicus" if args.terrain == "pvgis" else "pvgis"
@@ -141,13 +141,20 @@ def _run(project: Project, args: argparse.Namespace, source, recent) -> int:
 def _verdict(project: Project, args: argparse.Namespace, source, recent) -> int:
     sources = _sources(args, source)
     cache = args.cache or default_cache_dir(sys.platform, os.environ)
-    prices = None
+    prices, wanted = None, args.price_source  # --price-source alone means market prices too
+    if args.market_prices:
+        wanted = wanted or "elprisetjustnu"
+    elif not (wanted or args.price_file or args.bill_price or args.no_recent_year):
+        wanted = project.price_source  # what the project was saved with
+        if wanted == "file":
+            raise ProjectError("This project uses prices from a file. Add --price-file with that "
+                               "file, or --bill-price to use the price on the bill.")
     if args.price_file:
         prices = read_prices(args.price_file, timezone_of(project.location), args.price_unit)
     market = None
-    if args.market_prices and prices is None:
+    if wanted in ("elprisetjustnu", "entsoe") and prices is None:
         currency = project.finance.currency if project.finance else "SEK"
-        market = ElprisetPrices(cache, currency) if args.price_source == "elprisetjustnu" else (
+        market = ElprisetPrices(cache, currency) if wanted == "elprisetjustnu" else (
             EntsoePrices(os.environ.get(TOKEN_VARIABLE), cache, currency))
     sources = replace(
         sources, market=market, price_file=prices,
@@ -285,15 +292,17 @@ def _parser() -> argparse.ArgumentParser:
                              help="weather years to use, such as 2005-2023 or 2023 (default: all)")
         command.add_argument("--csv", type=Path, metavar="OUT.csv", help="save the hourly values")
         command.add_argument("--accept-gaps", action="store_true",
-                             help="fill weather gaps over 3 hours with the average of other years")
+                             help="fill weather gaps over 3 hours with estimates")
         command.add_argument("--weather", choices=("pvgis", "open-meteo"), default="pvgis",
                              help="where the long weather record comes from (default: pvgis)")
         command.add_argument("--weather-file", type=Path, metavar="FILE",
                              help="hourly data downloaded from the PVGIS website")
     verdict.add_argument("--market-prices", action="store_true",
                          help="use real market prices")
+    verdict.add_argument("--bill-price", action="store_true",
+                         help="use the price on the bill, also if the project was saved with "
+                              "another source of prices")
     verdict.add_argument("--price-source", choices=("elprisetjustnu", "entsoe"),
-                         default="elprisetjustnu",
                          help="where market prices come from: elprisetjustnu.se, for Sweden "
                               f"(default), or ENTSO-E, with your token in {TOKEN_VARIABLE}")
     verdict.add_argument("--price-file", type=Path, metavar="FILE.csv",

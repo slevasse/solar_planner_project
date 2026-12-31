@@ -49,6 +49,7 @@ This needs `household`, `tariff` and `finance` in the project file, as in [the e
 | --- | --- |
 | `--price-file FILE.csv` | Use your own spot prices, without VAT. Add `--price-unit` if they are not in SEK/kWh |
 | `--market-prices` | Use Swedish market prices from [elprisetjustnu.se](https://www.elprisetjustnu.se/), without an account. Add `--price-source entsoe` for ENTSO-E, with your own token in the environment variable `ENTSOE_TOKEN` |
+| `--bill-price` | Use the price on your bill, also if the project was saved with another source of prices |
 | `--no-recent-year` | Do not contact Open-Meteo |
 | `--rules RULES.json` | Use your own tax rules instead of [the built-in ones](src/pvviability/data/rules_SE.json) |
 
@@ -75,7 +76,7 @@ pvviability scene examples/stockholm_shaded.json --date 2026-06-21 --out scene.h
 | `--weather open-meteo` | Take the long weather record from Open-Meteo instead of PVGIS |
 | `--weather-file FILE` | Use hourly data downloaded from the PVGIS website, with slope 0 and radiation components |
 | `--cache DIR` | Keep downloaded weather in another folder |
-| `--accept-gaps` | Fill weather gaps over 3 hours with the average of other years |
+| `--accept-gaps` | Fill weather gaps over 3 hours with estimates, from other years or the days around |
 | `--terrain pvgis` | Take the terrain from PVGIS instead of Copernicus. `none` leaves it out |
 | `--no-horizon` | Leave out shade from hills and mountains, like `--terrain none` |
 
@@ -100,7 +101,7 @@ A project is one JSON file. See [examples/stockholm.json](examples/stockholm.jso
 - `obstacles` is optional. See [examples/stockholm_shaded.json](examples/stockholm_shaded.json). Each has a `kind`: `building`, `tree`, `shape` or `forest`. Positions are in metres from `location`, with `x_m` to the east and `y_m` to the north. The same goes for a surface, whose position is the middle of its lowest edge.
 - A `forest` has an `outline`, as corners from `x_m` and `y_m`, and a `height_m` above the ground, which its top follows. `holes` are its clearings, and `evergreen` is `true` or `false`. See [examples/mountain_forest.json](examples/mountain_forest.json).
 - `transparency_pct` runs from 0 (blocks all light) to 100 (no effect), as one number or as twelve for January to December. A forest has `light_after_10m_pct` instead: the light left after every 10 m of trees. Files with the old field for a forest are converted.
-- `price_year` is the last year of market prices, and `price_years` how many years to use, from 1 to 10. The normal values are 2025 and 3.
+- `price_year` is the last year of market prices, and `price_years` how many years to use, from 1 to 10. The normal values are 2025 and 3. `price_source` says where prices come from: `elprisetjustnu`, `entsoe`, `file` or `bill`. The interface saves it, and the command line uses it unless an option says otherwise.
 - `growth_m_per_year` makes a tree grow. Only the verdict counts it.
 - `horizon_deg` is optional: the height of the terrain in degrees, at equal steps clockwise from north. Without it, the terrain is calculated from Copernicus heights, out to `horizon_km` (1 to 100, normally 60).
 - `rows` splits the panels into rows. Add `row_spacing_m` for free-standing rows on flat ground, measured from the front of one row to the front of the next.

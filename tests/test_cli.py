@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
@@ -254,3 +255,43 @@ def test_verdict_on_an_energy_only_project(capsys, tmp_path):
     assert main(["verdict", str(file), "--years", "2022-2023", "--no-horizon",
                  "--no-recent-year"], source=FakeSource()) == 0
     assert "Verdict:" in capsys.readouterr().out
+
+
+def test_verdict_uses_the_prices_of_the_saved_project(capsys, tmp_path, monkeypatch):
+    """The same project must give the same verdict on the command line as in the interface."""
+    from test_matching_and_value import Market
+
+    from pvviability import cli
+
+    monkeypatch.setattr(cli, "ElprisetPrices", lambda cache, currency: Market())
+    file = tmp_path / "p.json"
+    project = replace(cli.load_project(VERDICT[1]), price_source="elprisetjustnu")
+    cli.save_project(project, file)
+    run = [*VERDICT[2:]]
+    assert main(["verdict", str(file), *run], source=FakeSource(), recent=FakeSource()) == 0
+    assert "are an estimate" not in capsys.readouterr().out
+    assert main(["verdict", str(file), *run, "--bill-price"], source=FakeSource(),
+                recent=FakeSource()) == 0
+    assert "are an estimate" in capsys.readouterr().out
+    cli.save_project(replace(project, price_source="file"), file)
+    assert main(["verdict", str(file), *run], source=FakeSource(), recent=FakeSource()) == 1
+    assert "--price-file" in capsys.readouterr().err
+
+
+def test_gaps_in_the_compared_year(capsys, tmp_path):
+    """Short gaps are filled on request, but a year that is not over is not made up."""
+    class Hole(GappySource):
+        def fetch(self, *args):
+            data = FakeSource.fetch(self, *args)
+            first = data.frame.index.searchsorted(pd.Timestamp("2025-01-05 06:00", tz="UTC"))
+            return replace(data, frame=data.frame.drop(
+                data.frame.index[first:first + self.hours]))
+
+    short = main([*VERDICT, "--accept-gaps"], source=FakeSource(), recent=Hole(8))
+    out = capsys.readouterr()
+    assert short == 0 and "8 hours" in out.out
+    assert main(VERDICT, source=FakeSource(), recent=Hole(8)) == 1
+    assert "--accept-gaps" in capsys.readouterr().err
+    assert main([*VERDICT, "--accept-gaps"], source=FakeSource(), recent=Hole(200)) == 1
+    err = capsys.readouterr().err
+    assert "--accept-gaps" not in err and "2025-01-05" in err
