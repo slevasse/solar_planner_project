@@ -212,6 +212,7 @@ def grown(obstacle: Obstacle, years: float) -> Obstacle:
 
 
 def terrain_of(location: Location, source: HorizonSource, reach_km: float = 60) -> HorizonData:
+    """Return the hills around a place, or raise HorizonError if they cannot be had."""
     try:
         return source.fetch_horizon(location, reach_km)
     except WeatherError as e:
@@ -229,5 +230,6 @@ def ground_of(project: Project, source: ElevationSource | None) -> Ground:
 
 
 def with_terrain(project: Project, terrain: HorizonData) -> Project:
+    """Return the project with these hills, and note that they were downloaded."""
     return replace(project, horizon_deg=terrain.heights_deg,
                    sources=project.sources | {"horizon_deg": "data service"})

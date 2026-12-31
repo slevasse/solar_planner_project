@@ -18,7 +18,7 @@ from pvviability.analysis import Sources  # noqa: E402
 from pvviability.app import folders, state  # noqa: E402
 from pvviability.elevation import Ground  # noqa: E402
 from pvviability.prices import PriceError  # noqa: E402
-from pvviability.project import Building, Forest, load_project, with_value  # noqa: E402
+from pvviability.project import Building, Forest, Project, load_project, with_value  # noqa: E402
 from pvviability.words import Message, text  # noqa: E402
 
 MAIN = Path(pvviability.app.__file__).parent / "main.py"
@@ -90,7 +90,7 @@ def test_a_new_swedish_project_starts_with_market_prices(app, monkeypatch):
     assert app.session_state.analysis.period.matched and not state_outdated(app)
     # Three years of prices, each with a row of its own, and their average.
     [years] = [x.value for x in app.table if text("price_year_spot") in x.value]
-    assert list(years.index) == ["2023", "2024", "2025", text("price_year_all")]
+    assert list(years.index) == [str(Project.price_year - n) for n in (2, 1, 0)] + [text("price_year_all")]
 
     # The site is down, and the user has never typed the price on the bill.
     monkeypatch.setattr(state, "make_sources", lambda p, c: sources(p, c, True))
@@ -1168,23 +1168,25 @@ def test_without_recent_sunlight_the_price_on_the_bill_is_offered(app, monkeypat
 
 
 def test_a_year_without_all_its_sunlight_offers_the_year_before(app, monkeypatch):
+    year = dt.date.today().year  # it is not over yet
+
     class UntilNow(Weather):
         def fetch(self, location, first, last):
             data = super().fetch(location, first, last)
-            return replace(data, frame=data.frame[data.frame.index < "2026-12-20"])
+            return replace(data, frame=data.frame[data.frame.index < f"{year}-12-20"])
 
     with_market(monkeypatch, UntilNow())
     fill_in(app)
     app.session_state.settings.prices = "elprisetjustnu"
-    app.session_state.project = replace(app.session_state.project, price_year=2026)
+    app.session_state.project = replace(app.session_state.project, price_year=year)
     press(app, text("calculate"))
     finish(app)
-    assert "2026-12-20" in shown(app)
+    assert f"{year}-12-20" in shown(app)
     assert text("fill_gaps") not in [b.label for b in app.button]
-    press(app, text("use_year_before", year=2025))
+    press(app, text("use_year_before", year=year - 1))
     finish(app)
-    assert app.session_state.project.price_year == 2025
-    assert app.session_state.analysis.price_effects[-1].name == "2025"
+    assert app.session_state.project.price_year == year - 1
+    assert app.session_state.analysis.price_effects[-1].name == str(year - 1)
 
 
 def test_a_price_file_that_is_not_there_is_asked_for(app):

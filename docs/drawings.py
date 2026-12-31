@@ -1,4 +1,4 @@
-"""Makes the drawings for the pages about the methods: python docs/drawings.py
+"""Makes the drawings for the pages about how the tool works: python docs/drawings.py
 
 The places of shadows come from the tool itself, so a drawing always shows what the tool does.
 Distances in the drawings are in metres. Every drawing has its own scale.
@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 
+from generate import PARTS
 from pvviability.elevation import Ground, Heights
 from pvviability.house import faces, fill_face, with_house
 from pvviability.layout import panel_corners
@@ -361,11 +362,55 @@ def panels_on_a_hip_roof():
     return d
 
 
+def parts_of_the_tool():
+    """Not in metres: one unit is a hundredth of the width."""
+    step, top = 7.2, 7.2 * len(PARTS) - 1.2
+    d = Drawing(0, 100, -1.5, top + 1.5, 7.6, "The parts of the tool, each on top of those it uses")
+    d.text(5, top - 1.8, "uses", QUIET)
+    d.line((5, top - 3), (5, 0), arrow=True)
+    for number, (name, _, modules) in enumerate(PARTS):
+        low = number * step
+        d.area([(10, low), (99, low), (99, low + 6), (10, low + 6)], "#f2f5f9", BLUE)
+        d.text(12, low + 2.2, name, BLUE, "start", 16)
+        d.text(32, low + 2.2, ", ".join(modules), INK, "start", 14)
+    return d
+
+
+def from_calculate_to_the_result():
+    """Not in metres: one unit is a hundredth of the width."""
+    steps = (  # what comes in from outside, the data, and the function that makes the next
+        ("", "Project", "what the user entered", "with_house, fetch, fill_gaps"),
+        ("weather, terrain", "WeatherData", "sun, temperature and wind of 19 years", "simulate"),
+        ("", "ProductionResult", "kWh in every hour of these years", "build_period"),
+        ("recent weather, prices", "Period", "production, use and price, hour by hour", "Scenario.base"),
+        ("", "CashFlow", "the money of 25 years", "judge"),
+        ("", "Verdict", "1,000 futures, and what they say", "put together"),
+        ("", "Analysis", "all of it together, for the pages and the report", ""))
+    gap, top = 12.5, 12.5 * len(steps)
+    d = Drawing(0, 100, 3.5, top + 1, 7.6, "What is made from what after Calculate")
+    for number, (outside, name, what, make) in enumerate(steps):
+        high = top - number * gap
+        d.area([(31, high - 7), (31, high), (75, high), (75, high - 7)], "#f2f5f9", BLUE)
+        d.text(53, high - 2.9, name, BLUE, size=16)
+        d.text(53, high - 5.6, what, size=13)
+        if make:
+            d.line((53, high - 7), (53, high - gap), arrow=True)
+            d.text(54.5, high - 7 - (gap - 7) / 2 - 0.6, make, QUIET, "start", 14)
+        if outside:
+            d.text(28, high - 2.6, outside, SUN, "end", 14)
+            d.line((8, high - 3.9), (31, high - 3.9), colour=SUN, arrow=True)
+    d.line((75, top - 2 * gap - 3.5), (80, top - 2 * gap - 3.5), colour=QUIET, dash="4 4")
+    d.text(81, top - 2 * gap - 3.2, "energy only", QUIET, "start", 14)
+    d.text(81, top - 2 * gap - 5.6, "stops here", QUIET, "start", 14)
+    return d
+
+
 def all_drawings() -> dict[str, str]:
     return {f"{make.__name__.replace('_', '-')}.svg": make().svg() for make in (
         shadow_of_a_pole, shadow_of_a_box, shadow_on_a_slope, shadow_on_a_bank, two_ways,
         panel_on_a_roof, sun_paths, three_kinds_of_light, ray_over_a_box, curve_of_the_earth,
-        two_grounds, way_through_a_forest, panels_on_a_hip_roof)}
+        two_grounds, way_through_a_forest, panels_on_a_hip_roof, parts_of_the_tool,
+        from_calculate_to_the_result)}
 
 
 if __name__ == "__main__":

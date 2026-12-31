@@ -20,10 +20,10 @@ from pvviability.report import report_html
 from pvviability.scene import house_mesh
 from pvviability.spread import monthly_spread
 from pvviability.weather import WeatherError
-from pvviability.words import Message, money, number, percent, text, texts, translate
+from pvviability.words import (
+    LANGUAGES, Message, money, number, percent, text, texts, translate)
 
 charts = pytest.importorskip("pvviability.charts")
-LANGUAGES = ("en", "sv")
 
 
 @pytest.fixture(scope="module")
@@ -34,11 +34,12 @@ def result():
     return analyse(project, Sources(Weather()), (2021, 2022), today=TODAY)
 
 
-def test_both_languages_have_the_same_texts():
-    en, sv = (texts(x) for x in LANGUAGES)
-    assert en.keys() == sv.keys()
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_has_the_same_texts(language):
+    en, other = texts("en"), texts(language)
+    assert en.keys() == other.keys()
     for key in en:
-        assert set(re.findall(r"\{\w+\}", en[key])) == set(re.findall(r"\{\w+\}", sv[key])), key
+        assert set(re.findall(r"\{\w+\}", en[key])) == set(re.findall(r"\{\w+\}", other[key])), key
 
 
 def test_every_setting_has_a_label():

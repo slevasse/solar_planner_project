@@ -1,0 +1,9 @@
+/* In a list of changes, what is new is green, and what goes away is red. The signs + and - say the same. */
+.highlight-diff .gi { color: #1a6b2f; }
+.highlight-diff .gd { color: #a3262a; }
+@media (prefers-color-scheme: dark) {
+  body:not([data-theme="light"]) .highlight-diff .gi { color: #7fd694; }
+  body:not([data-theme="light"]) .highlight-diff .gd { color: #ff9d9d; }
+}
+body[data-theme="dark"] .highlight-diff .gi { color: #7fd694; }
+body[data-theme="dark"] .highlight-diff .gd { color: #ff9d9d; }

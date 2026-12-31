@@ -466,8 +466,37 @@ def assumption_table(group: str) -> str:
                  rows)
 
 
-TABLES = {"assumptions": assumption_table, "fields": field_table, "options": option_table, "modules": module_table,
-          "words": glossary}
+# From the bottom to the top. A part only uses the parts below it, and its own.
+PARTS = (
+    ("Basis", "the project, the texts, files on disk, time and places",
+     ("project", "words", "storage", "library", "rules", "tables", "localtime", "geo", "jobs", "spread")),
+    ("Data from outside", "weather, terrain, prices and addresses, each kept on disk",
+     ("weather", "open_meteo", "elevation", "prices", "places")),
+    ("House and site", "where everything is, and how much sun reaches it",
+     ("layout", "house", "standing", "outlines", "irradiance", "shading", "scene")),
+    ("Electricity", "what the panels produce, what the household uses, and the battery",
+     ("production", "consumption", "balance")),
+    ("Value", "what the electricity is worth, the money over the years, and the verdict",
+     ("matching", "value", "economics", "verdict")),
+    ("All together", "the whole calculation, in one function", ("analysis",)),
+    ("Output", "numbers, words, plots and the report",
+     ("conclusion", "figures", "charts", "scene_figure", "inputs", "report", "suggest")),
+    ("Use", "the command and the interface", ("cli", "app")),
+)
+
+
+def part_table() -> str:
+    def link(module):
+        path = f"{module}/" if (PACKAGE / module).is_dir() else f"{module}.py"
+        return f"[{path}](../../src/pvviability/{path})"
+
+    return table(["Part", "What it holds", "Files"],
+                 [[f"**{name}**", what, ", ".join(link(m) for m in modules)]
+                  for name, what, modules in reversed(PARTS)])
+
+
+TABLES = {"assumptions": assumption_table, "fields": field_table, "options": option_table,
+          "modules": module_table, "parts": part_table, "words": glossary}
 
 
 def filled(page: str) -> str:

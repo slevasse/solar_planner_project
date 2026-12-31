@@ -18,6 +18,8 @@ FINE_AZIMUTH, FINE_TILT = 15, 8
 
 @dataclass(frozen=True)
 class Suggestion:
+    """The best direction and pitch, and what they would save."""
+
     azimuth_deg: float
     tilt_deg: float
     saving: float      # per year, with new panels

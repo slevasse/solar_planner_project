@@ -39,6 +39,7 @@ def find_panels(words: str, limit: int = 50) -> list[str]:
 
 
 def get_panel(name: str) -> Panel:
+    """Return a panel by a name from find_panels()."""
     if name in TYPICAL:
         return TYPICAL[name]
     row = _cec().loc[name]
@@ -63,4 +64,5 @@ def read_panel(path: Path | str, text: str | None = None) -> Panel:
 
 
 def write_panel(panel: Panel) -> str:
+    """Return a panel as the text of a JSON file, which read_panel() can read."""
     return json.dumps(asdict(panel), indent=2) + "\n"

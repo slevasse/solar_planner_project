@@ -177,16 +177,16 @@ The pages say openly that the comparison with PVGIS has not been done yet, and t
 
 ### Task 5: start contributing and how it is built
 
-- [ ] The parts and the data between them, and what happens after **Calculate**, each with a diagram. A test compares the diagram of the parts with what the modules really import.
-- [ ] The interface, the map editor and the 3D view, stored data, and old project files.
-- [ ] Your first change: a complete small example, from a failing test to a pull request. Follow it in a fresh copy of the project, and fix what does not work.
-- [ ] Add a description to the functions without one where the name does not say enough. At the moment, 140 of the 405 that other modules can use have none.
+- [x] The parts and the data between them, and what happens after **Calculate**, each with a diagram. A test compares the diagram of the parts with what the modules really import.
+- [x] The interface, the map editor and the 3D view, stored data, and old project files.
+- [x] Your first change: a complete small example, from a failing test to a pull request. Follow it in a fresh copy of the project, and fix what does not work.
+- [x] Add a description to the functions without one where the name does not say enough. At the moment, 140 of the 405 that other modules can use have none.
 
 ### Task 6: make common changes, and keep it up to date
 
-- [ ] Every list of steps names its files and tests. Try the lists for a tax rule, an input field and an obstacle in a copy.
-- [ ] A calendar of what has to be updated, with the command or file for each, and what happens if it is forgotten.
-- [ ] How to make a release, from the release checklist. Tests, the known weak points, and good first tasks from the open findings in the logbook.
+- [x] Every list of steps names its files and tests. Try the lists for a tax rule, an input field and an obstacle in a copy.
+- [x] A calendar of what has to be updated, with the command or file for each, and what happens if it is forgotten.
+- [x] How to make a release, from the release checklist. Tests, the known weak points, and good first tasks from the open findings in the logbook.
 
 ### Task 7: pictures and the guides for users
 

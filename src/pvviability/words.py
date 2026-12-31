@@ -9,11 +9,13 @@ LANGUAGES = {"en": "English", "sv": "Svenska"}
 
 @cache
 def texts(language: str) -> dict[str, str]:
+    """Return every text of a language by its key."""
     source = files("pvviability") / "data" / f"texts_{language}.json"
     return json.loads(source.read_text(encoding="utf-8"))
 
 
 def text(key: str, language: str = "en", **values) -> str:
+    """Return one text, with values put in where it has names such as {years}."""
     words = {name: _in_words(value, language) for name, value in values.items()}
     return texts(language)[key].format(**words)
 
@@ -73,11 +75,13 @@ def number(value: float, language: str = "en", decimals: int = 0) -> str:
 
 
 def percent(share: float, language: str = "en", decimals: int = 0) -> str:
+    """Write a share the way the language does: 12.5% or 12,5 %."""
     space = "\u00a0" if language == "sv" else ""
     return f"{number(100 * share, language, decimals)}{space}%"
 
 
 def money(value: float, currency: str, language: str = "en", decimals: int = 0) -> str:
+    """Write an amount the way the language does: SEK 1,234 or 1 234 kr."""
     amount = number(value, language, decimals)
     if currency == "SEK":
         return f"{amount}\u00a0kr" if language == "sv" else f"SEK\u00a0{amount}"

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="646" viewBox="0 0 760 646" font-family="system-ui, sans-serif">
+<title>What is made from what after Calculate</title>
+<defs><marker id="1f2933" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f2933"/></marker><marker id="c77700" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c77700"/></marker><marker id="1f5fa8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fa8"/></marker></defs>
+<rect width="760" height="646" rx="8" fill="#ffffff"/>
+<polygon points="235.6,60.8 235.6,7.6 570,7.6 570,60.8" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="402.8" y="29.6" fill="#1f5fa8" text-anchor="middle" font-size="16">Project</text>
+<text x="402.8" y="50.2" fill="#1f2933" text-anchor="middle" font-size="13">what the user entered</text>
+<polyline points="402.8,60.8 402.8,102.6" fill="none" stroke="#1f2933" stroke-width="2" marker-end="url(#1f2933)"/>
+<text x="414.2" y="86.3" fill="#667085" text-anchor="start" font-size="14">with_house, fetch, fill_gaps</text>
+<polygon points="235.6,155.8 235.6,102.6 570,102.6 570,155.8" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="402.8" y="124.6" fill="#1f5fa8" text-anchor="middle" font-size="16">WeatherData</text>
+<text x="402.8" y="145.2" fill="#1f2933" text-anchor="middle" font-size="13">sun, temperature and wind of 19 years</text>
+<polyline points="402.8,155.8 402.8,197.6" fill="none" stroke="#1f2933" stroke-width="2" marker-end="url(#1f2933)"/>
+<text x="414.2" y="181.3" fill="#667085" text-anchor="start" font-size="14">simulate</text>
+<text x="212.8" y="122.4" fill="#c77700" text-anchor="end" font-size="14">weather, terrain</text>
+<polyline points="60.8,132.2 235.6,132.2" fill="none" stroke="#c77700" stroke-width="2" marker-end="url(#c77700)"/>
+<polygon points="235.6,250.8 235.6,197.6 570,197.6 570,250.8" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="402.8" y="219.6" fill="#1f5fa8" text-anchor="middle" font-size="16">ProductionResult</text>
+<text x="402.8" y="240.2" fill="#1f2933" text-anchor="middle" font-size="13">kWh in every hour of these years</text>
+<polyline points="402.8,250.8 402.8,292.6" fill="none" stroke="#1f2933" stroke-width="2" marker-end="url(#1f2933)"/>
+<text x="414.2" y="276.3" fill="#667085" text-anchor="start" font-size="14">build_period</text>
+<polygon points="235.6,345.8 235.6,292.6 570,292.6 570,345.8" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="402.8" y="314.6" fill="#1f5fa8" text-anchor="middle" font-size="16">Period</text>
+<text x="402.8" y="335.2" fill="#1f2933" text-anchor="middle" font-size="13">production, use and price, hour by hour</text>
+<polyline points="402.8,345.8 402.8,387.6" fill="none" stroke="#1f2933" stroke-width="2" marker-end="url(#1f2933)"/>
+<text x="414.2" y="371.3" fill="#667085" text-anchor="start" font-size="14">Scenario.base</text>
+<text x="212.8" y="312.4" fill="#c77700" text-anchor="end" font-size="14">recent weather, prices</text>
+<polyline points="60.8,322.2 235.6,322.2" fill="none" stroke="#c77700" stroke-width="2" marker-end="url(#c77700)"/>
+<polygon points="235.6,440.8 235.6,387.6 570,387.6 570,440.8" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="402.8" y="409.6" fill="#1f5fa8" text-anchor="middle" font-size="16">CashFlow</text>
+<text x="402.8" y="430.2" fill="#1f2933" text-anchor="middle" font-size="13">the money of 25 years</text>
+<polyline points="402.8,440.8 402.8,482.6" fill="none" stroke="#1f2933" stroke-width="2" marker-end="url(#1f2933)"/>
+<text x="414.2" y="466.3" fill="#667085" text-anchor="start" font-size="14">judge</text>
+<polygon points="235.6,535.8 235.6,482.6 570,482.6 570,535.8" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="402.8" y="504.6" fill="#1f5fa8" text-anchor="middle" font-size="16">Verdict</text>
+<text x="402.8" y="525.2" fill="#1f2933" text-anchor="middle" font-size="13">1,000 futures, and what they say</text>
+<polyline points="402.8,535.8 402.8,577.6" fill="none" stroke="#1f2933" stroke-width="2" marker-end="url(#1f2933)"/>
+<text x="414.2" y="561.3" fill="#667085" text-anchor="start" font-size="14">put together</text>
+<polygon points="235.6,630.8 235.6,577.6 570,577.6 570,630.8" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="402.8" y="599.6" fill="#1f5fa8" text-anchor="middle" font-size="16">Analysis</text>
+<text x="402.8" y="620.2" fill="#1f2933" text-anchor="middle" font-size="13">all of it together, for the pages and the report</text>
+<polyline points="570,224.2 608,224.2" fill="none" stroke="#667085" stroke-width="2" stroke-dasharray="4 4"/>
+<text x="615.6" y="221.9" fill="#667085" text-anchor="start" font-size="14">energy only</text>
+<text x="615.6" y="240.2" fill="#667085" text-anchor="start" font-size="14">stops here</text>
+</svg>

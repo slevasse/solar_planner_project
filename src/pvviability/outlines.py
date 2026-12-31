@@ -41,6 +41,8 @@ OWN_M = 20.0          # a building this near the centre may be the user's own
 
 @dataclass(frozen=True)
 class Outline:
+    """A building in OpenStreetMap."""
+
     corners: tuple[tuple[float, float], ...]  # latitude and longitude
     height_m: float | None
     name: str
@@ -49,6 +51,8 @@ class Outline:
 
 @dataclass(frozen=True)
 class Wood:
+    """A forest in OpenStreetMap."""
+
     corners: tuple[tuple[float, float], ...]            # latitude and longitude
     holes: tuple[tuple[tuple[float, float], ...], ...]  # the clearings
     evergreen: bool | None  # None: not known
@@ -239,6 +243,8 @@ def _shape(project: Project, outline: Outline, name: str) -> Shape:
 
 @dataclass(frozen=True)
 class Created:
+    """A project with the objects that were added to it, and how many of each kind of doubt."""
+
     project: Project
     added: int
     unknown: int   # of those added, how many have no known height

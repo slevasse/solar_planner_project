@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="451" viewBox="0 0 760 451" font-family="system-ui, sans-serif">
+<title>The parts of the tool, each on top of those it uses</title>
+<defs><marker id="1f2933" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f2933"/></marker><marker id="c77700" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c77700"/></marker><marker id="1f5fa8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fa8"/></marker></defs>
+<rect width="760" height="451" rx="8" fill="#ffffff"/>
+<text x="38" y="25.1" fill="#667085" text-anchor="middle" font-size="15">uses</text>
+<polyline points="38,34.2 38,440" fill="none" stroke="#1f2933" stroke-width="2" marker-end="url(#1f2933)"/>
+<polygon points="76,440 752.4,440 752.4,394.4 76,394.4" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="91.2" y="423.3" fill="#1f5fa8" text-anchor="start" font-size="16">Basis</text>
+<text x="243.2" y="423.3" fill="#1f2933" text-anchor="start" font-size="14">project, words, storage, library, rules, tables, localtime, geo, jobs, spread</text>
+<polygon points="76,385.3 752.4,385.3 752.4,339.7 76,339.7" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="91.2" y="368.6" fill="#1f5fa8" text-anchor="start" font-size="16">Data from outside</text>
+<text x="243.2" y="368.6" fill="#1f2933" text-anchor="start" font-size="14">weather, open_meteo, elevation, prices, places</text>
+<polygon points="76,330.6 752.4,330.6 752.4,285 76,285" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="91.2" y="313.9" fill="#1f5fa8" text-anchor="start" font-size="16">House and site</text>
+<text x="243.2" y="313.9" fill="#1f2933" text-anchor="start" font-size="14">layout, house, standing, outlines, irradiance, shading, scene</text>
+<polygon points="76,275.9 752.4,275.9 752.4,230.3 76,230.3" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="91.2" y="259.2" fill="#1f5fa8" text-anchor="start" font-size="16">Electricity</text>
+<text x="243.2" y="259.2" fill="#1f2933" text-anchor="start" font-size="14">production, consumption, balance</text>
+<polygon points="76,221.2 752.4,221.2 752.4,175.6 76,175.6" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="91.2" y="204.4" fill="#1f5fa8" text-anchor="start" font-size="16">Value</text>
+<text x="243.2" y="204.4" fill="#1f2933" text-anchor="start" font-size="14">matching, value, economics, verdict</text>
+<polygon points="76,166.4 752.4,166.4 752.4,120.8 76,120.8" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="91.2" y="149.7" fill="#1f5fa8" text-anchor="start" font-size="16">All together</text>
+<text x="243.2" y="149.7" fill="#1f2933" text-anchor="start" font-size="14">analysis</text>
+<polygon points="76,111.7 752.4,111.7 752.4,66.1 76,66.1" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="91.2" y="95" fill="#1f5fa8" text-anchor="start" font-size="16">Output</text>
+<text x="243.2" y="95" fill="#1f2933" text-anchor="start" font-size="14">conclusion, figures, charts, scene_figure, inputs, report, suggest</text>
+<polygon points="76,57 752.4,57 752.4,11.4 76,11.4" fill="#f2f5f9" stroke="#1f5fa8" stroke-width="1.5"/>
+<text x="91.2" y="40.3" fill="#1f5fa8" text-anchor="start" font-size="16">Use</text>
+<text x="243.2" y="40.3" fill="#1f2933" text-anchor="start" font-size="14">cli, app</text>
+</svg>

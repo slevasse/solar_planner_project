@@ -43,6 +43,8 @@ class PriceError(RuntimeError):
 
 
 class PriceSource(Protocol):
+    """Gives spot prices per kWh without VAT, for the hours or quarters from start to end."""
+
     name: str
     first: pd.Timestamp  # it has no prices before this
 

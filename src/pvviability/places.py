@@ -23,6 +23,8 @@ class PlaceError(RuntimeError):
 
 @dataclass(frozen=True)
 class Place:
+    """One answer to a search for an address."""
+
     name: str
     latitude: float
     longitude: float

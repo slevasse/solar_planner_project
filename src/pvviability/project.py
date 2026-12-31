@@ -26,6 +26,8 @@ class ProjectError(ValueError):
 
 @dataclass(frozen=True)
 class Location:
+    """The site origin, in degrees. All distances are measured from here."""
+
     latitude: float
     longitude: float
 
@@ -170,6 +172,8 @@ _KINDS = {"building": Building, "tree": Tree, "shape": Shape, "forest": Forest}
 
 @dataclass(frozen=True)
 class Panel:
+    """The data sheet of one panel."""
+
     power_w: float = 440.0
     length_m: float = 1.76
     width_m: float = 1.13
@@ -182,6 +186,8 @@ class Panel:
 
 @dataclass(frozen=True)
 class Inverter:
+    """What turns direct current into alternating current."""
+
     ac_rating_kw: float | None = None  # None means total kWp / 1.2
     efficiency_pct: float = 97.0
     per_panel: bool = False  # optimisers or microinverters, so shaded panels work alone
@@ -189,6 +195,8 @@ class Inverter:
 
 @dataclass(frozen=True)
 class Losses:
+    """What cables, dirt, snow and unequal panels take away, in percent."""
+
     cables_pct: float = 2.0
     dirt_pct: float = 2.0
     snow_pct: float | tuple[float, ...] = 2.0  # one number, or twelve for January to December
@@ -226,6 +234,8 @@ class Household:
 
 @dataclass(frozen=True)
 class Battery:
+    """A battery in the house."""
+
     usable_kwh: float = 10.0
     power_kw: float = 5.0
     round_trip_efficiency_pct: float = 90.0
@@ -318,6 +328,8 @@ COUNTRIES = ("SE", "other")
 
 @dataclass(frozen=True)
 class Project:
+    """Everything about one installation. It cannot be changed. with_value() gives a new one."""
+
     name: str
     location: Location
     surfaces: tuple[Surface, ...]
@@ -344,6 +356,7 @@ class Project:
     sources: dict[str, str] = field(default_factory=dict, compare=False)
 
     def surface_kwp(self, s: Surface) -> float:
+        """Return the power of the panels on a surface, entered or counted."""
         if s.kwp is not None:
             return s.kwp
         return s.panel_count * self.panel.power_w / 1000
@@ -359,6 +372,7 @@ class Project:
 
     @property
     def ac_rating_kw(self) -> float:
+        """Return the power of the inverter: as entered, or else a usual one for the panels."""
         if self.inverter.ac_rating_kw is not None:
             return self.inverter.ac_rating_kw
         return self.total_kwp / 1.2

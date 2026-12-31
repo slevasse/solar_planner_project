@@ -42,11 +42,14 @@ WITHIN = np.array([(a, b, 4 - a - b) for a in range(5) for b in range(5 - a)]) /
 
 @dataclass(frozen=True)
 class PanelCells:
+    """The panels cut into small squares, and how much sun each gets over the day."""
+
     corners: np.ndarray  # (cells, 4, 3) in metres
     lit: np.ndarray      # (cells, times), share of direct light from 0 to 1
 
 
 def obstacle_mesh(obstacle: Obstacle, ground: Ground = Ground()) -> Mesh:
+    """Return the shape of an obstacle for the 3D view, and for its shadow in the drawings."""
     if isinstance(obstacle, Forest):
         return forest_mesh(obstacle, ground)
     base = np.array([obstacle.x_m, obstacle.y_m, obstacle.z_m])

@@ -51,6 +51,7 @@ class Settings:
 
 
 def start_session() -> None:
+    """Give every name in the session its first value. Later runs change nothing."""
     s = st.session_state
     if "project" in s:
         return
@@ -70,6 +71,7 @@ def start_session() -> None:
 
 
 def t(key: str, **values) -> str:
+    """Return a text of the interface in the user's language. The keys are in data/texts_*.json."""
     return harmless(text(key, st.session_state.language, **values))
 
 
@@ -97,6 +99,7 @@ def new_project(name: str) -> Project:
 
 
 def open_project(project: Project, file: Path | None = None) -> None:
+    """Replace the project. file is where it came from, and None if it was not saved."""
     s = st.session_state
     s.file = file
     # A file for the command line may leave these out, but the forms need something to fill in.
@@ -111,6 +114,7 @@ def open_project(project: Project, file: Path | None = None) -> None:
 
 
 def store() -> LocalStore:
+    """Return where projects are kept. Users from other computers get the standard folder only."""
     standard = folders.standard_folder()
     folder = st.session_state.folder if folders.own_computer() else standard
     return LocalStore(folder, create=folder == standard)
@@ -147,6 +151,7 @@ def bound(widget, key: str, label: str, current, change, **options):
 
 
 def edit(key: str, value, source: str = "user") -> None:
+    """Change one value of the project, for a key such as "surfaces[0].tilt_deg"."""
     st.session_state.project = with_value(st.session_state.project, key, value, source)
 
 
@@ -168,6 +173,7 @@ def read_numbers(written: str):
 
 
 def setting(widget, name: str, label: str, **options):
+    """Show a widget for one of the settings, by its name in Settings."""
     settings = st.session_state.settings
     return bound(widget, f"setting.{name}", label, getattr(settings, name),
                  lambda new: setattr(settings, name, new), **options)
@@ -199,6 +205,7 @@ def place_changed() -> None:
 
 
 def energy_only() -> bool:
+    """Return whether the user wants to know nothing about money."""
     return st.session_state.project.goal == "energy"
 
 
@@ -237,6 +244,7 @@ def needs_bill_price() -> bool:
 
 
 def rules_for(project: Project):
+    """Return the tax rules of a project, or None if there are none that can be used."""
     try:
         return load_rules(project.country) if project.country != "other" else None
     except RuleError:
@@ -438,6 +446,7 @@ def collect_job() -> None:
 
 
 def outdated() -> bool:
+    """Return whether the result shown is for other values than the present ones."""
     s = st.session_state
     return s.analysis is not None and s.analysed_for != (s.project, settings_now())
 

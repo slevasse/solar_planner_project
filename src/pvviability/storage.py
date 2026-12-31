@@ -19,6 +19,8 @@ class FileExists(ProjectError):
 
 
 class ProjectStore(Protocol):
+    """What any place for projects has to offer. They are known by their names."""
+
     def names(self) -> list[str]: ...
 
     def load(self, name: str) -> Project: ...

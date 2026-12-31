@@ -18,6 +18,7 @@ exclude_patterns = ["_static/mathjax/LICENSE", "release-checklist.md"]  # a reco
 
 html_theme = "furo"
 html_static_path = ["_static"]
+html_css_files = ["changes.css"]
 # Stored here, so that the site loads nothing from other servers.
 mathjax_path = "mathjax/tex-svg.js"
 extensions.append("sphinx.ext.mathjax")
