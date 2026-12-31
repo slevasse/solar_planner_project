@@ -30,7 +30,13 @@ Progress = Callable[[float, str], None]  # may raise an exception to stop the ca
 
 @dataclass(frozen=True)
 class Sources:
-    """Where the data comes from. Every part can be replaced."""
+    """Where the data comes from. Every part can be replaced.
+
+    long_term gives about 20 years of weather, for the production. horizon gives the hills and
+    mountains. recent gives the weather of the years that are compared with prices hour by hour.
+    market or price_file gives the prices of those years. ground gives the heights under forests.
+    Whatever is None is left out, except that rules then come from the country of the project.
+    """
 
     long_term: WeatherSource
     horizon: HorizonSource | None = None  # None leaves the terrain out
@@ -43,7 +49,12 @@ class Sources:
 
 @dataclass(frozen=True)
 class Simulated:
-    """Long-term production, and the data behind it."""
+    """Long-term production, and the data behind it.
+
+    production holds the result. project is the one that was calculated, with the terrain that was
+    found and with the places of all panels. frame holds the weather with its gaps filled, which
+    are listed in gaps. warnings are texts for the user.
+    """
 
     project: Project  # with the terrain that was used
     weather: WeatherData
@@ -63,6 +74,14 @@ class Simulated:
 
 @dataclass(frozen=True)
 class Analysis:
+    """The whole result of a project, from sunlight to verdict.
+
+    simulated is the production, and period the hours that were matched with prices. value is the
+    worth of an average year. flow is the money of every year, solar_flow the same without the
+    battery, and battery_flow what the battery adds. verdict holds the simulated futures and what
+    follows from them.
+    """
+
     simulated: Simulated
     period: Period
     rules: Rules | None
@@ -98,7 +117,13 @@ def no_progress(share: float, step: str) -> None:
 def simulate_production(project: Project, sources: Sources, years: tuple[int, int],
                         accept_gaps: bool = False,
                         progress: Progress = no_progress) -> Simulated:
-    """Return the production over the long weather record."""
+    """Return the production of a project over a long weather record.
+
+    years are the first and the last year, both included. The terrain is only looked up if the
+    project has none. Gaps of more than 3 hours in the weather raise WeatherGapError, unless
+    accept_gaps is set. progress is called with a share from 0 to 1 and the name of the step, and
+    may raise an exception to stop.
+    """
     warnings = check_project(project)
     project = with_house(project)
     progress(0.05, "weather")
@@ -117,7 +142,11 @@ def simulate_production(project: Project, sources: Sources, years: tuple[int, in
 def analyse(project: Project, sources: Sources, years: tuple[int, int],
             accept_gaps: bool = False, today: dt.date | None = None,
             progress: Progress = no_progress) -> Analysis:
-    """Return production, savings, cash flow and verdict."""
+    """Return production, savings, cash flow and verdict of a project.
+
+    The project needs a household and finance. years and accept_gaps are for the long weather
+    record, as in simulate_production. today only decides whether the tax rules are called old.
+    """
     project = replace(project, goal="verdict")  # so that everything about money is checked too
     for name in ("household", "finance"):
         if getattr(project, name) is None:

@@ -87,3 +87,60 @@ def test_the_site_builds_and_loads_nothing_from_other_servers(site):
         assert loaded == [], page.name
     for style in site.rglob("*.css"):
         assert not re.search(r"(@import|url\()\s*[\"']?(https?:)?//", style.read_text("utf-8")), style
+
+
+def test_the_generated_tables_are_up_to_date():
+    """After a change, run python docs/generate.py."""
+    import generate
+
+    found = 0
+    for page in PAGES:
+        old = page.read_text("utf-8")
+        assert generate.filled(old) == old, name(page)
+        found += old.count("<!-- table: ")
+    assert found >= 20
+
+
+def test_every_field_of_a_project_is_described():
+    import dataclasses
+
+    import generate
+    from pvviability import project
+
+    page = (DOCS / "use" / "project-file.md").read_text("utf-8")
+    classes = [c for c in vars(project).values() if dataclasses.is_dataclass(c)]
+    assert len(classes) > 15
+    for cls in classes:
+        assert f"<!-- table: fields {cls.__name__} -->" in page, cls.__name__
+        for field in dataclasses.fields(cls):
+            label, note = generate.about(cls, field.name)
+            assert label or note, f"{cls.__name__}.{field.name} needs a description"
+            if field.default is None:
+                assert note, f"{cls.__name__}.{field.name}: say what happens when it is empty"
+
+
+def test_the_notes_about_fields_and_limits_are_all_used():
+    import generate
+    from pvviability import project
+
+    for key in (*generate.NOTES, *generate.RELATIVE):
+        cls, field = key.split(".")
+        assert field in getattr(project, cls).__dataclass_fields__, key
+
+
+def test_every_option_of_the_commands_is_described():
+    import generate
+
+    page = (DOCS / "use" / "command-line.md").read_text("utf-8")
+    for command, parser in generate.commands().items():
+        assert f"<!-- table: options {command} -->" in page, command
+        for action in generate.actions(parser):
+            assert action.help, f"{command} {action.dest} needs a help text"
+
+
+def test_every_module_is_in_the_list():
+    page = (DOCS / "develop" / "python.md").read_text("utf-8")
+    package = ROOT / "src" / "pvviability"
+    for path in package.rglob("*.py"):
+        module = str(path.relative_to(package))
+        assert module == "__init__.py" or f"[{module}]" in page, module

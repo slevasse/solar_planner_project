@@ -9,7 +9,9 @@ author = "the contributors"
 project_copyright = "the contributors, AGPL-3.0"
 html_title = project
 
-extensions = ["myst_parser"]
+extensions = ["myst_parser", "sphinx.ext.autodoc"]
+autodoc_typehints = "none"
+autodoc_preserve_defaults = True
 myst_enable_extensions = ["dollarmath", "colon_fence"]
 myst_heading_anchors = 3
 exclude_patterns = ["_static/mathjax/LICENSE", "release-checklist.md"]  # a record of the project

@@ -582,7 +582,9 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D282 | Every example of a method is Python on the page, which calculates the answer step by step and compares it with the tool. The tests run it | An example that is only text becomes wrong when the method changes, and nobody notices | Developer, approved by the owner |
 | D283 | MathJax 3.2.2, which draws the formulas, is stored in `docs/_static/` | The site loads nothing from other servers. Version 4 fetches its letters from one | Developer |
 | D284 | The drawings of methods are made by `docs/drawings.py` with the functions of the tool, and kept in the repository. A test compares them | They always show what the tool does, and can also be read on GitHub | Developer |
+| D285 | The tables of the reference are filled in by `docs/generate.py` between two marks in each page, and kept in the repository. A test compares them. This replaces the plan to make them while the site is built | They can then also be read on GitHub, and it works as for the drawings | Developer |
+| D286 | The limits in the table of the project file are found by trying values far too low and too high on `check_project` | The words are then the same as in the error that the user reads. A field without a description, or a limit that depends on another field, fails a test by name | Developer |
+| D287 | The level of the page about shadows is right, so the other pages about methods follow it | The owner read the page and said to continue | Owner |
 
 ## Waiting for the owner
 
-- Read the page about shadows, `docs/develop/methods/shadows.md`, and say whether the level is right. The other pages about methods follow its pattern.

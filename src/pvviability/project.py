@@ -462,7 +462,11 @@ def monthly_transparency(obstacle: Obstacle) -> tuple[float, ...]:
 
 
 def load_project(path: Path) -> Project:
-    """Read a project file. Use check_project to check that its values make sense."""
+    """Read a project file, also one from an older version.
+
+    A field that is unknown or missing raises ProjectError, which names it. Use check_project to
+    check that the values make sense.
+    """
     try:
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
     except OSError as e:
@@ -530,7 +534,11 @@ def _by_10_m(pct):
 
 
 def save_project(project: Project, path: Path) -> None:
-    """Write every value, and list the ones that the user did not enter."""
+    """Write a project as a file that load_project can read.
+
+    It holds every value, and lists the ones that the user did not enter under "sources". An
+    existing file is replaced.
+    """
     raw = asdict(project)
     kinds = {cls: kind for kind, cls in _KINDS.items()}
     raw["obstacles"] = [{"kind": kinds[type(o)]} | values
@@ -542,7 +550,11 @@ def save_project(project: Project, path: Path) -> None:
 
 
 def check_project(project: Project) -> list[str]:
-    """Raise ProjectError for impossible values, and return warnings for unusual ones."""
+    """Raise ProjectError for impossible values, and return warnings for unusual ones.
+
+    The calculations call this themselves. For a project with the goal "energy", nothing about
+    money is checked.
+    """
     from .house import panels_inside, with_house  # these need the classes above
     from .layout import check_fit
     from .shading import panels_in_obstacles

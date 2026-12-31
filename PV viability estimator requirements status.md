@@ -189,7 +189,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | OS-7 | Done | Credited in the interface, the report and the README |  |
 | OS-8 | Started | The site builds, with the present guides and one new page | Documentation plan |
 | OS-9 | Started | The page about shadows is written. Its examples are tests | Documentation plan, 3 and 4 |
-| OS-10 | Not started |  | Documentation plan, 2 |
+| OS-10 | Done | A test compares the tables with the code, and fails for a field or an option without a description |  |
 | ON-1 | Done | One self-contained file per project | |
 | ON-2 | Done | Common interface, with local files behind it |  |
 | ON-3 | Done | No tokens in the code | |

@@ -274,12 +274,13 @@ def _parser() -> argparse.ArgumentParser:
     scene = commands.add_parser("scene", help="save a 3D view with moving shadows as a web page")
     meter = commands.add_parser("meter", help="read a meter file into a project")
     app = commands.add_parser("app", help="open the interface in the browser")
-    app.add_argument("--port", type=int, default=8501)
+    app.add_argument("--port", type=int, default=8501,
+                     help="number of the port on which the interface answers (default: 8501)")
     app.add_argument("--address", default="localhost",
                      help="who may connect: this computer only (default), or 0.0.0.0 for all")
     app.add_argument("--no-browser", action="store_true", help="do not open a browser window")
     for command in (run, verdict, scene, meter):
-        command.add_argument("project", type=Path, metavar="PROJECT.json")
+        command.add_argument("project", type=Path, metavar="PROJECT.json", help="the project file")
     for command in (run, verdict, scene):
         command.add_argument("--cache", type=Path, metavar="DIR",
                              help="folder for downloaded data")
@@ -307,17 +308,22 @@ def _parser() -> argparse.ArgumentParser:
                               f"(default), or ENTSO-E, with your token in {TOKEN_VARIABLE}")
     verdict.add_argument("--price-file", type=Path, metavar="FILE.csv",
                          help="spot prices without VAT, one per hour or 15 minutes")
-    verdict.add_argument("--price-unit", choices=UNITS, default="SEK/kWh")
+    verdict.add_argument("--price-unit", choices=UNITS, default="SEK/kWh",
+                         help="unit of the prices in the file (default: SEK/kWh)")
     verdict.add_argument("--no-recent-year", action="store_true",
                          help="do not download the sunlight of a recent year from Open-Meteo")
     verdict.add_argument("--rules", type=Path, metavar="RULES.json",
                          help="your own tax rules instead of the built-in ones")
     scene.add_argument("--date", type=dt.date.fromisoformat, metavar="YYYY-MM-DD",
-                       default=dt.date(dt.date.today().year, 6, 21), help="default: 21 June")
-    scene.add_argument("--out", type=Path, default=Path("scene.html"), metavar="OUT.html")
-    meter.add_argument("file", type=Path, metavar="METER.csv")
-    meter.add_argument("--time-column", metavar="NAME")
-    meter.add_argument("--use-column", metavar="NAME")
+                       default=dt.date(dt.date.today().year, 6, 21),
+                       help="the day to show (default: 21 June)")
+    scene.add_argument("--out", type=Path, default=Path("scene.html"), metavar="OUT.html",
+                       help="the web page to write (default: scene.html)")
+    meter.add_argument("file", type=Path, metavar="METER.csv",
+                       help="measured use, with one time and one value in kWh per row")
+    meter.add_argument("--time-column", metavar="NAME",
+                       help="the column with the times, if the file has more than two columns")
+    meter.add_argument("--use-column", metavar="NAME", help="the column with the kWh")
     meter.add_argument("--accept-gaps", action="store_true",
                        help="fill gaps over 3 hours with the average for the weekday and time")
     meter.add_argument("--out", type=Path, metavar="OUT.json",

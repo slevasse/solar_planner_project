@@ -156,10 +156,10 @@ The pages say openly that the comparison with PVGIS has not been done yet, and t
 
 **Files:** create `docs/generate.py` and its pages. Extend `tests/test_docs.py`.
 
-- [ ] Tests: every field of every class in `project.py` is in the table, with its unit, normal value and limits. Every option of the five commands is on the page. A field without a description fails, by name.
-- [ ] The labels come from `texts_en.json`, the normal values from the classes, and the limits from the checks in `project.py`, recorded while they run.
-- [ ] Choose the functions meant for others: `load_project`, `save_project`, `check_project`, `simulate_production`, `analyse`, `report_html` and the data sources. Give each a full description. The page says that everything else can change without notice.
-- [ ] Three Python examples, run by a test with stored data: production of a project, a verdict, and comparing ten directions.
+- [x] Tests: every field of every class in `project.py` is in the table, with its unit, normal value and limits. Every option of the five commands is on the page. A field without a description fails, by name.
+- [x] The labels come from `texts_en.json`, the normal values from the classes, and the limits from the checks in `project.py`, recorded while they run.
+- [x] Choose the functions meant for others: `load_project`, `save_project`, `check_project`, `simulate_production`, `analyse`, `report_html` and the data sources. Give each a full description. The page says that everything else can change without notice.
+- [x] Three Python examples, run by a test with stored data: production of a project, a verdict, and comparing ten directions.
 
 ### Task 3: methods of light and shade
 
