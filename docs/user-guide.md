@@ -28,7 +28,7 @@ The five steps under **Your home** ask for what the tool cannot know. **Calculat
 - **Place:** search for the address, click the map or type coordinates.
 - **Roof:** draw the house on the map, as described below. If you do not want to draw, choose a direction and a pitch from the pictures instead.
 - **Size:** for each side of the roof, enter the number of panels, or press **Fill** to use the whole side. The tool checks that they fit, and compares them with the main fuse.
-- **Electricity:** enter the yearly use from the bill, or load a file with measured values from your grid company. If you heat with electricity, say so: it matters a lot, because heating is needed when the sun is weak. If you do not know your contract type, the tool uses the monthly average price.
+- **Electricity:** enter the yearly use from the bill, or load a file with measured values from your grid company. If you heat with electricity, say so: it matters a lot, because heating is needed when the sun is weak. If you do not know your contract type, the tool uses the monthly average price. In Sweden, the hourly market prices come from elprisetjustnu.se, without an account. Choose the price on your bill instead if you prefer that.
 - **Cost:** enter prices with VAT and before deductions. The tool subtracts the Swedish green technology deduction itself. Remember costs outside the quote, such as roof repairs.
 
 ### Draw the house
@@ -54,7 +54,7 @@ Beside the map, choose a distance from 50 to 500 m. The outlines come from OpenS
 
 What you have drawn already is not created twice, and a building or forest that you moved does not come back at its old place. A building that would cover your house is not created. This happens when OpenStreetMap has one outline for a whole row of houses. If a part beside yours is higher than your roof, draw that part. If you do not like the outcome, one button removes all created buildings, and another all created forests.
 
-A forest is one object: an outline, a height above the ground that its top follows, and how much light it lets through. Without a value of your own, that is 4% with leaves, 36% without, and 1% for evergreens. Draw single trees where one tree matters. Around the house that you drew, 5 m always stay free of forest, also when you draw or move the house later. If panels end up inside a building or a forest, the page says so.
+A forest is one object: an outline, a height above the ground that its top follows, and how fast the light fades in it. The deeper the light has to go through the trees, the less is left. Without a value of your own, 10 m of trees let through 45% of the light with leaves, 78% without, and 32% for evergreens. After 40 m, that is 4, 37 and 1%. So a thin strip of trees gives a light shade, and a deep forest nearly a full one. On the map and in 3D, the shadow gets darker in steps. Draw single trees where one tree matters. Around the house that you drew, 5 m always stay free of forest, also when you draw or move the house later. If panels end up inside a building or a forest, the page says so.
 
 ### The ground
 
@@ -74,7 +74,17 @@ The verdict is based on a thousand possible futures, with different prices, weat
 
 The coloured bands and thin lines in the plots show the spread. Choose above the plots whether they go from the lowest to the highest weather year, or show one, two or three standard deviations.
 
-Below the verdict are four tabs with key numbers and plots. "Show the numbers" under a plot gives the same content as a table. **Download the report** saves everything, with every input and source, as a page that you can print or save as PDF.
+Below the verdict are five tabs with key numbers and plots. "Show the numbers" under a plot gives the same content as a table. **Download the report** saves everything, with every input and source, as a page that you can print or save as PDF.
+
+### What each panel gives
+
+The tab **Panels** shows how much electricity each panel gives in an average year, on a drawing of every surface. The first sentence names the weakest panel. Under each drawing, the table compares every panel with the total and with the average panel. **Lost without it** is what the whole installation would lose if you left that panel out. Compare it with what the panel costs to see whether it is worth having.
+
+**Sun and shade** shows how much light each panel loses to shade. All surfaces have the same colour scale, so that you can compare them.
+
+### Several price years
+
+With market prices, the result is the average of three years, each with its own sun and prices. The table under **Money** shows the result with the prices of each year. If the years differ much, your result depends much on what electricity will cost. Under **Advanced settings**, **Project**, you can choose another last year and from 1 to 10 years. elprisetjustnu.se has prices from November 2022, so 2023 is its first full year.
 
 ## Shade
 
@@ -102,7 +112,7 @@ Save the project, press **Duplicate**, change something, such as the battery, an
 
 ## When a download fails
 
-The tool needs sunlight data from PVGIS and Open-Meteo, and terrain heights from Copernicus. If one of them does not answer, the result page offers a way around, and says what is left out. Data that has been downloaded once is kept, so later calculations for the same place work without internet.
+The tool needs sunlight data from PVGIS and Open-Meteo, terrain heights from Copernicus, and market prices from elprisetjustnu.se if you use them. If one of them does not answer, the result page offers a way around, and says what is left out. Data that has been downloaded once is kept, so later calculations for the same place work without internet.
 
 ## Your data
 
@@ -116,7 +126,8 @@ Everything is calculated on your computer. Only these things are sent:
 | The address you type | OpenStreetMap's search | When you press Search |
 | The area on the map | OpenStreetMap | When you see a map |
 | Nothing but the request itself | The public libraries that supply the map program | When you pick the place, or mark the roof, on a map |
-| Price zone and dates | ENTSO-E, and the European Central Bank for exchange rates | Only if you choose market prices |
+| Price zone and dates | elprisetjustnu.se | When you calculate with its market prices, which is where a new project in Sweden starts |
+| Price zone, dates and your token | ENTSO-E. The dates also go to the European Central Bank, for exchange rates | Only if you choose ENTSO-E |
 
 Projects and meter files stay on your computer. A project file contains your coordinates and your electricity use, so think before you share it.
 

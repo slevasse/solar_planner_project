@@ -48,7 +48,7 @@ This needs `household`, `tariff` and `finance` in the project file, as in [the e
 | Option | Effect |
 | --- | --- |
 | `--price-file FILE.csv` | Use your own spot prices, without VAT. Add `--price-unit` if they are not in SEK/kWh |
-| `--market-prices` | Use ENTSO-E prices, with your own token in the environment variable `ENTSOE_TOKEN` |
+| `--market-prices` | Use Swedish market prices from [elprisetjustnu.se](https://www.elprisetjustnu.se/), without an account. Add `--price-source entsoe` for ENTSO-E, with your own token in the environment variable `ENTSOE_TOKEN` |
 | `--no-recent-year` | Do not contact Open-Meteo |
 | `--rules RULES.json` | Use your own tax rules instead of [the built-in ones](src/pvviability/data/rules_SE.json) |
 
@@ -99,7 +99,8 @@ A project is one JSON file. See [examples/stockholm.json](examples/stockholm.jso
 - A surface with `part` and `face` lies on that roof and gets its pitch, direction and place from it. The faces are `top` on a flat roof, `slope` on a single slope, `left` and `right` on a gable roof, and `left`, `right`, `front` and `back` on a hipped roof, as seen along the length. `across_m` and `up_m` move the panels on the face.
 - `obstacles` is optional. See [examples/stockholm_shaded.json](examples/stockholm_shaded.json). Each has a `kind`: `building`, `tree`, `shape` or `forest`. Positions are in metres from `location`, with `x_m` to the east and `y_m` to the north. The same goes for a surface, whose position is the middle of its lowest edge.
 - A `forest` has an `outline`, as corners from `x_m` and `y_m`, and a `height_m` above the ground, which its top follows. `holes` are its clearings, and `evergreen` is `true` or `false`. See [examples/mountain_forest.json](examples/mountain_forest.json).
-- `transparency_pct` runs from 0 (blocks all light) to 100 (no effect), as one number or as twelve for January to December.
+- `transparency_pct` runs from 0 (blocks all light) to 100 (no effect), as one number or as twelve for January to December. A forest has `light_after_10m_pct` instead: the light left after every 10 m of trees. Files with the old field for a forest are converted.
+- `price_year` is the last year of market prices, and `price_years` how many years to use, from 1 to 10. The normal values are 2025 and 3.
 - `growth_m_per_year` makes a tree grow. Only the verdict counts it.
 - `horizon_deg` is optional: the height of the terrain in degrees, at equal steps clockwise from north. Without it, the terrain is calculated from Copernicus heights, out to `horizon_km` (1 to 100, normally 60).
 - `rows` splits the panels into rows. Add `row_spacing_m` for free-standing rows on flat ground, measured from the front of one row to the front of the next.
@@ -121,7 +122,7 @@ When the tool saves a project, it writes out every value and lists the ones you 
 - Recent sunlight and weather: [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0, with sunlight from EUMETSAT CM SAF SARAH-3 and weather from the Copernicus Climate Change Service.
 - Typical household: house SFH11 in [WPuQ](https://zenodo.org/records/5642902) by Schlemminger and others, CC BY 4.0, scaled.
 - Typical price pattern: averaged ratios derived from [Ember](https://ember-energy.org/data/european-wholesale-electricity-price-data/), CC BY 4.0, based on ENTSO-E.
-- Market prices, only with your own token: ENTSO-E Transparency Platform. Exchange rates: European Central Bank.
+- Market prices: [elprisetjustnu.se](https://www.elprisetjustnu.se/), or with your own token the ENTSO-E Transparency Platform, with exchange rates from the European Central Bank.
 - Tax rules: Swedish law and Skatteverket, with the source of each rule in the rule file.
 - Address search, maps and building outlines: OpenStreetMap contributors, through Nominatim and Overpass, under the Open Database License. The map is drawn with [Leaflet](https://leafletjs.com/), BSD-2-Clause, which is part of this tool.
 - Panel library: California Energy Commission list of 2019, through pvlib and NREL SAM.

@@ -1,19 +1,19 @@
 # PV viability estimator: requirements status
 
-30 December 2026, at the end of step 6. Two steps of Task 36 wait for the owner: the walk through the requests, now also those of step 6, and the tests on GitHub. This compares the [requirements specification](PV%20viability%20estimator%20requirements%20specification.md) with what the tool does today. Tasks up to 25 are in the [plan for steps 2 to 4](PV%20viability%20estimator%20steps%202%20to%204%20implementation%20plan.md), up to 37 in the [plan for step 5](PV%20viability%20estimator%20step%205%20implementation%20plan.md), and later ones in the [plan for step 6](PV%20viability%20estimator%20step%206%20implementation%20plan.md).
+31 December 2026, at the end of step 7. Two steps of Task 36 wait for the owner: the walk through the requests, now also those of steps 6 and 7, and the tests on GitHub. This compares the [requirements specification](PV%20viability%20estimator%20requirements%20specification.md) with what the tool does today. Tasks up to 25 are in the [plan for steps 2 to 4](PV%20viability%20estimator%20steps%202%20to%204%20implementation%20plan.md), up to 37 in the [plan for step 5](PV%20viability%20estimator%20step%205%20implementation%20plan.md), up to 47 in the [plan for step 6](PV%20viability%20estimator%20step%206%20implementation%20plan.md), and later ones in the [plan for step 7](PV%20viability%20estimator%20step%207%20implementation%20plan.md).
 
 ## Summary
 
 | Priority | Done | Partly | Built, not proven | Missing | Total |
 | --- | --- | --- | --- | --- | --- |
-| Must | 93 | 1 | 7 | 1 | 102 |
-| Should | 12 | 3 | 0 | 0 | 15 |
+| Must | 98 | 1 | 7 | 1 | 107 |
+| Should | 13 | 3 | 0 | 0 | 16 |
 | Could | 2 | 0 | 0 | 1 | 3 |
 | Inputs table | 14 | 0 | 0 | 0 | 14 |
 | Validation | 4 | 0 | 5 | 0 | 9 |
-| **All** | 125 | 4 | 12 | 2 | 143 |
+| **All** | 131 | 4 | 12 | 2 | 149 |
 
-The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. Later that day the owner asked for shade from the mountains in every view, contour lines, buildings that always reach the ground, and all buildings and forests around in one step. That added seven more, and all are done. What remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
+The tool is complete from address to verdict, in the browser and on the command line. On 30 December 2026 the owner asked for energy-only runs, a site editor on the map, terrain that does not depend on PVGIS, and a visible spread. That added 16 requirements, which are part of version 1 except IN-23. Later that day the owner asked for shade from the mountains in every view, contour lines, buildings that always reach the ground, and all buildings and forests around in one step. That added seven more, and all are done. On 31 December the owner asked for light that fades through a forest, Swedish prices without an account, several price years, and the energy of each panel. That added six, which are done too. What remains needs PVGIS, other people or other computers, and is listed in the [release checklist](docs/release-checklist.md). Production, terrain shading and cost per kWh have still not been checked against PVGIS, because the service is offline.
 
 - **Done:** works and is tested, for everything the tool covers so far. New parts must keep to it.
 - **Partly:** some of it works. The last column says what is missing.
@@ -77,6 +77,8 @@ The tool is complete from address to verdict, in the browser and on the command 
 | DS-5 | Done | Gaps are reported, filled or refused | |
 | DS-6 | Done | Cached with source, database and date | |
 | DS-7 | Done | Calculated from Copernicus GLO-30 in 1 to 2 seconds, tried at four real places. PVGIS is the second source |  |
+| DS-8 | Done | elprisetjustnu.se, checked for every day since November 2022 in SE3. ENTSO-E is the second source, and has never been tried with a real token | 50 |
+| DS-9 | Done | Three years unless the user chooses 1 to 10. Tried with live prices | 51 |
 
 ## Production and shading
 
@@ -91,6 +93,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | PR-7 | Done | Checked with margins and gaps, and drawn on the roof |  |
 | PR-8 | Done | Warning, with advice to ask an electrician |  |
 | PR-9 | Done | For each surface and hour, with and without shade |  |
+| PR-10 | Done | The sum equals the installation, and the loss without a panel equals a run without it | 52 |
 | SH-1 | Built, not proven | Downloaded automatically, and replaced by the user's own values. Not yet tried on a real PVGIS reply | 6 |
 | SH-2 | Done | Buildings, trees and custom shapes | |
 | SH-3 | Done | Transparency from 0 to 100% | |
@@ -107,6 +110,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | SH-14 | Done | From 1 to 100 km, under Site and shade. Kept in the project | 39 |
 | SH-15 | Done | In the project file, the calculation, the report, on the map and in 3D. The top follows the ground, and clearings stay open | 44, 45 |
 | SH-16 | Done | Tested with every kind of object on 17 kinds of ground, and with 150 buildings in the valley | 41 |
+| SH-17 | Done | In the calculation, on the map and in 3D. The default values are assumptions from published measurements | 48, 49 |
 
 ## Household and economics
 
@@ -140,7 +144,7 @@ The tool is complete from address to verdict, in the browser and on the command 
 | VI-1 | Done | Panels, house, obstacles, terrain and north |  |
 | VI-2 | Done | Any date, with a slider and playback |  |
 | VI-3 | Done | See-through obstacles follow the transparency of the month |  |
-| VI-4 | Done | Panels coloured by yearly shading loss, seen straight on. The 3D view shows the light at the chosen time |  |
+| VI-4 | Done | Panels coloured by yearly shading loss, seen straight on, with one scale for all surfaces and designs. The 3D view shows the light at the chosen time |  |
 | VI-5 | Done | Obstacles are drawn and changed on the map, tested in Chromium and Firefox | |
 | VI-6 | Done | Sun path with terrain and obstacles |  |
 | VI-7 | Done | Monthly plot |  |
@@ -158,6 +162,8 @@ The tool is complete from address to verdict, in the browser and on the command 
 | VI-19 | Done | The landscape shows 5, 10 or 20 km to each side with contour lines and heights above sea level, and the near view the real shape of the ground | 41, 42 |
 | VI-20 | Done | Near the house, everything goes dark while the sun is behind the mountains. In the landscape, their shadows move over the land. Tested against the horizon at the mountain test site | 40, 42 |
 | VI-21 | Done | Thin and thick lines, with heights in metres above sea level | 42 |
+| VI-22 | Done | A tab with a sentence about the weakest panel, a drawing with the numbers, and a table | 52 |
+| VI-23 | Done | For every design in the report | 52 |
 
 ## Quality and openness
 

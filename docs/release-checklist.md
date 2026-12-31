@@ -4,7 +4,7 @@
 
 - [ ] **Validation.** When PVGIS answers again, run the three commands under "Validation against PVGIS" in the [README](../README.md). VA-1 to VA-3, VA-7 and VA-9 must pass. If one fails, find the cause. Do not change the limit.
 - [ ] Remove the "not yet checked" notice (`not_validated`) from both text files, the README and [calculations.md](calculations.md).
-- [ ] **Test with five people (UX-6).** See below. Wait until the owner has accepted steps 5 and 6 (D106).
+- [ ] **Test with five people (UX-6).** See below. Wait until the owner has accepted steps 5 to 7 (D106).
 - [x] Name a maintainer for the Swedish rule file (EC-12, D103 in the [logbook](../LOGBOOK.md)).
 - [ ] Check that the tax rules are still right on the release date.
 - [ ] Confirm that the typical price pattern from Ember may be included (D53).
@@ -12,9 +12,9 @@
 - [ ] Push to GitHub. All automatic checks must pass on Windows, macOS and Linux, start scripts included.
 - [ ] Double-click the start script on a real Windows computer and a real Mac.
 - [ ] Press **Save as…** and **Choose folder…** on Linux, Windows and Mac. The window must open in front of the browser.
-- [ ] Compare the four steps for an ENTSO-E token with the [official instructions](https://transparencyplatform.zendesk.com/hc/en-us/articles/12845911031188), and try **Check the token** and market prices once with a real token.
-- [ ] Go through the owner's six requests of 30 December 2026, and the later ones about mountains, buildings and forests, with the owner in a real browser. Fix what the owner does not like.
-- [ ] Compare the shadow of a real forest edge with the map, on a known day and time. The satellite heights contain a part of the trees (F15), and the light through a forest is an assumption (D215).
+- [ ] Compare the four steps for an ENTSO-E token with the [official instructions](https://transparencyplatform.zendesk.com/hc/en-us/articles/12845911031188), and try **Check the token** and market prices once with a real token. This is less urgent now that Swedish prices need no token.
+- [ ] Go through the owner's six requests of 30 December 2026, and the later ones about mountains, buildings, forests, prices and panels, with the owner in a real browser. Fix what the owner does not like.
+- [ ] Compare the shadow of a real forest edge with the map, on a known day and time. The satellite heights contain a part of the trees (F15), and how fast light fades in a forest is an assumption (D246).
 
 ## Test with five people
 
