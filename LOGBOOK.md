@@ -571,6 +571,13 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D276 | The page is drawn again if other terrain is there after the drawing than before it | The same check covers "Site and shade" and the step Roof | Developer |
 | D277 | On GitHub, Firefox runs in a window on a virtual screen | It then draws with software. Leaving out the 3D tests there would hide real faults | Developer |
 
+### 31 December 2026: planning the documentation
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D278 | The documentation is in English only for now | Every later change to a guide would otherwise be made twice | Owner |
+| D279 | Proposed: a website built with Sphinx, Furo and MyST from Markdown in the repository | Tried together with Zensical on the present guides. Zensical broke a list and loads fonts from Google. The [plan](PV%20viability%20estimator%20documentation%20plan.md) has the comparison | Developer, waiting for the owner |
+
 ## Waiting for the owner
 
-Nothing at the moment.
+- Approve or change the [design and plan for the documentation](PV%20viability%20estimator%20documentation%20plan.md).
