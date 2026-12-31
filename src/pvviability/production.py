@@ -19,6 +19,8 @@ WIND_COOLING = 6.2  # u1 of the Faiman model, W s/(m3 K)
 LOW_LIGHT_K1 = -0.006756
 LOW_LIGHT_K2 = -0.016444
 
+PART_HOURS = 10_000  # for what is calculated for each panel at once
+
 
 @dataclass(frozen=True)
 class ProductionResult:
@@ -29,6 +31,11 @@ class ProductionResult:
     # as the average of its panels. It depends on nothing about the panels but their place.
     sunlight: tuple[pd.DataFrame, ...]
     area_m2: tuple[float, ...]     # of the panels on each surface
+    # Per surface and panel, for an average year: what it delivers, and what the installation
+    # would lose without it. The first adds up to the production. The second does not, as the
+    # other panels of a string or the inverter can make up for a panel that is gone.
+    panel_kwh: tuple[np.ndarray, ...]
+    panel_needed_kwh: tuple[np.ndarray, ...]
 
     @property
     def shade_loss(self) -> float:
@@ -97,13 +104,37 @@ def string_power(panel_power: np.ndarray) -> np.ndarray:
     return (strongest_first * working).max(axis=0)
 
 
+def string_parts(panel_power: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return what each panel in a string gives, and what the string gives without that panel.
+
+    Both have the shape (panels, hours) of panel_power.
+    """
+    count = len(panel_power)
+    order = np.argsort(-panel_power, axis=0)
+    strongest_first = np.take_along_axis(panel_power, order, axis=0)
+    working = np.arange(1, count + 1)[:, None]
+    totals = strongest_first * working
+    best = totals.argmax(axis=0)
+    current = np.take_along_axis(strongest_first, best[None], axis=0)
+    given = np.where(np.arange(count)[:, None] <= best, current, 0.0)
+
+    # Without the panel at a place in this order, the stronger ones keep their place and the
+    # weaker ones move up by one.
+    without = np.zeros_like(totals)
+    without[1:] = np.maximum.accumulate(totals, axis=0)[:-1]
+    moved = strongest_first * (working - 1)
+    without[:-1] = np.maximum(without[:-1], np.maximum.accumulate(moved[::-1], axis=0)[-2::-1])
+    back = np.argsort(order, axis=0)
+    return np.take_along_axis(given, back, axis=0), np.take_along_axis(without, back, axis=0)
+
+
 def simulate(project: Project, weather: pd.DataFrame,
              ground: Ground = Ground()) -> ProductionResult:
     """Calculate hourly production. Every surface feeds the same inverter."""
     project = with_house(project)
     stages = {name: 0.0 for name in
               ("sunlight", "shading", "reflection", "low_light", "temperature")}
-    panel_shading, sunlight = [], []
+    panel_shading, sunlight, powers = [], [], []
     stages["strings"] = 0.0
     for surface in project.surfaces:
         light = surface_irradiance(
@@ -118,6 +149,7 @@ def simulate(project: Project, weather: pd.DataFrame,
                 stages[name] += series
             outputs.append(power["temperature"].to_numpy())
         outputs = np.array(outputs)
+        powers.append(outputs)
         stages["strings"] += pd.Series(
             outputs.sum(axis=0) if project.inverter.per_panel else string_power(outputs),
             index=weather.index)
@@ -134,11 +166,41 @@ def simulate(project: Project, weather: pd.DataFrame,
 
     # One value per hour, so average kW and kWh are the same number.
     years = weather.index.year.nunique()
+    panel_kwh, needed_kwh = _panel_energy(project, powers, stages, years)
     return ProductionResult(
         ac_kwh=stages["output"].rename("production_kwh"),
         stages_kwh={name: float(series.sum() / years) for name, series in stages.items()},
         panel_shading=tuple(panel_shading), sunlight=tuple(sunlight),
-        area_m2=tuple(project.surface_area_m2(s) for s in project.surfaces))
+        area_m2=tuple(project.surface_area_m2(s) for s in project.surfaces),
+        panel_kwh=panel_kwh, panel_needed_kwh=needed_kwh)
+
+
+def _panel_energy(project: Project, powers: list[np.ndarray], stages: dict[str, pd.Series],
+                  years: int) -> tuple[tuple[np.ndarray, ...], tuple[np.ndarray, ...]]:
+    """Return what each panel delivers and what would be lost without it, in kWh per year."""
+    together, limited = stages["strings"].to_numpy(), stages["output"].to_numpy()
+    before = stages["inverter"].to_numpy()
+    kept = np.divide(before, together, out=np.zeros_like(before), where=together > 0)
+    share = np.divide(limited, together, out=np.zeros_like(limited), where=together > 0)
+    given_kwh, needed_kwh = [], []
+    for surface, power in zip(project.surfaces, powers):
+        count = panel_count(project, surface)
+        found = np.zeros((2, len(power)))
+        for first in range(0, len(together), PART_HOURS):  # the whole record takes much memory
+            hours = slice(first, first + PART_HOURS)
+            now = power[:, hours]
+            if len(power) < count:  # one entry stands for all panels, which are the same
+                given = less = now / count
+            elif project.inverter.per_panel:
+                given = less = now
+            else:
+                given, without = string_parts(now)
+                less = given.sum(axis=0) - without
+            left = np.minimum((together[hours] - less) * kept[hours], project.ac_rating_kw)
+            found += given @ share[hours], (limited[hours] - left).sum(axis=1)
+        for one, all_ in zip(found, (given_kwh, needed_kwh)):
+            all_.append(np.array(np.broadcast_to(one / years, count)))
+    return tuple(given_kwh), tuple(needed_kwh)
 
 
 def _light_per_panel(project: Project, surface: Surface, light: pd.DataFrame,

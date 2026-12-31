@@ -11,7 +11,8 @@ from ..analysis import Simulated
 from ..cli import write_hours, write_production
 from ..conclusion import verdict_lines
 from ..figures import (
-    ENERGY, GROUPS, data_sources, energy_numbers, key_numbers, price_years, spread_note)
+    ENERGY, GROUPS, data_sources, energy_numbers, key_numbers, panel_groups, price_years,
+    spread_note, weakest_panel)
 from ..jobs import Job
 from ..localtime import to_local
 from ..prices import PriceError
@@ -56,8 +57,8 @@ def show() -> None:
         return
     _verdict(a)
     numbers = key_numbers(a, s.language)
-    energy, money_tab, losses, shade = st.tabs(
-        [t("tab_energy"), t("tab_money"), t("tab_losses"), t("tab_shade")])
+    energy, money_tab, panels, losses, shade = st.tabs(
+        [t("tab_energy"), t("tab_money"), t("tab_panels"), t("tab_losses"), t("tab_shade")])
     with money_tab:
         _numbers(numbers, "tab_money")
         st.write(f"**{t('cases')}**  \n" + t("cases_text", **{
@@ -75,6 +76,8 @@ def show() -> None:
         plot(t("chart_monthly"), charts.monthly_chart(a, s.language))
         _period(a)
         _suggestion(a)
+    with panels:
+        _panels(a.simulated)
     with losses:
         _losses(a)
     with shade:
@@ -101,11 +104,14 @@ def _energy(done: Simulated) -> None:
             column.metric(t(f"number_{name}"), numbers[name])
     st.caption(f"{t('disclaimer_energy')} {t('not_validated')}")
     _checks(done, energy=True)
-    energy, losses, shade = st.tabs([t("tab_energy"), t("tab_losses"), t("tab_shade")])
+    energy, panels, losses, shade = st.tabs(
+        [t("tab_energy"), t("tab_panels"), t("tab_losses"), t("tab_shade")])
     with energy:
         _choose_spread()
         plot(t("chart_energy"), charts.energy_chart(done, s.language, s.spread),
              f"{t('chart_energy_note')} {spread_note(done, s.spread, s.language)}")
+    with panels:
+        _panels(done)
     with losses:
         _losses(done)
     with shade:
@@ -116,6 +122,18 @@ def _choose_spread() -> None:
     s = st.session_state
     bound(st.selectbox, "spread", t("spread"), s.spread, lambda new: s.update(spread=new),
           options=KINDS, format_func=label_of("spread_{}".format))
+
+
+def _panels(done: Simulated) -> None:
+    """What each panel gives, to find the ones that add little (VI-22)."""
+    language = st.session_state.language
+    st.write(harmless(weakest_panel(done, language)))
+    if (groups := panel_groups(done, language)) is not None:
+        header, rows = groups
+        st.table(pd.DataFrame(rows, columns=header).set_index(header[0]))
+    st.caption(t("chart_panels_note"))
+    for i, surface in enumerate(done.project.surfaces):
+        plot(t("chart_panels", name=surface.name), charts.panel_chart(done, i, language))
 
 
 def _losses(a) -> None:

@@ -1,5 +1,7 @@
 """The key numbers of a result (VI-14) and its data sources, for the interface and the report."""
 
+import numpy as np
+
 from .analysis import Analysis, Simulated
 from .spread import yearly_spread
 from .verdict import first_year
@@ -8,6 +10,7 @@ from .words import Message, money, number, percent, text, translate
 
 GROUPS = {"tab_energy": ("production", "per_kwp", "shade", "self", "covered", "saving"),
           "tab_money": ("cost", "npv", "payback", "payback_interest", "irr", "lcoe", "battery")}
+ALIKE = 0.02  # panels that differ by less, compared with the average panel, count as the same
 ENERGY = ("received", "received_m2", "after_shade", "production", "per_kwp", "conversion")
 
 
@@ -63,6 +66,39 @@ def price_years(a: Analysis, language: str = "en") -> tuple[list[str], list[list
     return header, [*rows, row(
         text("price_year_all", language), float(a.period.frame["spot"].mean()),
         *first_year(a.flow), float(a.flow.net_present_value[0]))]
+
+
+def panel_groups(done: Simulated, language: str = "en") -> tuple[list[str], list[list[str]]] | None:
+    """Return a header and a row for each surface: what its panels give (VI-22), as text.
+
+    None if there is only one surface.
+    """
+    panels = done.production.panel_kwh
+    if len(panels) < 2:
+        return None
+    total = sum(kwh.sum() for kwh in panels)
+    header = [text(key, language) for key in (
+        "surface", "tab_panels", "kwh_a_year", "share_of_total", "kwh_per_panel")]
+    return header, [[
+        surface.name, str(len(kwh)), number(kwh.sum(), language),
+        number(100 * kwh.sum() / total if total else 0, language), number(kwh.mean(), language)]
+        for surface, kwh in zip(done.project.surfaces, panels)]
+
+
+def weakest_panel(done: Simulated, language: str = "en") -> str:
+    """Name the panel that gives least, or say that all give about the same."""
+    result = done.production
+    every = np.concatenate(result.panel_kwh)
+    if np.ptp(every) <= ALIKE * every.mean():
+        return text("panels_alike", language)
+    places = [(s.name, i) for s, kwh in zip(done.project.surfaces, result.panel_kwh)
+              for i in range(1, len(kwh) + 1)]
+    weakest = int(every.argmin())
+    name, number_ = places[weakest]
+    return text("panel_weakest", language, number=number_, name=name,
+                kwh=number(every[weakest], language),
+                share=percent(every[weakest] / every.mean(), language),
+                lost=number(np.concatenate(result.panel_needed_kwh)[weakest], language))
 
 
 def energy_numbers(done: Simulated, language: str = "en") -> dict[str, str]:

@@ -207,6 +207,7 @@ def test_from_empty_to_verdict(app, language):
     assert text(app.session_state.analysis.verdict.kind, language) in shown(app)
     assert text("disclaimer", language) in shown(app)
     assert text("fuse_unknown", language) in shown(app)
+    assert text("panels_alike", language) in shown(app)  # nothing gives shade
     for page in state.PAGES:
         visit(app, page)
         assert not app.exception, page

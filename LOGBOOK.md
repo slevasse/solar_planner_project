@@ -532,6 +532,17 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D260 | Each price year is calculated on its own, and the tables are averaged | Memory stays as before (0.85 GB with a battery). A calculation with a battery takes 4 seconds instead of 2, without the downloads | Developer |
 | D261 | A price holds for up to an hour, and the shortest step in the series decides | Prices went from hours to quarters on 1 October 2025. A file with both was refused before | Developer |
 
+### 31 December 2026: energy of each panel and one colour scale (Task 52)
+
+| No. | Decision | Why | Decided by |
+| --- | --- | --- | --- |
+| D262 | The energy of a panel is what it delivers after all losses, for an average year with new panels. All panels together equal the installation | The owner wants to compare a panel with the total. In a string, the working panels give the same, and a bypassed one gives nothing in that hour | Developer |
+| D263 | Next to it stands what the installation would lose without the panel | That is the number that decides whether a panel is worth it. It differs when a weak panel holds back its string, or when the inverter cuts off the top | Developer |
+| D264 | The drawing of the energy starts its colours at 0 and has the number on each panel when there is room | A scale from the weakest to the strongest panel would make a small difference look large | Developer |
+| D265 | The scale for shade ends at 5, 10, 20, 30, 50 or 100%, whichever the most shaded panel of all surfaces needs. The report uses one scale for all designs in it | With fixed steps, most results have the same scale, also when they are opened one after the other | Developer |
+| D266 | The weakest panel is named in one sentence. When all panels are within 2% of each other, the sentence says that | The answer to the question comes first, and the numbers after it | Developer |
+| D267 | The energy of each panel is calculated in every run | It adds 0.2 seconds for 20 panels and 0.8 seconds for 80 panels over 19 years, and no memory | Developer |
+
 ## Waiting for the owner
 
 Nothing at the moment.
