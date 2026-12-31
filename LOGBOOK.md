@@ -359,6 +359,14 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | F29 | The note that forests got 20 m does not say how many | D227 promised a number for the unknown kind of tree, which it gives, but not for the height. Found by the independent review | Open |
 | F30 | The size of an answer from OpenStreetMap has no limit | A large forest comes whole before it is cut. Not measured. Found by the independent review | Open |
 
+### 31 December 2026: light through forests, and other sources of prices
+
+| No. | Finding | Why it matters | Status |
+| --- | --- | --- | --- |
+| F31 | The fixed share of light through a forest (D215) gives too much shade behind thin strips of trees, and probably where the sun only just passes through the treetops | Example on flat ground at 59° N: trees 20 m high, 15 m south of a panel 6 m up, sun from a clear sky, sky light left out. With the fixed share, 66% of the direct sunlight is left whether the forest is 10 or 300 m deep. With light lost by distance, 86% is left for 10 m and 78% for 100 m or more. This assumes that 45% is left after 10 m in leaf and 78% when bare, chosen to match D215 at 40 m. Half or one and a half times that loss moves the result by about 5 points. Not compared with measurements | Open: proposed to the owner |
+| F32 | elprisetjustnu.se gives spot prices without an account or token | Without VAT, in SEK and EUR, for SE1 to SE4. The site promises prices from 1 November 2022, by the quarter since 1 October 2025. All 365 days of 2025 for SE3 came in 1.1 seconds, with no hour missing. The site allows any use and sets no limit, but promises no uptime. Its prices come from ENTSO-E, so OS-6 still applies: do not ship them with the tool | Open: proposed to the owner |
+| F33 | Svenska kraftnät has spot prices in its new data service, without a token and under CC BY 4.0, but they stop on 1 July 2026 | From 2020, in EUR only. For SE3, 214 hours of 2025 are missing. In the 8546 hours of 2025 that both have, 99.3% agree with elprisetjustnu.se within 0.02 EUR/MWh. The service says that it is working on the problem | Open: not suitable as the main source now |
+
 ### 30 December 2026: planning step 6
 
 | No. | Decision | Why | Decided by |
