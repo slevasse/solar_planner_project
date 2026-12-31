@@ -4,7 +4,6 @@ The project in the session is the only copy of its values. Every widget shows th
 there and writes changes back, so all pages always agree.
 """
 
-import copy
 import datetime as dt
 import os
 import sys
@@ -22,7 +21,7 @@ from ..jobs import Job
 from ..localtime import timezone_of
 from ..open_meteo import OpenMeteoSource
 from ..places import likely_zone
-from ..prices import TOKEN_VARIABLE, EntsoePrices, read_prices
+from ..prices import TOKEN_VARIABLE, ElprisetPrices, EntsoePrices, read_prices
 from ..project import (
     Finance, Household, Location, Project, Surface, value_of, with_value)
 from ..rules import RuleError, load_rules
@@ -45,7 +44,7 @@ class Settings:
     accept_gaps: bool = False
     terrain: str = "copernicus"  # or "pvgis" or "none"
     recent: bool = True
-    prices: str = "bill"  # or "entsoe" or "file"
+    prices: str = ""  # "elprisetjustnu", "entsoe", "file" or "bill". Empty: see price_choice()
     price_file: bytes | None = None
     price_unit: str = "SEK/kWh"
     token: str = ""
@@ -66,6 +65,7 @@ def start_session() -> None:
     s.land = s.old_heights = s.outlines = None
     s.around_m, s.created, s.created_note = 100, {}, None  # from OpenStreetMap. For each kind, places and objects
     s.shade_day, s.shade_time = dt.date(dt.date.today().year, 6, 21), dt.time(12)
+    s.start_prices = ""
     s.project = new_project(t("my_home"))
 
 
@@ -104,6 +104,7 @@ def open_project(project: Project, file: Path | None = None) -> None:
                       finance=project.finance or Finance(None))
     s.project, s.step, s.selected, s.old_heights = project, 0, None, None
     s.created, s.created_note = {}, None
+    s.start_prices = _start_prices([project])
     s.opened += 1  # gives every widget a new key, so no old value survives
     s.analysis = s.analysed_for = s.failure = None
 
@@ -209,7 +210,7 @@ def surfaces() -> tuple[Surface, ...]:
 
 def missing() -> list[str]:
     """Name what the user still has to enter."""
-    project, settings = st.session_state.project, st.session_state.settings
+    project = st.session_state.project
     place, use, money = project.location, project.household, project.finance
     # On a drawn house, a surface without panels has no direction of its own to fill in.
     needed = [x for x in surfaces() if not project.house or x.panel_count is not None
@@ -220,12 +221,17 @@ def missing() -> list[str]:
         "tilt": any(s.tilt_deg is None for s in needed),
         "size": any(s.panel_count is None and s.kwp is None for s in project.surfaces),
         "use": use.yearly_kwh is None and use.meter is None,
-        "price": project.tariff.energy_price_per_kwh is None and settings.prices == "bill",
+        "price": project.tariff.energy_price_per_kwh is None and needs_bill_price(),
         "vat": project.country == "other" and project.tariff.vat_pct is None,
         "cost": money.installed_cost is None}
     if energy_only():
         empty = {name: empty[name] for name in ("place", "azimuth", "tilt", "size")}
     return [t(f"missing_{name}") for name, is_empty in empty.items() if is_empty]
+
+
+def needs_bill_price() -> bool:
+    """Return whether the price on the bill decides what electricity costs."""
+    return price_choice() == "bill" or st.session_state.project.tariff.contract == "fixed"
 
 
 def rules_for(project: Project):
@@ -303,6 +309,36 @@ def with_horizon(project: Project) -> Project:
     return replace(project, horizon_deg=found.terrain.horizon_deg)
 
 
+def _start_prices(projects) -> str:
+    """Projects that came with a price from the bill keep using it."""
+    return "bill" if all(p.tariff.energy_price_per_kwh is not None for p in projects) else ""
+
+
+def in_sweden(project: Project) -> bool:
+    """Return whether the place is in Sweden, or not chosen yet."""
+    place = project.location
+    return None in (place.latitude, place.longitude) or timezone_of(place) == "Europe/Stockholm"
+
+
+def price_choice(projects: list[Project] = ()) -> str:
+    """Return where the prices come from: what the user chose, or else what suits the project.
+
+    projects are saved ones that are compared, instead of the open one.
+    """
+    s = st.session_state
+    if s.settings.prices:
+        return s.settings.prices
+    start = _start_prices(projects) if projects else s.start_prices
+    if start:
+        return start
+    return "elprisetjustnu" if all(map(in_sweden, projects or [s.project])) else "bill"
+
+
+def settings_now(projects: list[Project] = ()) -> Settings:
+    """Return the settings with every open choice made, for a calculation."""
+    return replace(st.session_state.settings, prices=price_choice(projects))
+
+
 def token_of(settings: Settings) -> str | None:
     """Return the typed ENTSO-E token, or else the one stored on this computer, if any."""
     return settings.token.strip() or os.environ.get(TOKEN_VARIABLE) or None
@@ -317,7 +353,9 @@ def make_sources(project: Project, settings: Settings) -> Sources:
     if settings.weather == "file" and settings.weather_file:
         weather = with_file(settings.weather_file, "pvgis.csv", _keep_file)
     market = prices = None
-    if settings.prices == "entsoe":
+    if settings.prices == "elprisetjustnu":
+        market = ElprisetPrices(cache, project.finance.currency)
+    elif settings.prices == "entsoe":
         market = EntsoePrices(token_of(settings), cache, project.finance.currency)
     elif settings.prices == "file" and settings.price_file:
         prices = with_file(settings.price_file, "prices.csv", lambda path: read_prices(
@@ -349,7 +387,7 @@ def with_file(content: bytes, name: str, use):
 def calculate() -> None:
     """Start the calculation in the background and show the result page."""
     s = st.session_state
-    project, settings = s.project, copy.copy(s.settings)
+    project, settings = s.project, settings_now()
 
     # Without money, neither prices nor the comparison with a recent year is needed.
     run = simulate_production if project.goal == "energy" else analyse
@@ -378,7 +416,7 @@ def collect_job() -> None:
 
 def outdated() -> bool:
     s = st.session_state
-    return s.analysis is not None and s.analysed_for != (s.project, s.settings)
+    return s.analysis is not None and s.analysed_for != (s.project, settings_now())
 
 
 def explain(error: Exception) -> str:

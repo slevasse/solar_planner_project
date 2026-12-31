@@ -18,8 +18,8 @@ from ..prices import (
 from ..weather import PVGIS_YEARS
 from ..words import translate
 from .state import (
-    bound, cache_dir, edit, energy_only, explain, harmless, label_of, missing, read_numbers, rules_for,
-    setting, t, token_of)
+    bound, cache_dir, edit, energy_only, explain, harmless, label_of, missing, price_choice, read_numbers,
+    rules_for,    setting, t, token_of)
 
 ELSEWHERE = ("name", "meter", "peak_fees", "part", "face")  # shown in another way or on another page
 
@@ -267,14 +267,18 @@ def _data_sources() -> None:
     if energy_only():
         return
     setting(st.checkbox, "recent", t("use_recent"))
-    setting(st.radio, "prices", t("prices_from"), options=["bill", "entsoe", "file"],
-            format_func=label_of("prices_{}".format))
-    if s.settings.prices == "entsoe":
-        _token()
+    chosen = price_choice()
+    bound(st.radio, "setting.prices", t("prices_from"), chosen,
+          lambda new: setattr(s.settings, "prices", new),
+          options=["elprisetjustnu", "entsoe", "file", "bill"],
+          format_func=label_of("prices_{}".format))
+    if chosen in ("elprisetjustnu", "entsoe"):
+        if chosen == "entsoe":
+            _token()
         if s.project.source_of("tariff.zone") != "user":
             st.caption(f"{t('field.tariff.zone')}: {s.project.tariff.zone or t('not_set')}. "
                        + t("zone_guess"))
-    elif s.settings.prices == "file":
+    elif chosen == "file":
         if (file := st.file_uploader(t("price_file"), type=["csv", "txt"])) is not None:
             s.settings.price_file = file.getvalue()
         setting(st.selectbox, "price_unit", t("price_unit"), options=list(UNITS))

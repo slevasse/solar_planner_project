@@ -25,7 +25,7 @@ from .inputs import ON_FACE, in_words
 from .layout import check_fit
 from .localtime import timezone_of, to_local
 from .open_meteo import OpenMeteoSource
-from .prices import TOKEN_VARIABLE, UNITS, EntsoePrices, PriceError, read_prices
+from .prices import TOKEN_VARIABLE, UNITS, ElprisetPrices, EntsoePrices, PriceError, read_prices
 from .production import ProductionResult
 from .project import (
     MeterData, Project, ProjectError, check_project, load_project, monthly_transparency,
@@ -146,8 +146,9 @@ def _verdict(project: Project, args: argparse.Namespace, source, recent) -> int:
         prices = read_prices(args.price_file, timezone_of(project.location), args.price_unit)
     market = None
     if args.market_prices and prices is None:
-        market = EntsoePrices(os.environ.get(TOKEN_VARIABLE), cache,
-                              project.finance.currency if project.finance else "SEK")
+        currency = project.finance.currency if project.finance else "SEK"
+        market = ElprisetPrices(cache, currency) if args.price_source == "elprisetjustnu" else (
+            EntsoePrices(os.environ.get(TOKEN_VARIABLE), cache, currency))
     sources = replace(
         sources, market=market, price_file=prices,
         recent=None if args.no_recent_year else recent or OpenMeteoSource(cache),
@@ -290,7 +291,11 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--weather-file", type=Path, metavar="FILE",
                              help="hourly data downloaded from the PVGIS website")
     verdict.add_argument("--market-prices", action="store_true",
-                         help=f"use ENTSO-E prices, with your token in {TOKEN_VARIABLE}")
+                         help="use real market prices")
+    verdict.add_argument("--price-source", choices=("elprisetjustnu", "entsoe"),
+                         default="elprisetjustnu",
+                         help="where market prices come from: elprisetjustnu.se, for Sweden "
+                              f"(default), or ENTSO-E, with your token in {TOKEN_VARIABLE}")
     verdict.add_argument("--price-file", type=Path, metavar="FILE.csv",
                          help="spot prices without VAT, one per hour or 15 minutes")
     verdict.add_argument("--price-unit", choices=UNITS, default="SEK/kWh")

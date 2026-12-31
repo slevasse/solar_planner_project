@@ -9,13 +9,14 @@ from streamlit_folium import st_folium
 from .. import places
 from ..consumption import read_meter
 from ..localtime import timezone_of
+from ..prices import ZONES
 from ..project import CONTRACTS, GOALS, Battery, ProjectError, check_project
 from ..tables import TableError, read_table
 from ..words import number, translate
 from . import roof
 from .state import (
-    bound, calculate, choose_place, edit, energy_only, explain, harmless, label_of, missing, place_changed, project_input,
-    t, with_file)
+    bound, calculate, choose_place, edit, energy_only, explain, harmless, in_sweden, label_of, missing,
+    needs_bill_price, place_changed, price_choice, project_input, t, with_file)
 
 STEPS = ("place", "roof", "size", "use", "cost")
 ENERGY_STEPS = STEPS[:3]
@@ -154,16 +155,33 @@ def _use() -> None:
                   format_func=label_of("contract_{}".format))
     if s.project.tariff.contract == "unknown":
         st.caption(t("contract_unknown_note"))
-    if s.settings.prices == "bill":
+    if needs_bill_price():
         project_input(st.number_input, "tariff.energy_price_per_kwh", t("bill_price"),
                       decimal=True, min_value=0.0, step=0.05, format="%.3f")
         st.caption(t("bill_price_help"))
+    if price_choice() == "bill":
         st.button(t("use_market_prices"), type="tertiary", on_click=_to_market_prices)
+    else:
+        st.caption(t(f"prices_now_{price_choice()}"))
+        if price_choice() != "file":
+            zone = s.project.tariff.zone
+            options = list(dict.fromkeys([*ZONES, *([zone] if zone else [])]))
+            project_input(st.selectbox, "tariff.zone", t("field.tariff.zone"), options=options,
+                          help=t("zone_guess") if s.project.source_of("tariff.zone") != "user"
+                          else None)
+        st.button(t("use_bill_price"), type="tertiary", on_click=_choose_prices, args=("bill",))
     project_input(st.number_input, "tariff.grid_fee_per_kwh", t("grid_fee"), decimal=True,
                   min_value=0.0, step=0.01, format="%.3f")
 
 
+def _choose_prices(source: str) -> None:
+    st.session_state.settings.prices = source
+
+
 def _to_market_prices() -> None:
+    if in_sweden(st.session_state.project):
+        _choose_prices("elprisetjustnu")
+        return
     st.session_state.page, st.session_state.show_sources = "advanced", True
 
 

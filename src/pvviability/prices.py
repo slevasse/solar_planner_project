@@ -4,8 +4,10 @@ import io
 import os
 import re
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from importlib.resources import files
 from pathlib import Path
@@ -25,6 +27,9 @@ MAX_DAYS = 360  # ENTSO-E allows one year per request
 TOKEN_VARIABLE = "ENTSOE_TOKEN"
 ENTSOE_LOGIN = "https://transparency.entsoe.eu/"
 ENTSOE_HELP = "https://transparencyplatform.zendesk.com/hc/en-us/articles/12845911031188"
+ELPRISET_URL = "https://www.elprisetjustnu.se/api/v1/prices/{day:%Y/%m-%d}_{zone}.json"
+SWEDEN = "Europe/Stockholm"
+AT_ONCE = 4  # files. The site sets no limit, but asks to be treated with care
 CHECKED_DAY = pd.Timestamp("2025-01-15", tz="UTC")  # any day with prices will do
 
 ZONES = {
@@ -39,6 +44,7 @@ class PriceError(RuntimeError):
 
 class PriceSource(Protocol):
     name: str
+    first: pd.Timestamp  # it has no prices before this
 
     def fetch(self, zone: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.Series: ...
 
@@ -75,10 +81,95 @@ def read_prices(path: Path, timezone: str, unit: str = "SEK/kWh",
     return prices
 
 
+def _kept(file: Path, download: Callable[[], pd.Series]) -> pd.Series:
+    """Return the prices in a file, which is downloaded the first time."""
+    if not file.exists():
+        prices = download()
+        file.parent.mkdir(parents=True, exist_ok=True)
+        handle, temporary = tempfile.mkstemp(dir=file.parent, suffix=".tmp")
+        os.close(handle)
+        prices.rename("price").to_csv(temporary, index_label="time_utc")
+        os.replace(temporary, file)
+    table = pd.read_csv(file, index_col="time_utc")
+    return pd.Series(table["price"].to_numpy(), pd.to_datetime(table.index, utc=True))
+
+
+class ElprisetPrices:
+    """Swedish day-ahead prices from elprisetjustnu.se, which needs no account (DS-8).
+
+    The site has one file for each day and zone, in hours until 30 September 2025 and in
+    quarters after that. Its prices come from ENTSO-E.
+    """
+
+    name = "elprisetjustnu.se"
+    first = pd.Timestamp("2022-11-01", tz=SWEDEN)
+
+    def __init__(self, cache_dir: Path, currency: str = "SEK", get: Callable | None = None,
+                 pause_s: float = 1.0):
+        self._cache, self._currency, self._pause_s = Path(cache_dir), currency, pause_s
+        self._get = get
+
+    def fetch(self, zone: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.Series:
+        if zone not in ZONES:
+            raise PriceError(Message("error_swedish_zone", zone=zone, zones=", ".join(ZONES)))
+        if self._currency not in ("SEK", "EUR"):
+            raise PriceError(Message("error_price_currency", currency=self._currency))
+        name = f"elpriset_{zone}_{self._currency}_{start:%Y%m%d%H}-{end:%Y%m%d%H}.csv"
+        return _kept(self._cache / name, lambda: self._download(zone, start, end))
+
+    def _download(self, zone: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.Series:
+        days = pd.date_range(start.tz_convert(SWEDEN).normalize(),
+                             (end - pd.Timedelta(1, "ns")).tz_convert(SWEDEN).normalize())
+        with requests.Session() as session, ThreadPoolExecutor(AT_ONCE) as pool:
+            get = self._get or session.get
+            jobs = [pool.submit(self._day, get, zone, day) for day in days]
+            try:
+                parts = [row for job in jobs for row in job.result()]
+            except BaseException:
+                pool.shutdown(cancel_futures=True)
+                raise
+        begins, ends, prices = zip(*parts)
+        begins, ends = pd.DatetimeIndex(begins), pd.DatetimeIndex(ends)
+        step = (ends - begins).min()  # what is given by the hour is split if anything is finer
+        count = ((ends - begins) // step).to_numpy()
+        number = np.arange(count.sum()) - np.repeat(np.cumsum(count) - count, count)
+        found = pd.Series(np.repeat(prices, count), begins.repeat(count) + number * step)
+        return found[(found.index >= start) & (found.index < end)]
+
+    def _day(self, get: Callable, zone: str, day: pd.Timestamp) -> list[tuple]:
+        """Return the start, the end and the price of every step in a day."""
+        def missing():
+            raise PriceError(Message("error_price_day", name=self.name, zone=zone,
+                                     day=f"{day:%Y-%m-%d}"))
+
+        url = ELPRISET_URL.format(day=day, zone=zone)
+        for last_try in (False, True):
+            try:
+                reply = get(url, timeout=TIMEOUT_S)
+            except requests.RequestException:
+                error = Message("error_price_source", name=self.name)
+            else:
+                if reply.status_code < 400:
+                    break
+                if reply.status_code == 404:
+                    missing()
+                error = Message("error_price_refused", name=self.name, code=reply.status_code)
+            if last_try:
+                raise PriceError(error)
+            time.sleep(self._pause_s)
+        try:
+            return [(pd.Timestamp(row["time_start"]).tz_convert("UTC"),
+                     pd.Timestamp(row["time_end"]).tz_convert("UTC"),
+                     float(row[f"{self._currency}_per_kWh"])) for row in reply.json()] or missing()
+        except (ValueError, TypeError, KeyError):
+            raise PriceError(Message("error_price_answer", name=self.name)) from None
+
+
 class EntsoePrices:
     """Day-ahead prices from ENTSO-E with the user's own token, and ECB exchange rates."""
 
     name = "ENTSO-E Transparency Platform, with exchange rates from the European Central Bank"
+    first = pd.Timestamp("2015-01-05", tz=SWEDEN)
 
     def __init__(self, token: str | None, cache_dir: Path, currency: str = "SEK",
                  get: Callable = requests.get):
@@ -90,18 +181,7 @@ class EntsoePrices:
         if not re.fullmatch(r"10Y[A-Z0-9-]{13}", code):
             raise PriceError(Message("error_unknown_zone", zone=zone, zones=", ".join(ZONES)))
         name = f"entsoe_{code}_{self._currency}_{start:%Y%m%d%H}-{end:%Y%m%d%H}.csv"
-        file = self._cache / name
-        if not file.exists():
-            if not self._token:
-                raise PriceError(Message("error_token_missing", name=TOKEN_VARIABLE))
-            prices = self._download(code, start, end)
-            self._cache.mkdir(parents=True, exist_ok=True)
-            handle, temporary = tempfile.mkstemp(dir=self._cache, suffix=".tmp")
-            os.close(handle)
-            prices.rename("price").to_csv(temporary, index_label="time_utc")
-            os.replace(temporary, file)
-        table = pd.read_csv(file, index_col="time_utc")
-        return pd.Series(table["price"].to_numpy(), pd.to_datetime(table.index, utc=True))
+        return _kept(self._cache / name, lambda: self._download(code, start, end))
 
     def check_token(self) -> None:
         """Ask for one day of prices. PriceError says what is wrong. Nothing is stored."""
@@ -117,6 +197,8 @@ class EntsoePrices:
             "securityToken": self._token}))
 
     def _download(self, code: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.Series:
+        if not self._token:
+            raise PriceError(Message("error_token_missing", name=TOKEN_VARIABLE))
         parts = []
         first = start
         while first < end:
@@ -160,7 +242,7 @@ def _parse(text: str) -> pd.Series:
     try:
         root = ET.fromstring(text)
     except ET.ParseError:
-        raise PriceError(Message("error_price_answer")) from None
+        raise PriceError(Message("error_price_answer", name="ENTSO-E")) from None
     for element in root.iter():
         element.tag = element.tag.split("}")[-1]
     parts = []

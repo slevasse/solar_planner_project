@@ -11,7 +11,7 @@ from ..figures import ENERGY, GROUPS, energy_numbers, key_numbers
 from ..jobs import Job
 from ..report import report_html
 from .result import plot
-from .state import explain, make_sources, store, t
+from .state import explain, make_sources, settings_now, store, t
 
 MOST = 4
 
@@ -63,8 +63,9 @@ def _download(analyses: list) -> None:
 
 def _start(names: list[str]) -> None:
     s = st.session_state
-    settings, saved = s.settings, store()
+    saved = store()
     projects = [saved.load(name) for name in names]
+    settings = settings_now(projects)  # the same source of prices for all
 
     # Only energy can be compared with a project that has no money in it.
     run = simulate_production if any(p.goal == "energy" for p in projects) else analyse

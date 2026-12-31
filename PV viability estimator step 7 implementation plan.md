@@ -87,9 +87,9 @@ class ElprisetPrices:   # a PriceSource
 # command line: --market-prices [elprisetjustnu|entsoe]
 ```
 
-- [ ] Test: hours and quarters, both clock changes, SEK and EUR, a missing day, no connection, a wrong answer, an unknown zone, and that a second run needs no network.
-- [ ] Implement. At most 4 files at a time, one second try for each.
-- [ ] Interface: a new project in Sweden starts with these prices. A saved project with a price from the bill keeps it. The price on the bill is asked for with a fixed price contract. If prices cannot be had, the result page offers the price on the bill.
+- [x] Test: hours and quarters, both clock changes, SEK and EUR, a missing day, no connection, a wrong answer, an unknown zone, and that a second run needs no network.
+- [x] Implement. At most 4 files at a time, one second try for each.
+- [x] Interface: a new project in Sweden starts with these prices. A saved project with a price from the bill keeps it. The price on the bill is asked for with a fixed price contract. If prices cannot be had, the result page offers the price on the bill.
 
 ### Task 51: Several price years
 

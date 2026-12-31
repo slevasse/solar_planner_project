@@ -222,7 +222,8 @@ def test_verdict_errors(capsys, monkeypatch):
     monkeypatch.delenv("ENTSOE_TOKEN", raising=False)
     assert main(["verdict", EXAMPLE, "--no-horizon"], source=FakeSource()) == 1
     assert "household is missing" in capsys.readouterr().err
-    assert main([*VERDICT, "--market-prices"], source=FakeSource(), recent=FakeSource()) == 1
+    assert main([*VERDICT, "--market-prices", "--price-source", "entsoe"], source=FakeSource(),
+                recent=FakeSource()) == 1
     assert "ENTSOE_TOKEN" in capsys.readouterr().err
 
 

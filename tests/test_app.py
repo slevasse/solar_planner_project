@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 from test_verdict import Weather
 
@@ -16,8 +17,9 @@ import pvviability.app  # noqa: E402
 from pvviability.analysis import Sources  # noqa: E402
 from pvviability.app import folders, state  # noqa: E402
 from pvviability.elevation import Ground  # noqa: E402
+from pvviability.prices import PriceError  # noqa: E402
 from pvviability.project import Building, Forest, load_project, with_value  # noqa: E402
-from pvviability.words import text  # noqa: E402
+from pvviability.words import Message, text  # noqa: E402
 
 MAIN = Path(pvviability.app.__file__).parent / "main.py"
 
@@ -40,7 +42,92 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(folders, "own_computer", lambda: True)
     at = AppTest.from_file(str(MAIN), default_timeout=60).run()
     at.session_state.settings.first_year, at.session_state.settings.last_year = 2021, 2022
+    at.session_state.settings.prices = "bill"  # most tests need no market prices
     return at
+
+
+class Market:
+    """Made-up prices for every hour that is asked for."""
+
+    name, first = "elprisetjustnu.se", pd.Timestamp("2022-11-01", tz="Europe/Stockholm")
+
+    def __init__(self, broken=False):
+        self.broken = broken
+
+    def fetch(self, zone, start, end):
+        if self.broken:
+            raise PriceError(Message("error_price_source", name=self.name))
+        index = pd.date_range(start, end, freq="h", inclusive="left")
+        return pd.Series(0.5 + 0.3 * np.cos(index.hour / 12 * np.pi), index)
+
+
+def test_a_new_swedish_project_starts_with_market_prices(app, monkeypatch):
+    asked = []
+
+    def sources(project, settings, broken=False):
+        asked.append(settings.prices)
+        market = Market(broken) if settings.prices == "elprisetjustnu" else None
+        return Sources(Weather(), recent=Weather(), market=market)
+
+    monkeypatch.setattr(state, "make_sources", sources)
+    app.session_state.settings.prices = "bill"
+    fill_in(app)
+    app.session_state.settings.prices = ""
+    app.session_state.project = with_value(
+        app.session_state.project, "tariff.energy_price_per_kwh", None)
+    app.session_state.step = 3
+    app.run()
+    assert text("prices_now_elprisetjustnu") in shown(app)
+    assert field(app, text("field.tariff.zone")).value == "SE3"
+    assert not [x for x in app.number_input if x.label == text("bill_price")]
+    # With a fixed price, the price in the contract is still needed.
+    field(app, text("contract")).set_value("fixed").run()
+    assert field(app, text("bill_price")).value is None and text("missing_price") in shown(app)
+    field(app, text("contract")).set_value("hourly").run()
+    press(app, text("calculate"))
+    finish(app)
+    assert not app.exception and asked[-1] == "elprisetjustnu"
+    assert app.session_state.analysis.period.matched and not state_outdated(app)
+
+    # The site is down, and the user has never typed the price on the bill.
+    monkeypatch.setattr(state, "make_sources", lambda p, c: sources(p, c, True))
+    press(app, text("recalculate")) if [b for b in app.button if b.label == text("recalculate")] else None
+    visit(app, "setup")
+    press(app, text("calculate"))
+    finish(app)
+    assert "elprisetjustnu.se" in shown(app) and text("bill_price_needed") in shown(app)
+    press(app, text("use_bill_price"))
+    assert app.session_state.page == "setup"
+    field(app, text("bill_price")).set_value(0.8).run()
+    press(app, text("calculate"))
+    finish(app)
+    assert app.session_state.analysis is not None and asked[-1] == "bill"
+
+
+def state_outdated(at):
+    return text("outdated") in shown(at)
+
+
+def test_which_prices_a_project_starts_with(app):
+    app.session_state.settings.prices = ""
+    app.session_state.step = 3
+    app.run()
+    assert text("prices_now_elprisetjustnu") in shown(app)
+    # A saved project with a price from the bill keeps it.
+    project = load_project(MAIN.parents[3] / "examples" / "stockholm_verdict.json")
+    app.session_state.start_prices = "bill"
+    app.session_state.project = project
+    app.run()
+    assert field(app, text("bill_price")).value == project.tariff.energy_price_per_kwh
+    press(app, text("use_market_prices"))
+    assert app.session_state.settings.prices == "elprisetjustnu"
+    # Outside Sweden there are none from this site.
+    app.session_state.settings.prices, app.session_state.start_prices = "", ""
+    app.session_state.project = replace(project, location=state.Location(45.51, 6.92))
+    app.run()
+    assert text("prices_now_elprisetjustnu") not in shown(app)
+    press(app, text("use_market_prices"))
+    assert app.session_state.page == "advanced"
 
 
 def press(at, label):
@@ -362,8 +449,8 @@ def test_help_with_market_prices(app, monkeypatch):
     fill_in(app)
     app.session_state.step = 3
     app.run()
-    press(app, text("use_market_prices"))
-    assert app.session_state.page == "advanced" and not links(app)
+    visit(app, "advanced")
+    assert not links(app)
     field(app, text("prices_from")).set_value("entsoe").run()
     assert any(url.startswith("https://transparency.entsoe.eu") for url in links(app))
     for n in range(1, 5):

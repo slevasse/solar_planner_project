@@ -1,3 +1,4 @@
+import re
 import datetime as dt
 import json
 
@@ -6,7 +7,7 @@ import pandas as pd
 import pytest
 import requests
 
-from pvviability.prices import EntsoePrices, PriceError, read_prices, typical_prices
+from pvviability.prices import ElprisetPrices, EntsoePrices, PriceError, read_prices, typical_prices
 from pvviability.rules import RuleError, load_rules
 
 TZ = "Europe/Stockholm"
@@ -162,3 +163,85 @@ def test_a_token_that_cannot_be_checked(tmp_path):
         said[name] = str(e.value)
         assert "SECRET" not in said[name]
     assert len(set(said.values())) == 4
+
+
+# elprisetjustnu.se
+
+
+class Elpriset:
+    """The site as it answers: hours until 30 September 2025, and then quarters."""
+
+    def __init__(self, broken=(), wrong=False):
+        self.asked, self.broken, self.wrong = [], dict(broken), wrong
+
+    def __call__(self, url, timeout):
+        self.asked.append(url)
+        day, zone = re.fullmatch(
+            r"https://www\.elprisetjustnu\.se/api/v1/prices/(\d{4}/\d\d-\d\d)_(SE[1-4])\.json", url).groups()
+        if self.broken.get(day):
+            code = self.broken[day].pop(0)
+            if isinstance(code, Exception):
+                raise code
+            return Reply("", code)
+        start = pd.Timestamp(day.replace("/", "-"), tz=TZ)
+        times = pd.date_range(start, start + pd.DateOffset(days=1), inclusive="left",
+                              freq="15min" if start >= pd.Timestamp("2025-10-01", tz=TZ) else "h")
+        step = times[1] - times[0]
+        reply = Reply("")
+        reply.json = lambda: "?" if self.wrong else [
+            {"SEK_per_kWh": t.hour / 100 - 0.05, "EUR_per_kWh": t.hour / 1000, "EXR": 11,
+             "time_start": t.isoformat(), "time_end": (t + step).isoformat()} for t in times]
+        return reply
+
+
+def local(first, last):
+    return [pd.Timestamp(day, tz=TZ).tz_convert("UTC") for day in (first, last)]
+
+
+def test_prices_without_an_account(tmp_path):
+    site = Elpriset()
+    source = ElprisetPrices(tmp_path, get=site)
+    for first, last, hours in (("2025-03-29", "2025-04-01", 71), ("2024-10-26", "2024-10-28", 49)):
+        start, end = local(first, last)
+        prices = source.fetch("SE3", start, end)
+        assert len(prices) == hours and prices.index[0] == start and prices.index[-1] < end
+        clock = prices.index.tz_convert(TZ)
+        assert prices.to_numpy() == pytest.approx(clock.hour / 100 - 0.05)
+    # From the first quarters on, all of it is in quarters.
+    start, end = local("2025-09-30", "2025-10-02")
+    prices = source.fetch("SE1", start, end)
+    assert len(prices) == 2 * 96 and prices.index.to_series().diff().max() == pd.Timedelta("15min")
+    assert prices.iloc[:4].nunique() == 1 and "_SE1" in site.asked[-1]
+    # A period in the middle of a day, as with a meter file.
+    part = source.fetch("SE3", start + pd.Timedelta(hours=5), end - pd.Timedelta(hours=3))
+    assert len(part) == 4 * 40
+    count = len(site.asked)
+    again = source.fetch("SE1", start, end)
+    pd.testing.assert_series_equal(again, prices, check_freq=False, check_names=False)
+    assert len(site.asked) == count
+    euros = ElprisetPrices(tmp_path, "EUR", get=site).fetch("SE3", start, end)
+    assert euros.max() == pytest.approx(0.023)
+
+
+def test_a_short_failure_is_tried_again_and_a_long_one_is_explained(tmp_path):
+    start, end = local("2025-01-01", "2025-01-06")
+    gone = requests.ConnectionError("no answer")
+    site = Elpriset({"2025/01-02": [503], "2025/01-04": [gone]})
+    assert len(ElprisetPrices(tmp_path, get=site, pause_s=0).fetch("SE3", start, end)) == 120
+    for name, broken in (("2025-01-03", {"2025/01-03": [404]}), ("503", {"2025/01-03": [503] * 9}),
+                         ("reached", {"2025/01-03": [gone] * 9})):
+        with pytest.raises(PriceError, match=name):
+            ElprisetPrices(tmp_path, get=Elpriset(broken), pause_s=0).fetch("SE4", start, end)
+    with pytest.raises(PriceError, match="read"):
+        ElprisetPrices(tmp_path, get=Elpriset(wrong=True), pause_s=0).fetch("SE4", start, end)
+    assert len(list(tmp_path.iterdir())) == 1  # nothing half is kept
+
+
+def test_what_the_site_does_not_have(tmp_path):
+    site = Elpriset()
+    start, end = local("2025-01-01", "2025-01-02")
+    with pytest.raises(PriceError, match="SE9"):
+        ElprisetPrices(tmp_path, get=site).fetch("SE9", start, end)
+    with pytest.raises(PriceError, match="NOK"):
+        ElprisetPrices(tmp_path, "NOK", get=site).fetch("SE3", start, end)
+    assert not site.asked

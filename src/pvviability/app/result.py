@@ -14,6 +14,7 @@ from ..figures import (
     ENERGY, GROUPS, data_sources, energy_numbers, key_numbers, spread_note)
 from ..jobs import Job
 from ..localtime import to_local
+from ..prices import PriceError
 from ..report import report_html
 from ..spread import KINDS
 from ..house import can_turn
@@ -22,8 +23,9 @@ from ..cli import TERRAIN
 from ..weather import HorizonError, WeatherGapError
 from ..words import Message, money, translate
 from .state import (
-    bound, calculate, collect_job, explain, go_to, harmless, label_of, outdated, setting, t, with_file)
+    bound, calculate, collect_job, explain, go_to, harmless, label_of, outdated, price_choice, setting, t, with_file)
 
+USE_STEP = 3  # of the setup, where the price on the bill is
 LOOK = {"worth_it": (st.success, ":material/check_circle:"),
         "marginal": (st.warning, ":material/balance:"),
         "not_worth_it": (st.error, ":material/cancel:")}
@@ -271,6 +273,23 @@ def _progress() -> None:
     st.button(t("cancel"), on_click=s.job.cancel)
 
 
+def _bill_instead(label: str, **changes) -> None:
+    """Offer to go on with the price on the bill, and ask for it if it is not known."""
+    s = st.session_state
+
+    def change():
+        for name, value in ({"prices": "bill"} | changes).items():
+            setattr(s.settings, name, value)
+        if s.project.tariff.energy_price_per_kwh is None:
+            s.page, s.step = "setup", USE_STEP
+        else:
+            calculate()
+
+    st.button(t(label), on_click=change, type="primary")
+    if s.project.tariff.energy_price_per_kwh is None:
+        st.caption(t("bill_price_needed"))
+
+
 def _failure() -> None:
     """Say what went wrong, and offer the ways around it."""
     s = st.session_state
@@ -309,7 +328,13 @@ def _failure() -> None:
         around("use_open_meteo", weather="open-meteo", terrain=terrain)
     elif key == "error_open_meteo" and s.settings.weather != "open-meteo":
         st.write(explain(error))
-        around("skip_recent", recent=False)
+        if price_choice() == "bill":
+            around("skip_recent", recent=False)
+        else:  # market prices need the sun of the same hours
+            _bill_instead("skip_recent", recent=False)
+    elif isinstance(error, PriceError) and price_choice() != "bill":
+        st.write(explain(error))
+        _bill_instead("use_bill_price")
     elif isinstance(error, (ValueError, RuntimeError)):
         st.write(explain(error))
     else:
