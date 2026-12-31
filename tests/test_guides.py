@@ -27,6 +27,7 @@ GENERAL = {
     "SEK 95,000", "SEK 60,000", "14000 kWh", "9333 kWh", "10 kWh",  # entered
     "SEK 50,000", "SEK 40,000", "15%", "50%", "97%",  # the tax rules
     "80%", "78%", "82%",  # around the limits of the verdict
+    "SEK 175",  # test_the_weakest_panel_is_worth_what_the_guide_says
     "1%", "2%", "5%", "15 years", "19 years", "20 years", "0.1 kWh", "1 kWh"}
 
 
@@ -47,8 +48,6 @@ def known():
 
     # What the pages work out from these numbers, with the digits to which they round it.
     used, sold = money.value.self_used_kwh[0], money.value.exported_kwh[0]
-    own_price, sold_price = map(float, re.findall(
-        r"SEK\s(\d\.\d+)", " ".join(verdict_lines(money, "en")[2])))
     first, with_battery = (a.flow.purchase_saving[0, 1] + a.flow.export_income[0, 1]
                            for a in (money, battery))
     said += [f"SEK {round(value, digits):,.0f}" for value, digits in (
@@ -57,7 +56,6 @@ def known():
         (first - money.flow.net[0, 1], -1),  # maintenance
         (with_battery - first, -2), (money.flow.net[0, 0] - battery.flow.net[0, 0], -3),
         (money.flow.net_present_value[0] - battery.flow.net_present_value[0], 0),
-        (308 * (used * own_price + sold * sold_price) / (used + sold), -1),  # the weakest panel
         (-money.verdict.cases["low"], 0))]
     said += [f"{round(kwh, -2):,.0f} kWh" for kwh in (used, sold)]
     return {found for words in said for found in AMOUNT.findall(words.replace("\u00a0", " "))}
@@ -69,6 +67,58 @@ def test_the_figures_in_the_guides_are_those_of_the_tool(page, known):
     """After a new price year, run docs/example.py and write the new figures into the guides."""
     found = set(AMOUNT.findall((USE / page).read_text("utf-8")))
     assert found - known - GENERAL == set()
+
+
+def rows(page):
+    """Return the rows of all tables on a page, by their first cell, without the bold marks."""
+    lines = re.findall(r"^\| (.*) \|$", (USE / page).read_text("utf-8"), re.M)
+    cells = [line.replace("**", "").split(" | ") for line in lines]
+    return {first: others for first, *others in cells}
+
+
+def test_each_figure_in_the_tables_belongs_to_its_line():
+    """An amount can be right, and stand in the wrong line or column."""
+    energy, money, battery = example.energy(), example.money(), example.battery()
+    numbers = [{key: value.replace("\u00a0", " ") for key, value in key_numbers(a).items()}
+               for a in (money, battery)]
+    kinds = [verdict_lines(a, "en")[0] for a in (money, battery)]
+
+    found = rows("guides/battery.md")
+    for label, key in (("Solar power used at home", "self"), ("Saved in the first year", "saving"),
+                       ("Paid at the start, after deductions", "cost"), ("Net present value", "npv")):
+        assert found[label] == [n[key] for n in numbers], label
+    assert found["Verdict"] == kinds
+
+    found = rows("result/money.md")
+    for key in ("cost", "payback", "payback_interest", "npv", "irr", "lcoe"):
+        assert found[text(f"number_{key}")][0] == numbers[0][key], key
+
+    found, losses = rows("result/energy.md"), charts.loss_chart(energy)[1]["kWh"]
+    names = list(losses.index)[1:-1]
+    assert len(names) == 8
+    for name in names:
+        assert found[name][0] == f"{abs(round(losses[name])):,} kWh", name
+
+
+def test_the_weakest_panel_is_worth_what_the_guide_says():
+    """Calculate the example without it. Most of what it gives is sold, so an average is too much."""
+    from dataclasses import replace
+
+    from pvviability.analysis import analyse
+    from pvviability.weather import PVGIS_YEARS
+
+    full = example.money()
+    main, wing = full.project.surfaces
+    fewer = analyse(
+        replace(full.project, surfaces=(main, replace(wing, panel_count=wing.panel_count - 1))),
+        example.sources(), PVGIS_YEARS, accept_gaps=True)
+    lost, used = (float((getattr(full.value, name) - getattr(fewer.value, name))[0])
+                  for name in ("produced_kwh", "self_used_kwh"))
+    saved = float(full.flow.purchase_saving[0, 1] + full.flow.export_income[0, 1]
+                  - fewer.flow.purchase_saving[0, 1] - fewer.flow.export_income[0, 1])
+    page = (USE / "result" / "energy.md").read_text("utf-8")
+    assert f"about SEK {5 * round(saved / 5)} a year" in page
+    assert used / lost < 0.25 and "less than a quarter of it is used at home" in page
 
 
 def test_the_first_result_comes_out_as_the_guide_says(monkeypatch, tmp_path):

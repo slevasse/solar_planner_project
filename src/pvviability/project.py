@@ -308,6 +308,7 @@ class Finance:
 
 
 INVERTER_COST_PER_KW = 2000
+PANELS_PER_INVERTER_KW = 1.2  # kWp of panels for each kW, when the inverter is not known
 
 
 @dataclass(frozen=True)
@@ -375,7 +376,7 @@ class Project:
         """Return the power of the inverter: as entered, or else a usual one for the panels."""
         if self.inverter.ac_rating_kw is not None:
             return self.inverter.ac_rating_kw
-        return self.total_kwp / 1.2
+        return self.total_kwp / PANELS_PER_INVERTER_KW
 
     @property
     def main_fuse_kw(self) -> float | None:

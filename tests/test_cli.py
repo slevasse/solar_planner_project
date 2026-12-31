@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 from conftest import clear_sky
 
-from pvviability.cli import default_cache_dir, main
+from pvviability.cli import default_cache_dir, default_data_dir, main
 from pvviability.project import Project
 from pvviability.weather import HorizonData, WeatherData, WeatherError
 
@@ -185,12 +185,20 @@ def test_malformed_years(capsys, years):
 
 
 @pytest.mark.parametrize("platform, env, expected", [
-    ("win32", {"LOCALAPPDATA": "/local"}, Path("/local/pvviability")),
+    ("win32", {"LOCALAPPDATA": "/local"}, Path("/local/pvviability/downloads")),
     ("linux", {"XDG_CACHE_HOME": "/xdg"}, Path("/xdg/pvviability")),
     ("linux", {}, Path.home() / ".cache" / "pvviability"),
     ("darwin", {}, Path.home() / "Library" / "Caches" / "pvviability")])
 def test_default_cache_folder(platform, env, expected):
     assert default_cache_dir(platform, env) == expected
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
+def test_deleting_the_downloads_leaves_the_projects(platform):
+    """The guide says that downloads can be deleted at any time."""
+    downloads, projects = default_cache_dir(platform, {}), default_data_dir(platform, {})
+    assert downloads not in projects.parents and downloads != projects
+    assert downloads not in (projects.parent / "settings.json").parents
 
 
 VERDICT = ["verdict", str(Path(EXAMPLE).with_name("stockholm_verdict.json")), "--years", "2023",

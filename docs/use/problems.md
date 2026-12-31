@@ -9,7 +9,7 @@
 
 ## Calculate cannot be pressed
 
-The line below the button says what is still needed. The names there are the names of the fields.
+The line below the button says what is still needed, such as "the installation cost". Each is asked for in one of the steps at the top.
 
 ## A download fails
 

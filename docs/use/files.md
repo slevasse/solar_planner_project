@@ -25,7 +25,7 @@ The same form, with one price for every hour or quarter, without VAT. Negative p
 
 ### Sunlight from PVGIS
 
-If the tool cannot reach PVGIS, you can download the data on [its website](https://re.jrc.ec.europa.eu/pvg_tools/en/) yourself. Choose hourly data, slope 0 and **Radiation components**, and all years. Both CSV and JSON work.
+If the tool cannot reach PVGIS, you can download the data on [its website](https://re.jrc.ec.europa.eu/pvg_tools/en/) yourself. Choose hourly data, slope 0 and **Radiation components**, all years, and the format CSV. Load it under **Advanced settings**, **Long weather record**. The command line also reads the JSON format, with `--weather-file`.
 
 ### Panels
 
@@ -49,8 +49,8 @@ See [Project file](project-file.md).
 | --- | --- | --- |
 | Project | **Save**, **Download the project file**, `pvviability meter` | Everything you entered. It contains your coordinates and your electricity use |
 | Report | **Download the report** | One web page with the result, every input and every source. Your browser can print it or save it as PDF |
-| Hours of the compared period | **Download all hours as CSV**, `verdict --csv` | Production, use, bought, sold, battery level and spot price for every step |
-| Hours of the long record | `run --csv` | Production and sunlight on the panels for about 20 years |
+| Hours of the compared period | **Download all hours as CSV**, `verdict --csv` | Production, use, bought, sold, battery level and spot price for every step, which is an hour, or a quarter if the prices are per quarter |
+| Hours of the long record | `run --csv`, and **Download all hours as CSV** if you only ask how much energy | Production and sunlight on the panels for about 20 years |
 | 3D view | `pvviability scene` | One web page, which works without internet |
 
 The tables have the time twice: in UTC, which has no gaps or doubles, and in local time.

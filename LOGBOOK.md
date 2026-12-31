@@ -382,6 +382,11 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | F47 | A new kind of obstacle could be calculated and saved while the map and the list of inputs stopped with an error, and no test noticed | Found by adding a round tower in a copy | Fixed with a test that names the place that was forgotten. The tool itself was not affected |
 | F48 | When the inverter is replaced shortly before the payback time, the label with the payback time lay across the line in "When does it pay for itself?" | Seen in a picture for the documentation | Fixed. From the middle of the plot on, the label stands above the line, where there is room |
 | F49 | In the example with the mountain house, the barn was sunk into the slope and the house stood on air | Seen in a picture for the documentation. The file had no heights, and the ground falls by nearly 40% there | Fixed in the example, with the heights that **Set heights from the terrain** gives. The tool was right |
+| F50 | On Windows, the folder for downloads contained the folder with the projects, and the guide said that downloads can be deleted at any time. Whoever did so would have deleted all saved projects | Found by the independent review of the documentation. Read in the code, not tried on Windows | Fixed with D301 |
+| F51 | The documentation had two wrong statements about the calculation: that panels which do not fit are refused (the tool only warns, and still counts them), and one formula for the price with a fixed contract that adds VAT and the fee twice | Found by the independent review, by running the code | Fixed. The formula now has its own example, which is tested |
+| F52 | The guide said that the weakest panel of the example is worth SEK 280 a year. It is SEK 175, because most of what it gives is sold. The test used the same wrong average, so it agreed | Found by the independent review | Fixed. The test now calculates the house with and without the panel |
+| F53 | `python -m pytest` failed for everybody who had followed "Your first change", because the test of that page could not make the change a second time | Found by the independent review, which followed the page | Fixed with D302 |
+| F54 | The browser test `test_the_camera_stays_when_the_date_moves[near]` failed once in Chromium | One failure in the final run. It passed 31 times after that, 4 of them under the same load, and in Firefox. The details of the failure were lost, so the cause is not known. The code of the 3D view has not changed since the camera was corrected | Open. If it fails again, keep the output |
 
 ### 30 December 2026: planning step 6
 
@@ -604,6 +609,19 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D298 | The pictures show the map without its background. This differs from the plan | The example stands on a square in the middle of Stockholm, where a house looks strange. The script then needs no internet at all | Developer |
 | D299 | **Help and sources** links to the pages on GitHub, not to the website | The website exists only after the owner has switched it on. The link on GitHub works as soon as the documentation is merged. The release checklist says when to change it | Developer |
 | D300 | The README and `CONTRIBUTING.md` are now short, and lead to the documentation. `docs/user-guide.md` stays as a page that leads to the new ones | The same text in two places does not stay the same. Old links still lead somewhere | Developer |
+
+### 31 December 2026: after the independent review of the documentation
+
+The reviewer followed "Your first change" in a copy, compared the formulas with the code, and found 3 critical, 10 important and 13 minor points. All are corrected in one pass. Nothing changes a result of the tool.
+
+| No. | Decision | Why | Who |
+| --- | --- | --- | --- |
+| D301 | On Windows, downloads go to `%LOCALAPPDATA%\pvviability\downloads`, beside the projects and not around them | A warning in the guide would depend on everybody reading it. Old downloads stay where they are and are fetched once more, which is no loss because there is no release yet | Developer |
+| D302 | The test of "Your first change" is skipped when the change has already been made | The page can only be followed once in the same copy. The page says so too | Developer |
+| D303 | Numbers in formulas and tables that are written by hand are compared with the tax rules and the defaults in the code. In the tables of the guides, each figure must stand in its own line and column | The reviewer changed seven of them, and no test noticed. With the new tests, the same changes are noticed. **The rest of the text in formulas is still only checked by reading** | Developer |
+| D304 | The list of assumptions also has the values that are 0, such as the growth of the price of sold power, and the walls and the roof that a house starts with | An assumption of 0 is an assumption too. This one matters when half of the power is sold | Developer |
+| D305 | The guide says which choices of data are not saved with a project (weather, years, gaps, terrain, own files) | Somebody else who opens the project would otherwise expect the same result. Saving them is a possible later change | Developer |
+| D306 | "The light does not change within an hour" replaces "everything within an hour is an average" | Whether the record of PVGIS holds averages or moments could not be checked. The new sentence is right for both | Developer |
 
 ## Waiting for the owner
 

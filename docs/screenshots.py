@@ -203,7 +203,7 @@ def roof(browser, address):
     c.text("The ground near the house").wait_for()
     c.rest(4)
     c.take("roof", c.text("Show shadows on"), c.text("The ground near the house"),
-           more=6)
+           more=1)
     part = c.box_with("Selected")
     c.take("house-part", part, area=part, more=AROUND)
     around = c.box_with("From OpenStreetMap, within")

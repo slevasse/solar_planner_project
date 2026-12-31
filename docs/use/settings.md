@@ -5,11 +5,11 @@
 | What | Linux | Mac | Windows |
 | --- | --- | --- | --- |
 | Projects | `~/.local/share/pvviability/projects` | `~/Library/Application Support/pvviability/projects` | `%LOCALAPPDATA%\pvviability\projects` |
-| Downloads | `~/.cache/pvviability` | `~/Library/Caches/pvviability` | `%LOCALAPPDATA%\pvviability` |
+| Downloads | `~/.cache/pvviability` | `~/Library/Caches/pvviability` | `%LOCALAPPDATA%\pvviability\downloads` |
 
 On Linux, `XDG_DATA_HOME` and `XDG_CACHE_HOME` are followed if they are set.
 
-**Downloads** can be deleted at any time. They are then fetched again when they are needed. This is also the way to get newer data, because the tool never fetches the same data twice. The names of the files contain the coordinates of your place, so think before you share them.
+**Downloads** can be deleted at any time. Delete exactly the folder in the table: on Windows, your projects are in the folder beside it. They are then fetched again when they are needed. This is also the way to get newer data, because the tool never fetches the same data twice. The names of the files contain the coordinates of your place, so think before you share them.
 
 The file `settings.json` beside the folder for projects remembers which folder you used last.
 

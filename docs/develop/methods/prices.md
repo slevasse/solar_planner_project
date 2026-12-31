@@ -13,25 +13,33 @@ The first is often two to three times as much as the second. So the tool makes t
 
 ## The formulas
 
-What a kWh costs, with an hourly contract:
+What a kWh costs, if the contract follows the spot price:
 
 $$
 \text{price} = (\text{spot} + \text{energy tax}) \cdot 1.25 + \text{fee of the supplier} + \text{fee of the grid}
 $$
 
-The two fees already include VAT, as on the bill. What a kWh earns:
+The two fees already include VAT, as on the bill.
+
+With a **fixed price** from the bill, the fee of the supplier and VAT are already in that price. Only the tax still needs VAT:
+
+$$
+\text{price} = \text{price on the bill} + \text{energy tax} \cdot 1.25 + \text{fee of the grid}
+$$
+
+What a kWh earns:
 
 $$
 \text{income} = \text{spot} + \text{what the buyer adds}
 $$
 
-The contract decides which spot price counts for what you buy:
+The contract decides which price counts for what you buy:
 
 | Contract | Price |
 | --- | --- |
 | **Hourly** | The spot price of that hour or quarter |
 | **Monthly**, and **I do not know** | The average spot price of the month |
-| **Fixed** | The price on the bill. Without one, the average spot price of the whole year |
+| **Fixed** | The price on the bill, with the second formula. Without one, the average spot price of the whole year, with the first |
 
 Power that is sold always gets the price of its own hour, with every contract.
 
@@ -43,6 +51,13 @@ The spot price is 0.50 kr. The supplier takes 0.08 kr and the grid 0.26 kr. The 
 >>> bought = (0.50 + 0.362) * 1.25 + 0.08 + 0.26
 >>> print(f"used at home {bought:.2f}, sold 0.50")
 used at home 1.42, sold 0.50
+```
+
+With a fixed price of 0.80 kr on the bill:
+
+```python
+>>> round(0.80 + 0.362 * 1.25 + 0.26, 2)
+1.51
 ```
 
 ## A year, hour by hour
@@ -87,6 +102,19 @@ The tool gets a table with all hours of a year, and the rules for Swedish taxes:
 >>> value = yearly_value(project, period, load_rules("SE"))
 >>> print(f"{value.saving[0]:.0f} kr a year")
 2238 kr a year
+```
+
+The two prices of Example 1 come out in the same way:
+
+```python
+>>> from dataclasses import replace
+>>> from pvviability.value import purchase_price
+>>> one = replace(period, frame=year.assign(spot=0.50))
+>>> fixed = Tariff(contract="fixed", energy_price_per_kwh=0.80)
+>>> for tariff in (project.tariff, fixed):
+...     print(f"{purchase_price(replace(project, tariff=tariff), one, load_rules('SE'))[0]:.2f}")
+1.42
+1.51
 ```
 
 With the *average* price of the day, 0.65 kr, all sold power would seem to be worth three times as much as it is:
@@ -134,7 +162,6 @@ A household uses 0.5 kW, but 6, 5 and 4 kW at 18:00 on three days in every month
 ```python
 >>> 12 * (6 + 5 + 4) / 3 * 50
 3000.0
->>> from dataclasses import replace
 >>> from pvviability.project import PeakFee
 >>> for date, power in ((5, 6.0), (12, 5.0), (19, 4.0)):
 ...     year.loc[(hours.day == date) & (hours.hour == 18), "use_kwh"] = power

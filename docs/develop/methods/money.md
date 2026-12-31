@@ -20,7 +20,7 @@ Money later is worth less than money today, because today's money could earn int
 From year to year, four things change:
 
 - **The panels get older,** see [From light to electricity](electricity.md#older-panels).
-- **Bought electricity gets more expensive,** by 2% a year unless you change it. Sold power stays at the same price.
+- **Bought electricity gets more expensive,** by 2% a year unless you change it. Sold power stays at the same price. [The verdict](verdict.md#what-differs-between-the-futures) then tries other values for both.
 - **Maintenance and new parts get more expensive,** by 2% a year.
 - **Trees grow,** if that is entered.
 

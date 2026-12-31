@@ -11,7 +11,7 @@ These are the numbers of the example under **Money**, one by one.
 | **Payback time, counting interest** | 22.5 years | The same, if the money could have earned 4% elsewhere |
 | **Net present value** | SEK 7,054 | What is left over after 25 years, compared with 4% interest, in today's money. **Above zero is good** |
 | **Internal rate of return** | 4.8% | The interest that a savings account would need to be as good |
-| **Cost per kWh produced, panels only** | SEK 1.04 | All costs, divided by all solar power. Compare it with what you pay for a kWh |
+| **Cost per kWh produced, panels only** | SEK 1.04 | All costs, divided by all solar power, where later years count less because of the 4% interest. Compare it with what you pay for a kWh |
 
 **If you only look at one number,** take the net present value. The payback time says nothing about what comes after it.
 

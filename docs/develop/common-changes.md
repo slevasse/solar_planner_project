@@ -66,7 +66,11 @@ For a rule of a new kind, also add the calculation. Where rules are read, you fi
 3. **Keep the answer** in the cache folder. See [what is stored](architecture.md#what-is-stored-on-the-computer).
 4. **Errors** are a `PriceError` with a `Message`, so that the user reads what to do in their own language. Never let a key or token into an error text.
 5. **Tests without internet:** take the function that downloads as an argument, `get=None`, and give it a made-up answer in the test. `test_rules_and_prices.py` has examples for both price services.
-6. **Make it available:** `make_sources()` in [state.py](../../src/pvviability/app/state.py), `_sources()` in [cli.py](../../src/pvviability/cli.py), the choice in [advanced.py](../../src/pvviability/app/advanced.py), and `PRICE_SOURCES` in [project.py](../../src/pvviability/project.py).
+6. **Make it available:**
+   - **Everywhere:** `PRICE_SOURCES` in [project.py](../../src/pvviability/project.py).
+   - **In the interface:** `make_sources()` in [state.py](../../src/pvviability/app/state.py), and the choice in `_data_sources()` in [advanced.py](../../src/pvviability/app/advanced.py). The texts `prices_<name>` and `prices_now_<name>` belong to it, in both languages. The second is shown in the step **Electricity**.
+   - **For the command:** `_verdict()` in [cli.py](../../src/pvviability/cli.py) makes the source, and `_parser()` lists the names for `--price-source`.
+   - Weather and terrain are chosen in the same files, but the command makes them in `_sources()`, `_terrain_source()` and `_ground_source()`.
 7. **Licence.** May the data be used and shown like this? Credit it in the README and in `source_market` and similar texts, which the page **Help and sources** shows. No market prices may be put into the project itself.
 
 The tool never changes to another source by itself. If one fails, the user decides.

@@ -52,7 +52,7 @@ $$
 \text{heating in an hour} = Q \left( \frac{0.2}{8766} + 0.8 \cdot \frac{(17 - T_{24})^+}{\sum (17 - T_{24})^+} \right)
 $$
 
-$Q$ is the heating of a year in kWh, and 8,766 is the number of hours in an average year. $(\dots)^+$ means that a negative number counts as 0.
+The sum runs over one year. $Q$ is the heating of a year in kWh, and 8,766 is the number of hours in an average year. $(\dots)^+$ means that a negative number counts as 0.
 
 ### Example 2: half a year of winter
 

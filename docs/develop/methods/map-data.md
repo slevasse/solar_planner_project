@@ -20,7 +20,7 @@ One question goes to a public server of OpenStreetMap. It has the coordinates an
 | A number of levels | 3 m for each level |
 | Neither | 5 m |
 
-For the user's own house, the walls end below the roof. If the map has a height, it is the height of the ridge, so the roof is taken away from it. If it has levels, they end where the roof begins.
+The table is for the buildings around. For the user's own house, the tool needs the height of the *walls*, which end below the roof. If the map has a height, it is the height of the ridge, so the roof is taken away from it. If it has levels, they end where the roof begins. If it has neither, the house gets walls of 3 m. They are never below 2 m. This height also decides how high the panels are, so check it.
 
 ### Example 1: the walls of a house
 
@@ -102,7 +102,7 @@ Around the house, 5 m stay free of trees. Without a house, it is 15 m around the
 | --- | --- |
 | 5 m for a building of unknown height | Right for a small house. A garage is lower, and a block of flats much higher. **Check the ones to the south** |
 | 3 m for each level | 2.5 to 3.5 m are usual |
-| Flat roofs on all buildings around | The ridge of a neighbour's roof gives a little more shade than calculated |
+| Flat roofs on all buildings around | If the map has a height, it is that of the ridge, and the whole building counts as that high: **a little too much shade.** If it has levels, the roof above them is missing: a little too little |
 | The map is up to date | New buildings can be missing, and single trees almost always are |
 
 ## How it is checked

@@ -50,8 +50,10 @@ $$
 \underbrace{\left(1 + k_1 \ln g + k_2 \ln^2 g\right)}_{\text{weak light}}
 \cdot
 \underbrace{\left(1 + \frac{\gamma}{100}\,(T - 25)\right)}_{\text{temperature}}
-\qquad g = \frac{G}{1000}
+\qquad g = \frac{G_\text{in}}{1000}
 $$
+
+$G_\text{in}$ is the light that is left after the reflection, while $G$ above is all light on the panel.
 
 $k_1 = -0.006756$ and $k_2 = -0.016444$ describe panels of crystalline silicon. $\gamma$ is on the data sheet, often −0.30% for each degree.
 

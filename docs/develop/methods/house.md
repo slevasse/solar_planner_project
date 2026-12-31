@@ -120,7 +120,9 @@ The tool tries every number of rows, and eight starting heights within one row. 
 
 ## What is checked
 
-A project is refused if a panel sticks out over the edge of its face, or if it ends up inside another part of the house. An overlapping wing takes away room, and `fill_face` works around it.
+**The tool warns** if a panel sticks out over the edge of its face, or if it ends up inside another part of the house. The warning says how many panels do not fit, and how many there is room for. It is only a warning: these panels are still calculated, so the result is too high until the number is right.
+
+An overlapping wing takes away room, and `fill_face` works around it.
 
 ## What is assumed
 
@@ -128,7 +130,7 @@ A project is refused if a panel sticks out over the edge of its face, or if it e
 | --- | --- |
 | Roofs have no overhang | Make the part as large as the roof, not as the walls |
 | Both sides of a gable have the same pitch | A roof with two pitches needs two parts with a single slope |
-| All rows are equally long | On a triangular face, a few more panels would fit in uneven rows. Add a second roof area on the same face |
+| All rows are equally long | On a triangular face, a few more panels would fit in uneven rows. In the project file, a second surface on the same face can hold them. The interface has one group for each face |
 | Panels are 5 cm out from the roof | The usual distance for rails. It has no part in how warm they get |
 
 ## How it is checked

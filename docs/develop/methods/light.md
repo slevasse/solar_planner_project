@@ -126,7 +126,7 @@ The roof gets more light than flat ground, because it is tilted towards the sun.
 | Assumption | Effect |
 | --- | --- |
 | The ground reflects 20% | Right for grass and most surroundings. Fresh snow reflects far more, so steep panels get more in snowy winters than the tool says |
-| Everything within one hour is an average | Light that comes and goes with single clouds is evened out |
+| The light does not change within an hour | Light that comes and goes with single clouds is evened out |
 | Direct light can never be stronger than outside the atmosphere | Catches mistakes in the data with a low sun. What is cut off counts as sky light, so the total stays |
 | Light from the ground has no shade | A little too much light where a house stands close to a wall. It is only a few percent of all light |
 

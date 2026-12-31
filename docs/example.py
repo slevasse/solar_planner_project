@@ -1,6 +1,6 @@
 """The example house of the guides, with stored sunlight and terrain.
 
-The figures in the guides are calculated from this by tests/test_docs.py, and the pictures by
+The figures in the guides are calculated from this by tests/test_guides.py, and the pictures by
 docs/screenshots.py, both without internet. "python docs/example.py" downloads the data again,
 which is needed when the tool gets a new price year. The figures then change a little.
 """

@@ -16,7 +16,7 @@ Under **One day or week** you see every hour:
 
 The house uses little during the day, so most of the sun is sold. If you can move the washing machine or the car to noon, you use more of it yourself.
 
-The black lines in the plots with bars go from the lowest to the highest of 19 years. You can choose another kind of spread above the plot, such as one standard deviation. **They show the weather only,** and not errors in the calculation.
+The black lines in the plot of the production for each month go from the lowest to the highest of 19 years. You can choose another kind of spread above the plot, such as one standard deviation. **They show the weather only,** and not errors in the calculation.
 
 ## Panels: which one gives what
 
@@ -24,7 +24,9 @@ The black lines in the plots with bars go from the lowest to the highest of 19 y
 
 The first sentence names the weakest panel. Here it is panel 6 on the wing, with 312 kWh a year, 79% of the average.
 
-**Is a weak panel worth having?** Look at **Lost without it** in the table under the drawing. Panel 6 adds 308 kWh. At a mix of used and sold power, that is about SEK 280 a year. Compare it with what the panel costs. The second panel on a roof is cheaper than the first, because the installer is there anyway.
+**Is a weak panel worth having?** Look at **Lost without it** in the table under the drawing. Panel 6 adds 308 kWh, but less than a quarter of it is used at home. The house already has enough power when this panel works, so most of it is sold. That is worth about SEK 175 a year. Compare it with what the panel costs. The second panel on a roof is cheaper than the first, because the installer is there anyway.
+
+**To find out for your house,** take the panel away in a copy of the project, and look at both under **Compare**.
 
 ## Losses: from sunlight to electricity
 

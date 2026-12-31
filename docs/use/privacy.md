@@ -2,7 +2,7 @@
 
 Everything is calculated on your computer. There is no account, no counting of visitors, and no server of ours.
 
-Only these things are sent:
+When you use the tool, only these things are sent:
 
 | What | To whom | When |
 | --- | --- | --- |
@@ -15,8 +15,10 @@ Only these things are sent:
 | Price zone and dates | elprisetjustnu.se | When you calculate with its market prices, which is where a new project in Sweden starts |
 | Price zone, dates and your token | ENTSO-E. The dates also go to the European Central Bank, for exchange rates | Only if you choose ENTSO-E |
 
+Installing is separate: the first start downloads Python and the packages that the tool needs from their public servers. Nothing about you or your house is part of that.
+
 As with every website, those who receive a request also see the address of your internet connection.
 
 **Projects and meter files stay on your computer.** A project file contains your coordinates and your electricity use, and so does a report. Think before you share them.
 
-**Downloads** are kept, so that they are not fetched twice. The names of the files contain your coordinates. [Settings and folders](settings.md) says where they are. You can delete them at any time.
+**Downloads** are kept, so that they are not fetched twice. The names of the files contain your coordinates. [Settings and folders](settings.md) says which folder it is. You can delete it at any time.

@@ -27,11 +27,11 @@ Try whether everything works before you change something:
 python -m pytest tests/test_report_and_inputs.py
 ```
 
-It should end with `passed` after a few seconds. All tests together take about three minutes. `python -m pip install pytest-xdist` and then `python -m pytest -n 4` makes that one minute.
+It should end with `passed` after a few seconds. All tests together take about four minutes. `python -m pip install pytest-xdist` and then `python -m pytest -n 4` makes that one minute.
 
 ## 2. Find the place
 
-Start the tool with `pvviability app`, and look for something nearby that you can see. Next to where our number should be, it says "Share that becomes electricity".
+Start the tool with `pvviability app`, open `examples/stockholm.json` with **Open a project file**, choose **How much energy?** and press **Calculate**. Then look for something nearby that you can see. Next to where our number should be, it says "Share that becomes electricity".
 
 **Texts are the best way into the code.** Search for that sentence:
 
@@ -39,7 +39,7 @@ Start the tool with `pvviability app`, and look for something nearby that you ca
 git grep -n "Share that becomes electricity"
 ```
 
-It is in `src/pvviability/data/texts_en.json`, with the name `number_conversion`. Now search for `conversion` in the Python files:
+Besides this page, it is in `src/pvviability/data/texts_en.json`, with the name `number_conversion`. Now search for `conversion` in the Python files:
 
 ```
 git grep -n "conversion" -- "src/*.py" "tests/*.py"
@@ -178,6 +178,8 @@ Run everything once more:
 ```
 python -m pytest
 ```
+
+One test is now skipped that ran before: `test_the_first_change_works_as_the_page_says` follows this page in a copy, and that only works as long as the change has not been made.
 
 If you have changed a page of the documentation, a field of the project file, an option of the command or an assumption, see [Tests and tools](testing.md#the-documentation) for what else to run.
 

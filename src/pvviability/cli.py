@@ -244,8 +244,10 @@ def default_cache_dir(platform: str, env: Mapping[str, str]) -> Path:
     if own := env.get("PVVIABILITY_CACHE"):
         return Path(own)
     if platform == "win32":
+        # Not beside the projects: this folder can be deleted at any time.
         base = env.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
-    elif platform == "darwin":
+        return Path(base) / "pvviability" / "downloads"
+    if platform == "darwin":
         base = Path.home() / "Library" / "Caches"
     else:
         base = env.get("XDG_CACHE_HOME") or Path.home() / ".cache"

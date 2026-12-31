@@ -21,8 +21,10 @@ Nobody knows the prices of the next 25 years. So one number for the profit says 
 | Price of the installation | ±10% |
 | Electricity use | ±15% |
 | Production | ±5% |
-| Growth of prices | ±2 percentage points a year |
+| Growth of prices, for bought and for sold power | ±2 percentage points a year |
 | Weather | Each of the 25 years gets the sun of a year drawn from the record |
+
+The price of the installation includes the battery, and the maintenance follows it, because it is a share of the price. The growth of prices is one draw for both prices. So at the high end, bought power gets 4% more expensive each year and sold power 2%, in place of 2% and 0%.
 
 Within a range, values near the middle are more likely than those at the ends. The tool draws them from a *triangle*: the chance falls evenly from the middle to 0 at both ends.
 

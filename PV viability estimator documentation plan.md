@@ -208,9 +208,9 @@ The pages say openly that the comparison with PVGIS has not been done yet, and t
 
 ### Task 9: checks and independent review
 
-- [ ] The whole test suite, the site build without warnings, and the points under "Review focus".
-- [ ] One independent review of the whole branch. The reviewer gets only the documentation at first, follows "Your first change" as a newcomer, and says what was unclear. After that, the reviewer compares every formula with the code.
-- [ ] Fix what matters, and note the rest.
+- [x] The whole test suite, the site build without warnings, and the points under "Review focus".
+- [x] One independent review of the whole branch. The reviewer gets only the documentation at first, follows "Your first change" as a newcomer, and says what was unclear. After that, the reviewer compares every formula with the code.
+- [x] Fix what matters, and note the rest.
 
 ## What the owner has to do
 

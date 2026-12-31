@@ -6,6 +6,8 @@ This tool estimates whether solar panels on your house are worth what they cost.
 
 The result is an estimate, not financial advice. The production has not been compared with PVGIS yet, because that service has been unavailable.
 
+**New here?** Start with [Install and start](use/install.md).
+
 This documentation has two parts:
 
 - **[Using the tool](use/index.md):** from installing it to understanding the result. You need no knowledge of solar power.

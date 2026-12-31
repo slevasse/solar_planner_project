@@ -135,12 +135,78 @@ def test_the_list_of_assumptions_has_every_number_that_a_project_starts_with():
     needed = {f"project:{cls.__name__}.{field.name}"
               for cls in (p.Panel, p.Losses, p.Inverter, p.Battery, p.Tariff, p.Finance, p.Uncertainty)
               for field in dataclasses.fields(cls)
-              if type(field.default) in (int, float) and field.default}
-    # The seed changes nothing about a house, and how a panel ages is one line in the list.
-    assert needed - listed == {"project:Uncertainty.seed"}
+              if type(field.default) in (int, float)}
+    needed |= {"project:RoofPart.pitch_deg", "project:PANELS_PER_INVERTER_KW", "outlines:WALL_M"}
+    # The seed changes nothing about a house. The other two do nothing until something is entered.
+    assert needed - listed == {
+        "project:Uncertainty.seed", "project:Finance.battery_cost", "project:Finance.loan_amount"}
     page = (DOCS / "develop" / "assumptions.md").read_text("utf-8")
     for group in generate.ASSUMPTIONS:
         assert f"<!-- table: assumptions {group} -->" in page, group
+
+
+def test_the_folders_are_where_the_page_says():
+    from pvviability.cli import default_cache_dir, default_data_dir
+
+    page = (DOCS / "use" / "settings.md").read_text("utf-8")
+    for label, folder in (("Projects", default_data_dir), ("Downloads", default_cache_dir)):
+        home = [folder(system, {}).as_posix().replace(Path.home().as_posix(), "~")
+                for system in ("linux", "darwin")]
+        windows = folder("win32", {"LOCALAPPDATA": "%LOCALAPPDATA%"}).as_posix().replace("/", "\\")
+        assert f"| {label} | `{home[0]}` | `{home[1]}` | `{windows}` |" in page
+
+
+def test_the_numbers_in_the_text_are_those_of_the_code():
+    """Formulas and tables that are written by hand, with the values that the code uses now."""
+    from pvviability import outlines, project, verdict
+    from pvviability.rules import load_rules
+
+    rules, date = load_rules("SE"), "2027-01-01"
+    f, u, solar, battery, share, limit = (
+        project.Finance(None), project.Uncertainty(),
+        *(rules.value(name, date) for name in ("solar_deduction_pct", "battery_deduction_pct",
+                                               "deduction_cost_share_pct", "deduction_limit_per_person")))
+    vat, free = 1 + rules.value("vat_pct", date) / 100, rules.value("export_tax_free_amount", date)
+    worth, marginal = verdict.WORTH_IT_SHARE, verdict.MARGINAL_SHARE
+    said = {
+        "develop/methods/prices.md": [
+            rf"= (\text{{spot}} + \text{{energy tax}}) \cdot {vat:g} + "
+            r"\text{fee of the supplier} + \text{fee of the grid}",
+            rf"= \text{{price on the bill}} + \text{{energy tax}} \cdot {vat:g} + "
+            r"\text{fee of the grid}"],
+        "develop/methods/verdict.md": [
+            f"| Price of the installation | ±{u.cost_pct:g}% |",
+            f"| Electricity use | ±{u.consumption_pct:g}% |",
+            f"| Production | ±{u.production_pct:g}% |",
+            f"| Growth of prices, for bought and for sold power | ±{u.price_growth_points:g} percentage",
+            f"| At least {worth:.0%} | **Worth it** |",
+            f"| {marginal:.0%} to {worth:.0%} | **Marginal** |",
+            f"| Below {marginal:.0%} | **Not worth it** |"],
+        "develop/methods/money.md": [
+            f"**Bought electricity gets more expensive,** by {f.purchase_growth_pct:g}% a year",
+            f"**Maintenance and new parts get more expensive,** by {f.cost_growth_pct:g}% a year",
+            f"is {solar:g}% of labour and materials. These count as {share:g}% of a fixed price",
+            f"at most {limit:,.0f} kr for each person", f"For a battery it is {battery:g}%",
+            f"free of tax up to {free:,.0f} kr a year"],
+        "develop/methods/map-data.md": [
+            f"| {outlines.FLOOR_M:g} m for each level |", f"| Neither | {outlines.NEIGHBOUR_M:g} m |",
+            f"walls of {outlines.WALL_M:g} m", f"never below {outlines.LEAST_WALL_M:g} m"],
+        "use/guides/costs.md": [
+            f"- {solar:g}% on solar panels and {battery:g}% on batteries",
+            f"With a fixed price, {share:g}% of it counts",
+            f"At most SEK {limit:,.0f} for each person and year",
+            f"**Maintenance,** {f.maintenance_pct:g}% of the price each year",
+            f"**A new inverter** after {f.inverter_replacement_year} years",
+            f"It compares with **{f.discount_rate_pct:g}% a year**"],
+        "use/result/money.md": [f"no tax to pay on that, up to SEK {free:,.0f} a year"],
+        "use/result/verdict.md": [
+            f"calculates {u.outcomes:,} possible futures",
+            f"| **Worth it** | at least {worth:.0%} of the futures |",
+            f"| **Marginal** | {100 * marginal:.0f} to {worth:.0%} |",
+            f"| **Not worth it** | fewer than {marginal:.0%} |"]}
+    missing = [(page, words) for page, all_words in said.items() for words in all_words
+               if words not in (DOCS / page).read_text("utf-8")]
+    assert missing == []
 
 
 def test_the_notes_about_fields_and_limits_are_all_used():
@@ -218,10 +284,32 @@ def follow(diff: str, folder: Path) -> None:
         path.write_text(text, encoding="utf-8")
 
 
+def made(diff: str, folder: Path) -> bool:
+    """Return whether a folder already has the changes of a diff."""
+    name = re.search(r"^\+\+\+ b/(.*)", diff, re.M)[1]
+    new = re.findall(r"^\+(?!\+\+)(.*\S.*)", diff, re.M)
+    return bool(new) and set(new) <= set((folder / name).read_text("utf-8").splitlines())
+
+
+def test_the_change_on_the_page_is_noticed_when_it_is_made(tmp_path):
+    """Whoever has followed the page runs all tests, and has to see that nothing is broken."""
+    page = (DOCS / "develop" / "first-change.md").read_text("utf-8")
+    first = re.search(r"^```diff\n(.*?)^```", page, re.M | re.S)[1]
+    shutil.copytree(ROOT / "tests", tmp_path / "tests",
+                    ignore=shutil.ignore_patterns("__pycache__", "browser"))
+    if made(first, ROOT):
+        pytest.skip("The change on the page is already made here.")
+    assert not made(first, tmp_path)
+    follow(first, tmp_path)
+    assert made(first, tmp_path)
+
+
 def test_the_first_change_works_as_the_page_says(tmp_path):
     """Follow the page step by step in copies of the project, and count the tests that fail."""
     page = (DOCS / "develop" / "first-change.md").read_text("utf-8")
     diffs = re.findall(r"^```diff\n(.*?)^```", page, re.M | re.S)
+    if made(diffs[0], ROOT):
+        pytest.skip("The change on the page is already made here, by somebody who follows it.")
     failing = [1, 4, 1, 0]  # after each step
     assert len(diffs) == len(failing)
     runs = []
