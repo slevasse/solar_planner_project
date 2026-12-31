@@ -171,9 +171,9 @@ The pages say openly that the comparison with PVGIS has not been done yet, and t
 
 ### Task 4: methods of electricity and money
 
-- [ ] From light to electricity, shaded strings, electricity use, battery, prices and the yearly value, money, uncertainty and the verdict, buildings and forests from OpenStreetMap. The same rules as in task 3.
-- [ ] One list of all assumptions: the value, where it comes from, how much it matters, and where it stands in the code.
-- [ ] `docs/calculations.md` stays as a short page that leads to the new ones.
+- [x] From light to electricity, shaded strings, electricity use, battery, prices and the yearly value, money, uncertainty and the verdict, buildings and forests from OpenStreetMap. The same rules as in task 3.
+- [x] One list of all assumptions: the value, where it comes from, how much it matters, and where it stands in the code.
+- [x] `docs/calculations.md` stays as a short page that leads to the new ones.
 
 ### Task 5: start contributing and how it is built
 

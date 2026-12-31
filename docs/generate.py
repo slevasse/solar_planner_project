@@ -11,8 +11,11 @@ Everything between the marks is replaced. The tables that exist are listed in TA
 
 import argparse
 import ast
+import calendar
+import importlib
+import inspect
 import re
-from dataclasses import MISSING, fields
+from dataclasses import MISSING, fields, is_dataclass
 from functools import cache
 from pathlib import Path
 
@@ -332,7 +335,138 @@ def glossary() -> str:
                                        for t in terms])
 
 
-TABLES = {"fields": field_table, "options": option_table, "modules": module_table,
+# For each group: the assumption, where its value stands, how to write it, where it comes from,
+# and what it does to the result. "module:Class.field" is the normal value of a field.
+ASSUMPTIONS = {
+    "light": (
+        ("Light that the ground reflects", "irradiance:surface_irradiance.albedo", "{:.0%}",
+         "Usual for grass and streets", "Small. More on steep panels, and more with snow"),
+        ("Light that a tree lets through: evergreen, with leaves, bare", "project:TREE_LIGHT",
+         "{}, {} and {}%", "Judgement", "Large for a tree close to the panels"),
+        ("Light left after 10 m of forest: evergreen, with leaves, bare", "project:FOREST_LIGHT",
+         "{}, {} and {}%", "Chosen so that 40 m equal two crowns (D246)",
+         "Large beside a forest, where the light has not been measured"),
+        ("Months with leaves", "project:LEAF_MONTHS", "{0} to {5}",
+         "Usual in Sweden, May to October (D21)", "Small"),
+        ("Height of a forest, if it is not known", "project:Forest.height_m", "{:.0f} m",
+         "Usual for a grown forest (D227)", "Large beside a forest"),
+        ("Height of a building around, if it is not known", "outlines:NEIGHBOUR_M", "{:.0f} m",
+         "Usual for a small house (D161)", "Large for a building to the south"),
+        ("Height of a level", "outlines:FLOOR_M", "{:.0f} m", "Used by OpenStreetMap (D161)", "Small"),
+        ("Share of the curve of the earth that counts", "elevation:BENDING", "{:.0%}",
+         "Light bends along the earth. The usual value in surveying",
+         "None nearby, small for far mountains"),
+        ("Land that is too close to be a hill", "elevation:CLOSEST_M", "up to {:.0f} m",
+         "The heights include the house itself", "Only matters for steep land right behind the house"),
+    ),
+    "electricity": (
+        ("Power and efficiency of a panel", "project:Panel.power_w project:Panel.efficiency_pct",
+         "{:.0f} W, {:.0f}%", "A usual panel in 2026", "None for the kWh of each kWp"),
+        ("Size of a panel", "project:Panel.length_m project:Panel.width_m", "{} × {} m",
+         "A usual panel in 2026", "Decides how many fit on the roof"),
+        ("Less power for each degree", "project:Panel.temp_coeff_pct_per_c", "{}%",
+         "Usual on data sheets", "Small in Sweden, larger where it is hot"),
+        ("NOCT, the warmth of a panel in the standard test", "project:Panel.noct_c", "{:.0f} °C",
+         "Usual on data sheets", "Small"),
+        ("Cooling by wind", "production:WIND_COOLING", "{}", "The Faiman model", "Small"),
+        ("Weak light", "production:LOW_LIGHT_K1 production:LOW_LIGHT_K2", "{} and {}",
+         "The values \"pvgis6\" of pvlib", "About 1%"),
+        ("Loss in cables, by dirt, by snow, by mismatch",
+         "project:Losses.cables_pct project:Losses.dirt_pct project:Losses.snow_pct "
+         "project:Losses.mismatch_pct", "{:.0f}, {:.0f}, {:.0f} and {:.0f}%",
+         "Judgement (D88 for snow)", "**Direct:** one point more is about 1% less electricity"),
+        ("Efficiency of the inverter", "project:Inverter.efficiency_pct", "{:.0f}%",
+         "Usual on data sheets", "Direct, in the same way"),
+        ("Ageing in the first year, and in each later one",
+         "project:Panel.first_year_loss_pct project:Panel.yearly_loss_pct", "{}% and {}%",
+         "Usual in guarantees", "About 5% over 25 years"),
+        ("Free edge around the panels", "project:Surface.edge_margin_m", "{} m",
+         "**A placeholder** to be checked against rules for mounting (D35)",
+         "Decides how many fit on the roof"),
+    ),
+    "household": (
+        ("No heating above", "consumption:HEATING_LIMIT_C", "{:.0f} °C",
+         "The Swedish degree days (D47)", "Small"),
+        ("Share of the heating for hot water", "consumption:HOT_WATER_SHARE", "{:.0%}",
+         "Judgement (D47)", "Small"),
+        ("Usable size and power of a battery", "project:Battery.usable_kwh project:Battery.power_kw",
+         "{:.0f} kWh, {:.0f} kW", "A usual battery for a house", "Only a start: enter your own"),
+        ("What a battery gives back", "project:Battery.round_trip_efficiency_pct", "{:.0f}%",
+         "Usual on data sheets", "Medium for the value of a battery"),
+        ("Life of a battery", "project:Battery.life_years", "{} years", "Judgement",
+         "**Large** for the value of a battery"),
+        ("Wear of a battery in a year, and in a full cycle",
+         "project:Battery.yearly_fade_pct project:Battery.fade_per_cycle_pct", "{}% and {}%",
+         "Usual figures, to be checked against data sheets (D61)", "Small"),
+    ),
+    "money": (
+        ("Fee of the supplier", "project:Tariff.supplier_fee_per_kwh", "{} kr/kWh",
+         "**A placeholder** (D60)", "Medium. It is on the bill"),
+        ("Fee of the grid", "project:Tariff.grid_fee_per_kwh", "{} kr/kWh",
+         "Ellevio, price list of June 2026 (D60)", "Medium. It is on the bill"),
+        ("Interest for comparing", "project:Finance.discount_rate_pct", "{:.0f}%",
+         "Chosen by the owner, with inflation (D37)", "**Large**"),
+        ("Growth of the price of bought electricity", "project:Finance.purchase_growth_pct",
+         "{:.0f}% a year", "Judgement: as fast as other prices (D37)", "**The largest of all**"),
+        ("Growth of costs", "project:Finance.cost_growth_pct", "{:.0f}% a year",
+         "The aim for inflation (D37)", "Small"),
+        ("Years that count", "project:Finance.years", "{}", "The usual guarantee for power",
+         "Large"),
+        ("Maintenance", "project:Finance.maintenance_pct", "{:.0f}% of the price a year", "Judgement",
+         "Medium"),
+        ("New inverter", "project:Finance.inverter_replacement_year project:INVERTER_COST_PER_KW",
+         "after {} years, {:,} kr for each kW", "**A placeholder** on the careful side (D62)",
+         "Medium"),
+        ("Loan, if there is one", "project:Finance.loan_rate_pct project:Finance.loan_years",
+         "{:.0f}% for {} years", "Only a start: enter your own", "Small"),
+        ("People who use the tax deduction", "project:Finance.deduction_persons", "{}",
+         "The careful choice", "Only above 50,000 kr"),
+    ),
+    "uncertainty": (
+        ("Range of the price of the installation", "project:Uncertainty.cost_pct", "±{:.0f}%",
+         "Judgement (D36)", "Moves the verdict towards the middle, or away from it"),
+        ("Range of the electricity use", "project:Uncertainty.consumption_pct", "±{:.0f}%",
+         "Judgement (D36)", "The same"),
+        ("Range of the production", "project:Uncertainty.production_pct", "±{:.0f}%",
+         "Judgement (D36)", "The same"),
+        ("Range of the growth of prices", "project:Uncertainty.price_growth_points",
+         "±{:.0f} percentage points", "Judgement (D36)", "**The largest of the four**"),
+        ("Number of futures", "project:Uncertainty.outcomes", "{:,}",
+         "Enough for the share to be right within about 3 percentage points", "None"),
+        ("Limits of the verdict", "verdict:WORTH_IT_SHARE verdict:MARGINAL_SHARE", "{:.0%} and {:.0%}",
+         "Chosen by the owner", "Decides the word, not the numbers"),
+    ),
+}
+
+
+def value_at(place: str):
+    """Return a value in the code, from a place such as "project:Panel.noct_c"."""
+    module, _, name = place.partition(":")
+    owner, _, field = name.partition(".")
+    found = getattr(importlib.import_module(f"pvviability.{module}"), owner)
+    if not field:
+        return found
+    if is_dataclass(found):
+        return next(f.default for f in fields(found) if f.name == field)
+    return inspect.signature(found).parameters[field].default
+
+
+def assumption_table(group: str) -> str:
+    rows = []
+    for words, places, form, origin, effect in ASSUMPTIONS[group]:
+        values = [value_at(place) for place in places.split()]
+        if len(values) == 1 and isinstance(values[0], (tuple, range)):
+            values = [calendar.month_name[n] for n in values[0]] if isinstance(
+                values[0], range) else values[0]
+        code = ", ".join(f"`{place.partition(':')[2]}`" for place in places.split())
+        module = places.partition(":")[0]
+        rows.append([words, form.format(*values), origin, effect,
+                     f"{code} in [{module}.py](../../src/pvviability/{module}.py)"])
+    return table(["Assumption", "Value", "Where it comes from", "How much it matters", "In the code"],
+                 rows)
+
+
+TABLES = {"assumptions": assumption_table, "fields": field_table, "options": option_table, "modules": module_table,
           "words": glossary}
 
 

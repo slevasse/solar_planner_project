@@ -184,7 +184,7 @@ Then it applies the shares to the light:
 [333.3, 104.5, 447.8]
 ```
 
-What this does to the electricity is another question: one panel in shade can hold back others.
+What this does to the electricity is another question: one panel in shade can hold back others. See [Shaded strings](strings.md).
 
 ## What is assumed
 

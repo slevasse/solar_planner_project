@@ -18,6 +18,22 @@ The examples are Python. Each one first works out the answer step by step, as yo
 - [Hills and mountains](mountains.md): when is the sun hidden behind the land?
 - [Light through forests](forests.md): how much light comes through many trees?
 - [Shadows in the drawings](shadows.md): where does the shadow of a house or a tree fall?
+- [Buildings and forests from the map](map-data.md): how do they become objects that give shade?
+
+**From the panel to the household**
+
+- [From light to electricity](electricity.md): how much electricity does the light give, and what is lost?
+- [Shaded strings](strings.md): what happens to the others when one panel is in shade?
+- [Electricity use](use.md): how much does the household use in every hour?
+- [The battery](battery.md): where does the power go in every hour?
+
+**From the household to the verdict**
+
+- [Prices and the value of a year](prices.md): how much money does the installation save?
+- [Money over 25 years](money.md): is it a good use of the money?
+- [Uncertainty and the verdict](verdict.md): how sure is that?
+
+All numbers that the calculation starts from are in [one list](../assumptions.md).
 
 ```{toctree}
 :hidden:
@@ -31,4 +47,12 @@ shade
 mountains
 forests
 shadows
+map-data
+electricity
+strings
+use
+battery
+prices
+money
+verdict
 ```

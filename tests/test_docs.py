@@ -119,6 +119,25 @@ def test_every_field_of_a_project_is_described():
                 assert note, f"{cls.__name__}.{field.name}: say what happens when it is empty"
 
 
+def test_the_list_of_assumptions_has_every_number_that_a_project_starts_with():
+    import dataclasses
+
+    import generate
+    from pvviability import project as p
+
+    listed = {place for rows in generate.ASSUMPTIONS.values() for _, places, *_ in rows
+              for place in places.split()}
+    needed = {f"project:{cls.__name__}.{field.name}"
+              for cls in (p.Panel, p.Losses, p.Inverter, p.Battery, p.Tariff, p.Finance, p.Uncertainty)
+              for field in dataclasses.fields(cls)
+              if type(field.default) in (int, float) and field.default}
+    # The seed changes nothing about a house, and how a panel ages is one line in the list.
+    assert needed - listed == {"project:Uncertainty.seed"}
+    page = (DOCS / "develop" / "assumptions.md").read_text("utf-8")
+    for group in generate.ASSUMPTIONS:
+        assert f"<!-- table: assumptions {group} -->" in page, group
+
+
 def test_the_notes_about_fields_and_limits_are_all_used():
     import generate
     from pvviability import project
