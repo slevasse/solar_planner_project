@@ -190,7 +190,11 @@ class Elpriset:
         reply = Reply("")
         reply.json = lambda: "?" if self.wrong else [
             {"SEK_per_kWh": t.hour / 100 - 0.05, "EUR_per_kWh": t.hour / 1000, "EXR": 11,
-             "time_start": t.isoformat(), "time_end": (t + step).isoformat()} for t in times]
+             "time_start": t.isoformat(),
+             # As on the real site: the wrong end when the clock is set back.
+             "time_end": (t.replace(tzinfo=None) + step).tz_localize(TZ, ambiguous=False,
+                                                                     nonexistent="shift_forward").isoformat()}
+            for t in times]
         return reply
 
 
@@ -205,6 +209,7 @@ def test_prices_without_an_account(tmp_path):
         start, end = local(first, last)
         prices = source.fetch("SE3", start, end)
         assert len(prices) == hours and prices.index[0] == start and prices.index[-1] < end
+        assert prices.index.is_monotonic_increasing and prices.index.is_unique
         clock = prices.index.tz_convert(TZ)
         assert prices.to_numpy() == pytest.approx(clock.hour / 100 - 0.05)
     # From the first quarters on, all of it is in quarters.

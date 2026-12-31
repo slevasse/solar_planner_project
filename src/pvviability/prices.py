@@ -128,16 +128,20 @@ class ElprisetPrices:
             except BaseException:
                 pool.shutdown(cancel_futures=True)
                 raise
-        begins, ends, prices = zip(*parts)
-        begins, ends = pd.DatetimeIndex(begins), pd.DatetimeIndex(ends)
-        step = (ends - begins).min()  # what is given by the hour is split if anything is finer
-        count = ((ends - begins) // step).to_numpy()
+        begins, lengths, prices = zip(*parts)
+        begins, lengths = pd.DatetimeIndex(begins), pd.TimedeltaIndex(lengths)
+        step = lengths.min()  # what is given by the hour is split if anything is finer
+        count = (lengths // step).to_numpy()
         number = np.arange(count.sum()) - np.repeat(np.cumsum(count) - count, count)
         found = pd.Series(np.repeat(prices, count), begins.repeat(count) + number * step)
         return found[(found.index >= start) & (found.index < end)]
 
     def _day(self, get: Callable, zone: str, day: pd.Timestamp) -> list[tuple]:
-        """Return the start, the end and the price of every step in a day."""
+        """Return the start, the length and the price of every step in a day.
+
+        The length follows from the starts. On the day that the clock is set back, the site
+        gives one step a wrong end.
+        """
         def missing():
             raise PriceError(Message("error_price_day", name=self.name, zone=zone,
                                      day=f"{day:%Y-%m-%d}"))
@@ -158,9 +162,11 @@ class ElprisetPrices:
                 raise PriceError(error)
             time.sleep(self._pause_s)
         try:
-            return [(pd.Timestamp(row["time_start"]).tz_convert("UTC"),
-                     pd.Timestamp(row["time_end"]).tz_convert("UTC"),
-                     float(row[f"{self._currency}_per_kWh"])) for row in reply.json()] or missing()
+            prices = [(pd.Timestamp(row["time_start"]).tz_convert("UTC"),
+                       float(row[f"{self._currency}_per_kWh"])) for row in reply.json()]
+            starts = sorted(start for start, _ in prices)
+            step = min((b - a for a, b in zip(starts, starts[1:])), default=None)
+            return [(start, step, price) for start, price in prices] if step else missing()
         except (ValueError, TypeError, KeyError):
             raise PriceError(Message("error_price_answer", name=self.name)) from None
 
