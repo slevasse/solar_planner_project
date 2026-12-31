@@ -376,6 +376,7 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | F41 | The 3D view under "Site and shade" went back to its first camera position when the time or the date changed (reported by the owner) | Streamlit's own chart got a new identity for every day. Plotly also stores the camera only in the layout of its first drawing, and only when the mouse is let go inside the picture, so any later drawing lost it | Fixed (D274, D275) |
 | F42 | Terrain that arrived while a picture was being drawn was not used until the next click. The picture stayed flat, and the landscape could not be chosen | The page looked only for terrain that was still loading after the drawing. Found because a new browser test failed once in Firefox | Fixed (D276) |
 | F43 | The browser tests failed on GitHub in Firefox, and passed in Chromium | GitHub's computers have no graphics card. Firefox without a window then has no WebGL, so nothing is drawn in 3D. Repeated in a container with Ubuntu 24.04. The tool itself is not affected | Fixed (D277) |
+| F44 | In the view **Landscape**, a ridge narrower than one step of the net (2% of the distance shown) looks lower, and its shadow shorter. A made-up ridge one point wide, 200 m high, threw a shadow of 600 m in place of 1,134 m | The land is read at points between those of the net, which cuts off a sharp top. Found because an example in the documentation did not agree with the calculation by hand. The heights are averages over 90 m, so real ridges are wider. The energy is not affected: it uses the horizon | Left as it is, and described on the page about hills and mountains |
 
 ### 30 December 2026: planning step 6
 
@@ -585,6 +586,7 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | D285 | The tables of the reference are filled in by `docs/generate.py` between two marks in each page, and kept in the repository. A test compares them. This replaces the plan to make them while the site is built | They can then also be read on GitHub, and it works as for the drawings | Developer |
 | D286 | The limits in the table of the project file are found by trying values far too low and too high on `check_project` | The words are then the same as in the error that the user reads. A field without a description, or a limit that depends on another field, fails a test by name | Developer |
 | D287 | The level of the page about shadows is right, so the other pages about methods follow it | The owner read the page and said to continue | Owner |
+| D288 | Where the hand calculation and the tool differ, the page says why. The three differences so far are the end of a landscape shadow (up to two steps of the net), the way through a forest (2 cm, read from a table) and the mixed ground (4 cm, straight lines within the net) | Each was examined first. None is a fault that changes a result | Developer |
 
 ## Waiting for the owner
 

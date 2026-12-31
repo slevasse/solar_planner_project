@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="892" height="405" viewBox="0 0 892 405" font-family="system-ui, sans-serif">
+<title>A ray through the edge of a forest</title>
+<defs><marker id="1f2933" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f2933"/></marker><marker id="c77700" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c77700"/></marker><marker id="1f5fa8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fa8"/></marker></defs>
+<rect width="892" height="405" rx="8" fill="#ffffff"/>
+<polygon points="358.8,349.6 358.8,165.6 818.8,165.6 818.8,349.6" fill="#cfdcc0" stroke="#7d8f63" stroke-width="1.5"/>
+<polyline points="27.6,349.6 864.8,349.6" fill="none" stroke="#7d8f63" stroke-width="3"/>
+<polygon points="36.8,349.6 36.8,312.8 87.4,285.2 87.4,349.6" fill="#d9c3a3" stroke="#1f2933" stroke-width="1.5"/>
+<polyline points="82.8,303.6 358.8,203.1" fill="none" stroke="#c77700" stroke-width="2"/>
+<polyline points="358.8,203.1 462,165.6" fill="none" stroke="#1f2933" stroke-width="5"/>
+<polyline points="462,165.6 818.8,35.7" fill="none" stroke="#c77700" stroke-width="2" marker-end="url(#c77700)"/>
+<circle cx="82.8" cy="303.6" r="4.5" fill="#1f5fa8"/>
+<circle cx="358.8" cy="203.1" r="4.5" fill="#1f2933"/>
+<circle cx="462" cy="165.6" r="4.5" fill="#1f2933"/>
+<text x="473.8" y="196.9" fill="#1f2933" text-anchor="start" font-size="15">11.9 m of trees</text>
+<text x="634.8" y="276" fill="#1f2933" text-anchor="middle" font-size="15">forest, 20 m high</text>
+<text x="763.6" y="31.3" fill="#c77700" text-anchor="end" font-size="15">to the sun, 20°</text>
+<polyline points="358.8,349.6 358.8,357.9" fill="none" stroke="#667085" stroke-width="1"/>
+<text x="358.8" y="382.7" fill="#667085" text-anchor="middle" font-size="15">30 m</text>
+<polyline points="462,349.6 462,357.9" fill="none" stroke="#667085" stroke-width="1"/>
+<text x="462" y="382.7" fill="#667085" text-anchor="middle" font-size="15">41.2 m</text>
+<polyline points="818.8,349.6 818.8,357.9" fill="none" stroke="#667085" stroke-width="1"/>
+<text x="818.8" y="382.7" fill="#667085" text-anchor="middle" font-size="15">80 m</text>
+</svg>

@@ -4,6 +4,8 @@ The places of shadows come from the tool itself, so a drawing always shows what 
 Distances in the drawings are in metres. Every drawing has its own scale.
 """
 
+import datetime as dt
+from dataclasses import replace
 from math import cos, radians, sin
 from pathlib import Path
 
@@ -11,8 +13,10 @@ import numpy as np
 import shapely
 
 from pvviability.elevation import Ground, Heights
-from pvviability.project import Building
-from pvviability.scene import Mesh, obstacle_mesh, shadow
+from pvviability.house import faces, fill_face, with_house
+from pvviability.layout import panel_corners
+from pvviability.project import Building, Location, Project, RoofPart, Surface
+from pvviability.scene import Mesh, obstacle_mesh, shadow, sun_path
 
 FOLDER = Path(__file__).parent / "images" / "methods"
 INK, QUIET, SUN, SHADE, THING, EARTH, BLUE = (
@@ -177,9 +181,191 @@ def two_ways():
     return d
 
 
+def arc(centre, radius, start, end):
+    """Return points on a part of a circle. The angles count from the right, against the clock."""
+    turn = np.radians(np.linspace(start, end, 24))
+    return [(centre[0] + radius * np.cos(a), centre[1] + radius * np.sin(a)) for a in turn]
+
+
+def panel_on_a_roof():
+    d = Drawing(-0.9, 6.3, -0.75, 2.45, 105, "A panel on a roof, from the side and straight on")
+    rise, run = 1.76 * sin(radians(30)), 1.76 * cos(radians(30))
+    d.line((-0.6, -0.35), (2.3, -0.35 + 2.9 * np.tan(radians(30))), colour=EARTH, width=3)
+    d.line((0, 0.09), (run, rise + 0.09), colour=BLUE, width=7)
+    d.line((0, -0.45), (run, -0.45), width=1.3, arrow=True)
+    d.text(run / 2, -0.66, f"{run:.2f} m")
+    d.line((2.0, 0.09), (2.0, rise + 0.09), width=1.3, arrow=True)
+    d.text(2.08, 0.5, f"{rise:.2f} m", anchor="start")
+    d.text(0.55, 0.85, "1.76 m", BLUE, "end")
+    d.text(0.8, 2.15, "from the side")
+    left, low = 4.0, 0.1
+    d.area([(left, low), (left + 1.13, low), (left + 1.13, low + 1.76), (left, low + 1.76)],
+           "#dbe7f5", BLUE)
+    for across in (0.25, 0.75):
+        for up in (1 / 6, 0.5, 5 / 6):
+            d.dot(left + 1.13 * across, low + 1.76 * up, SUN, 5.5)
+    d.text(left + 0.565, -0.2, "1.13 m")
+    d.text(left + 1.23, 0.9, "1.76 m", anchor="start")
+    d.text(left + 0.565, 2.15, "straight on, with its six points")
+    return d
+
+
+def sun_paths():
+    wide, high = 13 / 360, 5.4 / 60  # drawing units for a degree
+    d = Drawing(-1.1, 13.4, -1.1, 6, 52, "The path of the sun over Stockholm on three days")
+    for degrees in range(0, 61, 20):
+        d.line((0, degrees * high), (13, degrees * high), colour=SHADE, width=1)
+        d.text(-0.12, degrees * high - 0.09, f"{degrees}°", QUIET, "end")
+    for name, at in (("north", 0), ("east", 90), ("south", 180), ("west", 270), ("north", 360)):
+        d.line((at * wide, 0), (at * wide, -0.12), colour=QUIET, width=1)
+        d.text(at * wide, -0.5, name, QUIET)
+    for month, day, words in ((6, 21, "21 June"), (3, 20, "20 March"), (12, 21, "21 December")):
+        path = sun_path(Location(59.33, 18.07), dt.date(2026, month, day), 10)
+        d.line(*zip(path.azimuth * wide, path.elevation * high), colour=SUN, width=2.5)
+        d.text(180 * wide, path.elevation.max() * high + 0.17,
+               f"{words}: {path.elevation.max():.0f}°")
+    return d
+
+
+def three_kinds_of_light():
+    d = Drawing(-5.2, 6.4, -1.1, 5.3, 62, "The three kinds of light on a panel")
+    d.line((-4.8, 0), (6, 0), colour=EARTH, width=3)
+    d.line((0, 0.9), (1.9, 2), colour=BLUE, width=8)
+    d.line((0.25, 1), (0.25, 0), width=2)
+    d.line((1.65, 1.8), (1.65, 0), width=2)
+    middle = np.array([0.88, 1.52])
+    d.line((-3.9, 4.9), middle, colour=SUN, width=5, arrow=True)
+    d.text(-3.9, 3.6, "direct light", SUN)
+    for turn in (155, 118, 95, 72, 50):
+        away = np.array([np.cos(np.radians(turn)), np.sin(np.radians(turn))])
+        d.line(middle + away * 3.1, middle + away * 0.45, colour=BLUE, width=1.6, dash="6 4",
+               arrow=True)
+    d.text(3.2, 4.2, "light from the sky", BLUE, "start")
+    for start, at in ((-2.9, 0.15), (-1.9, 0.5)):
+        d.line((start - 0.8, 1.3), (start, 0.03), colour=INK, width=1.5, arrow=True)
+        d.line((start, 0.03), (at, 0.95 + at * 0.58), colour=INK, width=1.5, arrow=True)
+    d.text(-2.6, -0.6, "light from the ground")
+    return d
+
+
+def ray_over_a_box():
+    limit = np.degrees(np.arctan(5 / 6))
+    d = Drawing(-1.8, 13.4, -1.3, 9.3, 48, "Rays from a point to the sun, and a box in between")
+    d.line((-1.4, 0), (13, 0), colour=EARTH, width=3)
+    d.area([(6, 0), (6, 5), (10, 5), (10, 0)], THING, INK)
+    d.text(8, 2.1, "box, 5 m high")
+    for turn, far, words in ((50, 11.2, "50°: in the sun"), (30, 10.5, "30°: in shade")):
+        end = far * np.array([np.cos(np.radians(turn)), np.sin(np.radians(turn))])
+        if turn == 30:
+            into = np.array([6, 6 * np.tan(np.radians(30))])
+            d.line((0, 0), into, colour=SUN)
+            d.line(into, end * 1.2, colour=SUN, dash="4 5", arrow=True)
+            d.text(10.95, 5.35, words, SUN, "start")
+        else:
+            d.line((0, 0), end, colour=SUN, arrow=True)
+            d.text(end[0] - 0.4, end[1], words, SUN, "end")
+    d.line((0, 0), (10.2, 10.2 * 5 / 6), colour=INK, width=1.3, dash="7 5")
+    d.text(10.3, 8.6, f"the limit: {limit:.1f}°")
+    d.line(*arc((0, 0), 2.2, 0, limit), width=1.3)
+    d.line((0, -0.45), (6, -0.45), width=1.3, arrow=True)
+    d.text(3, -1.0, "6 m")
+    d.dot(0, 0)
+    d.text(-0.25, 0.35, "point", BLUE, "end")
+    return d
+
+
+def curve_of_the_earth():
+    d = Drawing(-1.6, 14.2, -4.2, 3.9, 50, "A mountain far away on a curved earth. Not to scale")
+    ground = [(x, -0.018 * x**2) for x in np.linspace(-1.2, 13.8, 40)]
+    d.area([*ground, (13.8, -4), (-1.2, -4)], "#e6ebdc")
+    d.line(*ground, colour=EARTH, width=3)
+    foot = -0.018 * 11**2
+    d.area([(9, -0.018 * 81), (11, foot + 4.6), (13, -0.018 * 169)], "#b9c4a5", EARTH)
+    d.area([(-0.4, 0), (-0.4, 0.5), (0, 0.85), (0.4, 0.5), (0.4, 0)], THING, INK)
+    d.line((0, 0.05), (13.6, 0.05), colour=INK, width=1.3, dash="7 5")
+    d.text(4.6, 0.25, "horizontal at the house", INK)
+    d.line((0, 0.05), (11, foot + 4.6), colour=SUN, width=2, arrow=True)
+    d.text(5.3, 1.75, "angle to the top", SUN)
+    d.line((11, 0.05), (11, foot), colour=BLUE, width=1.8, arrow=True)
+    d.text(11.2, -0.9, "drop", BLUE, "start")
+    d.line((0, -3.2), (11, -3.2), width=1.3, arrow=True)
+    d.text(5.5, -3.75, "distance d")
+    return d
+
+
+def two_grounds():
+    def real(x):
+        return -0.12 * x + 9 * np.sin(x / 38) * np.exp(-((x - 260) / 190) ** 2)
+
+    tall = 3  # heights are drawn larger, so that the slope can be seen
+    line = np.arange(-60, 351, 2.0)
+    share = ((np.abs(line) - 60) / 90).clip(0, 1)
+    share = share**2 * (3 - 2 * share)
+    even = -0.12 * line
+    ground = even * (1 - share) + real(line) * share
+    d = Drawing(-85, 375, -165, 75, 1.75, "The ground from the side. Heights are drawn three times larger")
+    for left, right, colour in ((-60, 60, "#e6ebdc"), (60, 150, "#f3e3c8"), (150, 350, "#dbe7f5")):
+        d.area([(left, -138), (left, 60), (right, 60), (right, -138)], colour)
+    d.line(*zip(line, real(line) * tall), colour=BLUE, width=1.5, dash="5 4")
+    d.line(*zip(line, even * tall), colour=QUIET, width=1.5, dash="5 4")
+    d.line(*zip(line, ground * tall), colour=INK, width=3.5)
+    d.area([(-7, 0), (-7, 12), (0, 20), (7, 12), (7, 0)], THING, INK)
+    d.text(0, 44, "even slope")
+    d.text(105, 44, "a mix")
+    d.text(250, 44, "measured heights")
+    for at in (0, 60, 150):
+        d.text(at, -155, f"{at} m", QUIET)
+    d.text(236, -122, "the slope, continued", QUIET)
+    return d
+
+
+def way_through_a_forest():
+    d = Drawing(-9, 88, -6, 38, 9.2, "A ray through the edge of a forest")
+    d.area([(30, 0), (30, 20), (80, 20), (80, 0)], "#cfdcc0", EARTH)
+    d.line((-6, 0), (85, 0), colour=EARTH, width=3)
+    d.area([(-5, 0), (-5, 4), (0.5, 7), (0.5, 0)], THING, INK)
+    slope = np.tan(radians(20))
+    into, out = (30, 5 + 30 * slope), (15 / slope, 20)
+    d.line((0, 5), into, colour=SUN, width=2)
+    d.line(into, out, colour=INK, width=5)
+    d.line(out, (80, 5 + 80 * slope), colour=SUN, width=2, arrow=True)
+    d.dot(0, 5)
+    d.dot(*into, colour=INK)
+    d.dot(*out, colour=INK)
+    d.text(42.5, 16.6, f"{(out[0] - 30) / cos(radians(20)):.1f} m of trees", anchor="start")
+    d.text(60, 8, "forest, 20 m high")
+    d.text(74, 34.6, "to the sun, 20°", SUN, "end")
+    for at in (30, out[0], 80):
+        d.line((at, 0), (at, -0.9), colour=QUIET, width=1)
+        d.text(at, -3.6, f"{at:.4g} m".replace("41.21", "41.2"), QUIET)
+    return d
+
+
+def panels_on_a_hip_roof():
+    part = RoofPart("House", 0, 0, length_m=14, width_m=8, wall_height_m=3, roof="hip",
+                    pitch_deg=30, rotation_deg=90)
+    roof = Surface("South", None, None, part="House", face="right")
+    project = Project("Drawing", Location(59.33, 18.07), (roof,), house=(part,))
+    project = with_house(replace(project, surfaces=(fill_face(project, roof),)))
+    flat = np.array([1, 1 / cos(radians(30))])  # a face seen from the south, turned to look at it
+    corners = [((x, y + 4) * flat) for x, y, _ in faces(part)[1].corners]
+    d = Drawing(-8.6, 8.6, -1.1, 5.6, 46, "Panels on a hip roof, seen straight on")
+    d.area(corners, "#ead9bf", INK)
+    for panel in panel_corners(project, project.surfaces[0]):
+        d.area([((x, y + 4) * flat) for x, y, _ in panel], "#dbe7f5", BLUE)
+    d.line((-7, -0.35), (7, -0.35), width=1.3, arrow=True)
+    d.text(0, -0.85, "14 m")
+    d.text(0, 4.85, "6 m")
+    d.line((7.6, 0), (7.6, corners[2][1]), width=1.3, arrow=True)
+    d.text(7.5, 2.2, f"{corners[2][1]:.2f} m", anchor="end")
+    return d
+
+
 def all_drawings() -> dict[str, str]:
     return {f"{make.__name__.replace('_', '-')}.svg": make().svg() for make in (
-        shadow_of_a_pole, shadow_of_a_box, shadow_on_a_slope, shadow_on_a_bank, two_ways)}
+        shadow_of_a_pole, shadow_of_a_box, shadow_on_a_slope, shadow_on_a_bank, two_ways,
+        panel_on_a_roof, sun_paths, three_kinds_of_light, ray_over_a_box, curve_of_the_earth,
+        two_grounds, way_through_a_forest, panels_on_a_hip_roof)}
 
 
 if __name__ == "__main__":

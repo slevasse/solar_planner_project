@@ -166,8 +166,8 @@ The pages say openly that the comparison with PVGIS has not been done yet, and t
 **Files:** create `docs/develop/methods/`, `docs/drawings.py`.
 
 - [x] Write **Shadows in the drawings** first, with its drawings and examples. It sets the pattern for all other pages. Show it to the owner before going on.
-- [ ] Places and directions, the sun, light on a panel, shade on the panels, hills and mountains, the ground, light through forests, the house and its roofs.
-- [ ] Each example is first worked out without the tool, and then compared with it. A difference is examined, never adjusted away. It may be a fault in the tool.
+- [x] Places and directions, the sun, light on a panel, shade on the panels, hills and mountains, the ground, light through forests, the house and its roofs.
+- [x] Each example is first worked out without the tool, and then compared with it. A difference is examined, never adjusted away. It may be a fault in the tool.
 
 ### Task 4: methods of electricity and money
 
