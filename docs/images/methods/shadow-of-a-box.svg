@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="648" height="600" viewBox="0 0 648 600" font-family="system-ui, sans-serif">
+<title>The shadow of a box, seen from above</title>
+<defs><marker id="1f2933" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f2933"/></marker><marker id="c77700" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c77700"/></marker><marker id="1f5fa8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fa8"/></marker></defs>
+<rect width="648" height="600" rx="8" fill="#ffffff"/>
+<polygon points="180,512 180,352 353.2,52 473.2,52 473.2,212 300,512" fill="#c3c9d3" stroke="none" stroke-width="1.5"/>
+<polygon points="353.2,212 473.2,212 473.2,52 353.2,52" fill="none" stroke="#1f5fa8" stroke-width="1.5" stroke-dasharray="5 4"/>
+<polyline points="180,512 353.2,212" fill="none" stroke="#1f5fa8" stroke-width="1.3" marker-end="url(#1f5fa8)"/>
+<polyline points="300,512 473.2,212" fill="none" stroke="#1f5fa8" stroke-width="1.3" marker-end="url(#1f5fa8)"/>
+<polyline points="300,352 473.2,52" fill="none" stroke="#1f5fa8" stroke-width="1.3" marker-end="url(#1f5fa8)"/>
+<polyline points="180,352 353.2,52" fill="none" stroke="#1f5fa8" stroke-width="1.3" marker-end="url(#1f5fa8)"/>
+<polygon points="180,512 300,512 300,352 180,352" fill="#d9c3a3" stroke="#1f2933" stroke-width="1.5"/>
+<circle cx="353.2" cy="212" r="4.5" fill="#1f5fa8"/>
+<circle cx="473.2" cy="212" r="4.5" fill="#1f5fa8"/>
+<circle cx="473.2" cy="52" r="4.5" fill="#1f5fa8"/>
+<circle cx="353.2" cy="52" r="4.5" fill="#1f5fa8"/>
+<text x="240" y="436" fill="#1f2933" text-anchor="middle" font-size="15">box, 5 m high</text>
+<text x="413.2" y="40" fill="#1f5fa8" text-anchor="middle" font-size="15">the top, moved</text>
+<text x="280" y="256" fill="#1f2933" text-anchor="middle" font-size="15">shadow</text>
+<polyline points="60,527.3 100,458.1" fill="none" stroke="#c77700" stroke-width="3" marker-end="url(#c77700)"/>
+<text x="76" y="564" fill="#c77700" text-anchor="middle" font-size="15">from the sun</text>
+<polyline points="48,104 48,32" fill="none" stroke="#1f2933" stroke-width="2" marker-end="url(#1f2933)"/>
+<text x="48" y="132" fill="#1f2933" text-anchor="middle" font-size="15">north</text>
+</svg>

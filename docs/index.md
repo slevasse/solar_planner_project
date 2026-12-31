@@ -1,0 +1,18 @@
+# PV viability estimator
+
+This tool estimates whether solar panels on your house are worth what they cost. It runs on your own computer, is free, and explains how it reaches its answer. Tax rules and market prices are included for Sweden.
+
+The result is an estimate, not financial advice. The production has not been compared with PVGIS yet, because that service has been unavailable.
+
+This documentation has two parts:
+
+- **[Using the tool](use/index.md):** from installing it to understanding the result. You need no knowledge of solar power.
+- **[How the tool works](develop/index.md):** for programmers who want to change the tool, and for anybody who wants to check the method.
+
+```{toctree}
+:hidden:
+:maxdepth: 2
+
+use/index
+develop/index
+```

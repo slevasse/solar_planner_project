@@ -187,6 +187,9 @@ The tool is complete from address to verdict, in the browser and on the command 
 | OS-5 | Done | User guide, contributor guide, explanation of the calculations and examples |  |
 | OS-6 | Done | No prices are bundled | |
 | OS-7 | Done | Credited in the interface, the report and the README |  |
+| OS-8 | Started | The site builds, with the present guides and one new page | Documentation plan |
+| OS-9 | Started | The page about shadows is written. Its examples are tests | Documentation plan, 3 and 4 |
+| OS-10 | Not started |  | Documentation plan, 2 |
 | ON-1 | Done | One self-contained file per project | |
 | ON-2 | Done | Common interface, with local files behind it |  |
 | ON-3 | Done | No tokens in the code | |

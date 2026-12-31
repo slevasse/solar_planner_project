@@ -576,11 +576,13 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | No. | Decision | Why | Decided by |
 | --- | --- | --- | --- |
 | D278 | The documentation is in English only for now | Every later change to a guide would otherwise be made twice | Owner |
-| D279 | Proposed: a website built with Sphinx, Furo and MyST from Markdown in the repository | Tried together with Zensical on the present guides. Zensical broke a list and loads fonts from Google. The [plan](PV%20viability%20estimator%20documentation%20plan.md) has the comparison | Developer, waiting for the owner |
+| D279 | A website built with Sphinx, Furo and MyST from Markdown in the repository | Tried together with Zensical on the present guides. Zensical broke a list and loads fonts from Google. The [plan](PV%20viability%20estimator%20documentation%20plan.md) has the comparison | Developer, approved by the owner |
 | D280 | The documentation has two parts: one for users, and one that explains how the tool works, enough for a newcomer to start contributing and for a programmer to keep it up to date | Others must be able to carry on with the tool | Owner |
 | D281 | Every method of calculation is explained with examples, such as how shadows are made | The method must be possible to understand and to check | Owner |
-| D282 | Proposed: every example of a method is Python on the page, which calculates the answer step by step and compares it with the tool. The tests run it | An example that is only text becomes wrong when the method changes, and nobody notices | Developer, waiting for the owner |
+| D282 | Every example of a method is Python on the page, which calculates the answer step by step and compares it with the tool. The tests run it | An example that is only text becomes wrong when the method changes, and nobody notices | Developer, approved by the owner |
+| D283 | MathJax 3.2.2, which draws the formulas, is stored in `docs/_static/` | The site loads nothing from other servers. Version 4 fetches its letters from one | Developer |
+| D284 | The drawings of methods are made by `docs/drawings.py` with the functions of the tool, and kept in the repository. A test compares them | They always show what the tool does, and can also be read on GitHub | Developer |
 
 ## Waiting for the owner
 
-- Approve or change the [design and plan for the documentation](PV%20viability%20estimator%20documentation%20plan.md).
+- Read the page about shadows, `docs/develop/methods/shadows.md`, and say whether the level is right. The other pages about methods follow its pattern.

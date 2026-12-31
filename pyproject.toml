@@ -24,6 +24,7 @@ dependencies = [
 app = ["plotly", "streamlit", "streamlit-folium"]
 test = ["pytest", "openpyxl"]
 browser = ["playwright"]
+docs = ["sphinx>=8.2", "furo", "myst-parser"]
 
 [project.scripts]
 pvviability = "pvviability.cli:main"

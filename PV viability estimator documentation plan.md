@@ -1,6 +1,6 @@
 # PV viability estimator: design and plan for the documentation
 
-31 December 2026. Waiting for approval by the owner.
+31 December 2026. Approved by the owner on the same day.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task by task. Steps use checkboxes for tracking.
 
@@ -143,11 +143,11 @@ The pages say openly that the comparison with PVGIS has not been done yet, and t
 
 **Files:** create `docs/conf.py`, `docs/index.md`, `docs/use/` and `docs/develop/` with an `index.md` per section, `docs/_static/`, `.github/workflows/docs.yml`, `tests/test_docs.py`. Change `pyproject.toml`, `uv.lock`, `tools/check_licences.py`.
 
-- [ ] `test_docs.py`: every page is in a menu, every link between files leads to a file, and no page loads anything from another server. Watch it fail.
-- [ ] Set up Sphinx. `python -m sphinx -W -b html docs build/docs` must end without a warning. The script for formulas is stored in `docs/_static/`, with its licence.
-- [ ] A test runs every Python block that is marked as an example, page by page, without internet.
-- [ ] The workflow builds the site for every change, and publishes it from `main` only.
-- [ ] Add the requirements:
+- [x] `test_docs.py`: every page is in a menu, every link between files leads to a file, and no page loads anything from another server. Watch it fail.
+- [x] Set up Sphinx. `python -m sphinx -W -b html docs build/docs` must end without a warning. The script for formulas is stored in `docs/_static/`, with its licence.
+- [x] A test runs every Python block that is marked as an example, page by page, without internet.
+- [x] The workflow builds the site for every change, and publishes it from `main` only.
+- [x] Add the requirements:
   - **OS-8 (Must):** The documentation has one part for users, and one part that explains how the tool works, enough for a newcomer to start contributing and for a programmer to keep the tool up to date.
   - **OS-9 (Must):** Every method of calculation is explained with its idea, formula, assumptions and an example with numbers. The examples are compared with the tool by tests.
   - **OS-10 (Must):** The reference for the project file, the command line and Python is generated from the code.
@@ -165,7 +165,7 @@ The pages say openly that the comparison with PVGIS has not been done yet, and t
 
 **Files:** create `docs/develop/methods/`, `docs/drawings.py`.
 
-- [ ] Write **Shadows in the drawings** first, with its drawings and examples. It sets the pattern for all other pages. Show it to the owner before going on.
+- [x] Write **Shadows in the drawings** first, with its drawings and examples. It sets the pattern for all other pages. Show it to the owner before going on.
 - [ ] Places and directions, the sun, light on a panel, shade on the panels, hills and mountains, the ground, light through forests, the house and its roofs.
 - [ ] Each example is first worked out without the tool, and then compared with it. A difference is examined, never adjusted away. It may be a fault in the tool.
 
