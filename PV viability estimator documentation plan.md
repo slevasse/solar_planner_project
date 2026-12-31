@@ -192,19 +192,19 @@ The pages say openly that the comparison with PVGIS has not been done yet, and t
 
 **Files:** create `docs/screenshots.py`, `docs/images/`.
 
-- [ ] The script opens the example projects with stored terrain, sunlight and made-up prices, and takes about 20 pictures at one size. It needs no internet, except for the map background, which comes from OpenStreetMap and is credited in the picture. Look at every picture.
-- [ ] A test: every picture in a page exists, is used, has a text, and is smaller than 300 kB.
-- [ ] Move and complete the present user guide. "Your first result" uses `examples/stockholm_l_house.json`, and a test compares its figures with the tool.
-- [ ] A test: every page and every step of the app has a guide that names it as the app does.
-- [ ] `docs/user-guide.md` stays as a short page that leads to the new ones.
+- [x] The script opens the example projects with stored terrain, sunlight and made-up prices, and takes about 20 pictures at one size. It needs no internet, except for the map background, which comes from OpenStreetMap and is credited in the picture. Look at every picture.
+- [x] A test: every picture in a page exists, is used, has a text, and is smaller than 300 kB.
+- [x] Move and complete the present user guide. "Your first result" uses `examples/stockholm_l_house.json`, and a test compares its figures with the tool.
+- [x] A test: every page and every step of the app has a guide that names it as the app does.
+- [x] `docs/user-guide.md` stays as a short page that leads to the new ones.
 
 ### Task 8: understand the result, help, the README and the app
 
-- [ ] One worked example runs through all pages of **Understand the result**, with its figures checked by the same test.
-- [ ] The words explained come from the texts in the app, so both say the same.
-- [ ] Common problems: from the error texts in the app and the open findings in the logbook that a user can meet, each with a way around.
-- [ ] Shorten the README and `CONTRIBUTING.md`, and link to the site from **Help and sources** in the app.
-- [ ] Update the status document, the logbook and the release checklist.
+- [x] One worked example runs through all pages of **Understand the result**, with its figures checked by the same test.
+- [x] The words explained come from the texts in the app, so both say the same.
+- [x] Common problems: from the error texts in the app and the open findings in the logbook that a user can meet, each with a way around.
+- [x] Shorten the README and `CONTRIBUTING.md`, and link to the site from **Help and sources** in the app.
+- [x] Update the status document, the logbook and the release checklist.
 
 ### Task 9: checks and independent review
 

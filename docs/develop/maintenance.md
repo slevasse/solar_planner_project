@@ -13,7 +13,7 @@ Some parts of the tool become wrong with time, although nobody has changed them.
 | **Every three months** | Packages | [Packages](#packages) | Known security holes stay, and a later update becomes hard |
 | **October** | A new version of Python | Add it in [tests.yml](../../.github/workflows/tests.yml). Later, change the version in the start scripts and the [Dockerfile](../../Dockerfile) | Newcomers with a new Python cannot install it |
 | **When PVGIS has new years or a new version** | The long record of weather | [PVGIS](#pvgis) | The tool goes on with the old one, as long as it is offered |
-| **When a page of the interface changes** | Its guide in this documentation | Read it once more with the tool open | Users look for buttons that have another name |
+| **When a page of the interface changes** | Its guide in this documentation, and the pictures | Read it once more with the tool open. Run `python docs/screenshots.py`, and look at every picture | Users look for buttons that have another name |
 
 ## The year of prices
 
@@ -22,7 +22,8 @@ By default, the last three years with prices are compared hour by hour. The last
 1. Wait until February. The satellite record is some weeks behind, and a year that is not complete is refused.
 2. Change the number.
 3. Run `python docs/generate.py` and the tests.
-4. Calculate an example and look at the table with one row for each year. A year that is very different from the others deserves a sentence in the logbook.
+4. Renew the example of the guides. `python docs/example.py FOLDER` downloads its sunlight again, with FOLDER for what is kept meanwhile. `tests/test_guides.py` then names every figure in the guides that has changed. Write the new ones, and run `python docs/screenshots.py`.
+5. Calculate an example and look at the table with one row for each year. A year that is very different from the others deserves a sentence in the logbook.
 
 Saved projects keep the year they were made with, so their results stay the same.
 

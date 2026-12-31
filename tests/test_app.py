@@ -1228,3 +1228,11 @@ def test_terrain_that_arrives_while_the_picture_is_drawn_is_used(app, monkeypatc
     visit(app, "site")
     [view] = app.segmented_control
     assert not view.disabled and "10% towards the south" in shown(app)
+
+
+def test_help_leads_to_the_documentation(app):
+    visit(app, "help")
+    [link] = [x for x in app.get("link_button") if x.proto.label == text("docs_open")]
+    owner, _, path = link.proto.url.partition("/blob/main/")
+    assert owner == "https://github.com/slevasse/solar_planner_project"
+    assert (Path(__file__).parents[1] / path).is_file()  # the page has not moved

@@ -23,6 +23,7 @@ Some tests are skipped when something is missing: the browser tests without a br
 | The browser | `tests/browser/` | What needs a mouse: the map and the 3D view |
 | Texts | `test_words_and_charts.py` | Every text exists in every language, and every key in the code exists |
 | Documentation | `test_docs.py` | Examples, tables, links, drawings, the parts of the tool, and [Your first change](first-change.md) |
+| Guides | `test_guides.py` | The figures, steps and names of buttons in the guides for users |
 | Against PVGIS | `tests/validation/` | The whole production model, against an independent one |
 
 ## Rules for tests
@@ -50,14 +51,27 @@ python -m pytest tests/browser
 
 `PVVIABILITY_BROWSER=firefox` uses Firefox, after `python -m playwright install firefox`.
 
+## Against PVGIS
+
+The production is to be compared with PVGIS for five sites and seven directions, with and without terrain. The data has not been recorded yet, because PVGIS was unavailable, so **the results are not validated**, and these tests are skipped.
+
+```
+python validation/record_pvgis.py    # download the reference data once
+python validation/compare.py         # show the differences
+python -m pytest tests/validation    # check them against the limits
+```
+
 ## The documentation
 
 ```
 python -m pip install -e ".[docs]"
 python docs/generate.py                              # tables, from the code
 python docs/drawings.py                              # drawings, from the code
+python docs/screenshots.py                           # pictures of the interface. Needs the extra "browser"
 python -m sphinx -W -b html docs build/docs          # the site, in build/docs/index.html
 ```
+
+**The pictures and figures in the guides** come from one example house. Its sunlight and terrain are stored in `docs/data/`, so nothing is downloaded. `test_guides.py` compares every amount in the guides with the tool, follows [Your first result](../use/first-result.md) step by step, and checks that buttons have the names that the guides use. The pictures are not compared by a test, because every computer draws a little differently. So run the script when a page of the interface changes, and look at each picture.
 
 Python blocks that start with `>>>` are run by the tests, from the top of a page to the bottom. Blocks that only show something are marked `py` instead of `python`.
 
@@ -67,7 +81,6 @@ Python blocks that start with `>>>` are run by the tests, from the top of a page
 | --- | --- |
 | `python tools/check_licences.py` | Checks that every package may be used with AGPL-3.0. Run it after adding one, in an environment with nothing else in it |
 | `uv lock` | Notes the exact versions for the start scripts and the container, after a change of the packages in `pyproject.toml` |
-| `python validation/record_pvgis.py` and `compare.py` | Download the results of PVGIS once, and compare |
 | `python validation/make_economics_sheet.py` | Writes the spreadsheet that the money is checked against |
 | `tools/build_….py` | Made the household and the pattern of prices from open data. Only needed to renew them |
 

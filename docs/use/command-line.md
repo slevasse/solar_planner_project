@@ -1,6 +1,6 @@
 # Command line
 
-Everything that the interface calculates can also be calculated in a terminal. [Install the tool with Python](../../README.md#install-with-python) first.
+Everything that the interface calculates can also be calculated in a terminal. [Install the tool with Python](install.md#other-ways) first.
 
 ```
 pvviability run examples/stockholm.json

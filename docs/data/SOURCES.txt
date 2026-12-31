@@ -1,0 +1,11 @@
+stockholm.npz: sunlight, weather and terrain for the example house in the guides, at 59.33, 18.07.
+Made by docs/example.py, and rounded to whole numbers and tenths.
+
+Sunlight and weather, 2005 to 2025: Open-Meteo.com, CC BY 4.0, https://open-meteo.com/. The
+sunlight is from EUMETSAT CM SAF SARAH-3, and the weather from the Copernicus Climate Change
+Service.
+
+Terrain: produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and
+Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+The organisations in charge of the Copernicus programme by law or by delegation do not incur any
+liability for any use of the Copernicus WorldDEM-30.

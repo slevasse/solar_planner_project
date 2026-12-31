@@ -364,7 +364,7 @@ Some grid companies charge for the highest use in every month.
 
 ## Uncertainty
 
-How far the real values may lie from the ones you entered. The [verdict](../user-guide.md#read-the-result) comes from futures drawn within these ranges.
+How far the real values may lie from the ones you entered. The [verdict](result/verdict.md) comes from futures drawn within these ranges.
 
 <!-- table: fields Uncertainty -->
 

@@ -184,11 +184,11 @@ The tool is complete from address to verdict, in the browser and on the command 
 | OS-2 | Done | All 50 packages are compatible, checked by a script |  |
 | OS-3 | Built, not proven | Start scripts for three systems. All three pass on GitHub's computers. Not yet double-clicked on a real Windows computer or Mac | 24 |
 | OS-4 | Done | No paid service or ads | |
-| OS-5 | Done | User guide, contributor guide, explanation of the calculations and examples |  |
+| OS-5 | Done | The [documentation](docs/index.md): one part for users and one for programmers, with examples |  |
 | OS-6 | Done | No prices are bundled | |
 | OS-7 | Done | Credited in the interface, the report and the README |  |
-| OS-8 | Started | The site builds, with the present guides and one new page | Documentation plan |
-| OS-9 | Started | The page about shadows is written. Its examples are tests | Documentation plan, 3 and 4 |
+| OS-8 | Built, not proven | Both parts are written. Tests compare the figures, steps and names in them with the tool. Nobody new to the tool has followed them yet | [Release checklist](docs/release-checklist.md) |
+| OS-9 | Done | Seventeen pages of methods. Their examples are tests |  |
 | OS-10 | Done | A test compares the tables with the code, and fails for a field or an option without a description |  |
 | ON-1 | Done | One self-contained file per project | |
 | ON-2 | Done | Common interface, with local files behind it |  |

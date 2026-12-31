@@ -63,10 +63,11 @@ def test_the_drawings_are_up_to_date():
         assert (folder / file).read_text("utf-8") == drawing, file
 
 
-def test_every_picture_is_used():
+def test_every_picture_is_used_and_small():
     used = {(p.parent / target).resolve() for p in PAGES
             for picture, _, target in LINK.findall(without_code(p.read_text("utf-8"))) if picture}
     assert {p.resolve() for p in (DOCS / "images").rglob("*") if p.is_file()} == used
+    assert [p.name for p in used if p.stat().st_size > 300_000] == []
 
 
 @pytest.fixture(scope="module")
