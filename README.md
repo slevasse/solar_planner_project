@@ -34,6 +34,17 @@ pvviability verdict examples/stockholm_verdict.json # the same calculation in th
 
 The [command line](docs/use/command-line.md) has more commands.
 
+## Run webapp from python
+
+You need Python 3.12 or later. The rest of this page is about the command line.
+
+```
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pvviability app                  # opens the interface in the browser
+```
+
+Saved projects and downloads go into your user folder. Set `PVVIABILITY_DATA` and `PVVIABILITY_CACHE` to keep them elsewhere.
+
 ## Data sources
 
 - Sunlight and weather: PVGIS, European Commission, Joint Research Centre. It is also the second source for terrain.
