@@ -14,7 +14,9 @@ from pathlib import Path
 
 from .words import Message
 
-SOURCES = ("user", "default", "data service")
+# house: follows from the house parts. converted: the user's own, from a file with an older meaning
+SOURCES = ("user", "default", "data service", "house", "converted")
+PRICE_SOURCES = ("elprisetjustnu", "entsoe", "file", "bill")
 LEAF_MONTHS = range(5, 11)  # May to October
 
 
@@ -54,6 +56,36 @@ class Surface:
     roof_width_m: float | None = None
     roof_length_m: float | None = None
     edge_margin_m: float = 0.3
+    # A surface on a face of a house part gets its pitch, direction, place and roof size from
+    # there. across_m counts from the middle of the face to the middle of the panel field, and
+    # up_m from the lowest edge of the face. None: the margin, or centred on a flat roof.
+    part: str | None = None
+    face: str | None = None
+    across_m: float = 0.0
+    up_m: float | None = None
+
+
+ROOFS = ("flat", "single", "gable", "hip")
+
+
+@dataclass(frozen=True)
+class RoofPart:
+    """A part of the house with one roof. x_m and y_m are its centre.
+
+    The ridge runs along the length, and rotation_deg is the compass direction of the length.
+    A single slope falls to the right of that direction.
+    """
+
+    name: str
+    x_m: float
+    y_m: float
+    length_m: float
+    width_m: float
+    wall_height_m: float  # up to the lowest edge of the roof
+    roof: str = "gable"
+    pitch_deg: float = 27.0
+    rotation_deg: float = 0.0
+    z_m: float = 0.0
 
 
 # Obstacles stand on height z_m, with their centre (or outline origin) at x_m and y_m.
@@ -106,10 +138,34 @@ class Shape:
     transparency_pct: float | tuple[float, ...] = 0.0
 
 
+@dataclass(frozen=True)
+class Forest:
+    """Many trees as one object. Its top follows the ground, height_m above it.
+
+    outline holds the corners (x, y) seen from above, and holes those of the clearings, all from
+    the point x_m and y_m.
+    """
+
+    name: str
+    outline: tuple[tuple[float, float], ...]
+    height_m: float = 20.0
+    holes: tuple[tuple[tuple[float, float], ...], ...] = ()
+    x_m: float = 0.0
+    y_m: float = 0.0
+    evergreen: bool = False
+    # How much of the light is left after 10 m of forest. None: depends on the leaves.
+    light_after_10m_pct: float | tuple[float, ...] | None = None
+
+
+# Light let through in per cent: evergreen, with leaves, and without. By a crown, and by 10 m of
+# forest. After 40 m, a forest lets through as much as two crowns in a row.
+TREE_LIGHT, FOREST_LIGHT = (10, 20, 60), (32, 45, 78)
+OLD_FOREST_M = 40  # files from before give the light through a forest as after this distance
+
 _KW_PER_A = math.sqrt(3) * 0.4  # three phases, 400 V
 
-Obstacle = Building | Tree | Shape
-_KINDS = {"building": Building, "tree": Tree, "shape": Shape}
+Obstacle = Building | Tree | Shape | Forest
+_KINDS = {"building": Building, "tree": Tree, "shape": Shape, "forest": Forest}
 
 
 @dataclass(frozen=True)
@@ -269,10 +325,15 @@ class Project:
     inverter: Inverter = Inverter()
     losses: Losses = Losses()
     obstacles: tuple[Obstacle, ...] = ()
+    house: tuple[RoofPart, ...] = ()
     # Height of the terrain in degrees, at equal steps clockwise from north.
     horizon_deg: tuple[float, ...] | None = None
+    horizon_km: float = 60.0  # how far from the site the terrain counts, when it is calculated
+    goal: str = "verdict"  # or "energy": only sunlight and electricity, and nothing about money
     country: str = "SE"  # whose tax rules apply. "other" means the user enters them
-    price_year: int = 2025  # the year whose sun, use and prices are compared hour by hour
+    price_year: int = 2025  # the last year whose sun, use and prices are compared hour by hour
+    price_years: int = 3    # how many years that is, up to and including price_year
+    price_source: str = ""  # one of PRICE_SOURCES, or empty when nothing was chosen
     household: Household | None = None
     battery: Battery | None = None
     tariff: Tariff = Tariff()
@@ -286,6 +347,11 @@ class Project:
         if s.kwp is not None:
             return s.kwp
         return s.panel_count * self.panel.power_w / 1000
+
+    def surface_area_m2(self, s: Surface) -> float:
+        """Return the area of the panels themselves, without gaps."""
+        return (self.surface_kwp(s) * 1000 / self.panel.power_w
+                * self.panel.length_m * self.panel.width_m)
 
     @property
     def total_kwp(self) -> float:
@@ -313,6 +379,8 @@ class Project:
         default = next(f.default for f in fields(owner) if f.name == name)
         return "default" if default is not MISSING and getattr(owner, name) == default else "user"
 
+
+GOALS = ("verdict", "energy")
 
 # The parts of a project file that are one group of values.
 _SECTIONS = {
@@ -345,14 +413,49 @@ def with_value(project: Project, key: str, value, source: str = "user") -> Proje
     return replace(changed, sources=project.sources | {key: source})
 
 
+def without(project: Project, group: str, *numbers: int) -> Project:
+    """Return the project without some surfaces, obstacles or house parts.
+
+    The sources are stored by number, so those of later ones move down.
+    """
+    new, kept = {}, []
+    for i, item in enumerate(getattr(project, group)):
+        if i not in numbers:
+            new[i] = len(kept)
+            kept.append(item)
+    sources = {}
+    for key, source in project.sources.items():
+        if key.startswith(f"{group}["):
+            i, _, rest = key[len(group) + 1:].partition("]")
+            if int(i) not in new:
+                continue
+            key = f"{group}[{new[int(i)]}]{rest}"
+        sources[key] = source
+    return replace(project, sources=sources, **{group: tuple(kept)})
+
+
+def free_name(names: list[str], name: str) -> str:
+    """Return the name, with a number after it if it is taken."""
+    first, _, last = name.rpartition(" ")
+    first, number = first if first and last.isdigit() else name, 2
+    while name in names:
+        name = f"{first} {number}"
+        number += 1
+    return name
+
+
+def light_field(obstacle: Obstacle) -> str:
+    """Return the name of the field that says how much light an obstacle lets through."""
+    return "light_after_10m_pct" if isinstance(obstacle, Forest) else "transparency_pct"
+
+
 def monthly_transparency(obstacle: Obstacle) -> tuple[float, ...]:
-    """Return the share of light let through in each month, from 0 to 1."""
-    pct = obstacle.transparency_pct
+    """Return the share of light let through in each month, from 0 to 1. For a forest, by 10 m."""
+    pct = getattr(obstacle, light_field(obstacle))
     if pct is None:
-        if obstacle.evergreen:
-            pct = 10
-        else:
-            pct = tuple(20 if month in LEAF_MONTHS else 60 for month in range(1, 13))
+        evergreen, leaves, bare = FOREST_LIGHT if isinstance(obstacle, Forest) else TREE_LIGHT
+        pct = evergreen if obstacle.evergreen else tuple(
+            leaves if month in LEAF_MONTHS else bare for month in range(1, 13))
     if not isinstance(pct, tuple):
         pct = (pct,) * 12
     return tuple(p / 100 for p in pct)
@@ -367,8 +470,9 @@ def load_project(path: Path) -> Project:
     except ValueError as e:
         raise ProjectError(f"{path} is not a valid project file: {e}") from e
 
+    _renew_forests(raw)
     _check_keys(Project, raw, "project")
-    for name in ("surfaces", "obstacles"):
+    for name in ("surfaces", "obstacles", "house"):
         if not isinstance(raw.get(name, []), list):
             raise ProjectError(f"{name} must be a list.")
     sections = {name: _build(cls, raw[name], name) for name, cls in _SECTIONS.items()
@@ -380,11 +484,49 @@ def load_project(path: Path) -> Project:
                        for i, s in enumerate(raw["surfaces"])),
         obstacles=tuple(_build_obstacle(o, f"obstacles[{i}]")
                         for i, o in enumerate(raw.get("obstacles", []))),
+        house=tuple(_build(RoofPart, part, f"house[{i}]")
+                    for i, part in enumerate(raw.get("house", []))),
         horizon_deg=_tuples(raw.get("horizon_deg")),
-        **{name: raw[name] for name in ("country", "price_year") if name in raw},
+        **{name: raw[name] for name in ("goal", "country", "price_year", "price_years",
+                                        "price_source", "horizon_km") if name in raw},
         **sections)
     project.sources.update(_read_sources(raw, _source_fields(project)))
     return project
+
+
+def _renew_forests(raw) -> None:
+    """Read the light through a forest from a file of before, which gave one share for any way."""
+    found = raw.get("obstacles") if isinstance(raw, dict) else None
+    sources = raw.get("sources") if found else None
+    for i, forest in enumerate(found if isinstance(found, list) else ()):
+        if not isinstance(forest, dict) or forest.get("kind") != "forest":
+            continue
+        if "transparency_pct" in forest:
+            old = forest.pop("transparency_pct")
+            forest.setdefault("light_after_10m_pct", _by_10_m(old))
+            key = f"obstacles[{i}]."
+            if old is not None and not (isinstance(sources, dict)
+                                        and key + "transparency_pct" in sources):
+                sources = raw.setdefault("sources", {})
+                if isinstance(sources, dict):
+                    sources[key + "light_after_10m_pct"] = "converted"
+        if isinstance(sources, dict) and (
+                source := sources.pop(f"obstacles[{i}].transparency_pct", None)):
+            sources.setdefault(f"obstacles[{i}].light_after_10m_pct", source)
+
+
+def _span_of(values: list[int]) -> str:
+    """Write one value, or the lowest and the highest."""
+    low, high = min(values), max(values)
+    return f"{low}%" if low == high else f"{low}–{high}%"
+
+
+def _by_10_m(pct):
+    if isinstance(pct, list):
+        return [_by_10_m(p) for p in pct]
+    if isinstance(pct, (int, float)) and 0 <= pct <= 100:
+        return round(100 * (pct / 100) ** (10 / OLD_FOREST_M), 1)
+    return pct  # nothing, or wrong, which the checks say
 
 
 def save_project(project: Project, path: Path) -> None:
@@ -401,7 +543,9 @@ def save_project(project: Project, path: Path) -> None:
 
 def check_project(project: Project) -> list[str]:
     """Raise ProjectError for impossible values, and return warnings for unusual ones."""
-    from .layout import check_fit  # layout itself needs the classes above
+    from .house import panels_inside, with_house  # these need the classes above
+    from .layout import check_fit
+    from .shading import panels_in_obstacles
 
     _check_number("latitude", project.location.latitude, -90, 90)
     _check_number("longitude", project.location.longitude, -180, 180)
@@ -432,30 +576,51 @@ def check_project(project: Project) -> list[str]:
 
     if not project.surfaces:
         raise ProjectError(Message("error_no_surface"))
+    project = with_house(project)
     warnings = []
     for s in project.surfaces:
         warnings += _check_surface(s, p)
+        if s.part is None and (count := panels_inside(project, s)):
+            warnings.append(Message("warn_in_house", count=count, name=s.name))
         fit = check_fit(project, s)
-        if fit.fits is False:
+        if fit.fits is False and s.part is not None:
+            warnings.append(Message("warn_fit_face", count=fit.panels, name=s.name,
+                                    outside=fit.outside, most=fit.most_panels))
+        elif fit.fits is False:
             warnings.append(Message(
                 "warn_fit", count=fit.panels, name=s.name,
                 needed_width=round(fit.needed_width_m, 1),
                 needed_length=round(fit.needed_length_m, 1), width=float(s.roof_width_m),
                 length=float(s.roof_length_m), most=fit.most_panels))
-    for obstacle in project.obstacles:
+    for i, obstacle in enumerate(project.obstacles):
         _check_obstacle(obstacle)
+        key = f"obstacles[{i}].light_after_10m_pct"
+        if isinstance(obstacle, Forest) and project.source_of(key) == "converted":
+            now = obstacle.light_after_10m_pct
+            now = now if isinstance(now, tuple) else (now,)
+            old = [round(100 * (p / 100) ** (OLD_FOREST_M / 10)) for p in now]
+            warnings.append(Message(
+                "warn_forest_light", name=obstacle.name, old=_span_of(old),
+                new=_span_of([round(p) for p in now])))
+    warnings += panels_in_obstacles(project)
     if project.horizon_deg is not None:
         if not isinstance(project.horizon_deg, tuple) or not project.horizon_deg:
             raise ProjectError("horizon_deg must be a list of heights in degrees.")
         for height in project.horizon_deg:
             _check_number("horizon_deg", height, 0, below=90)
-    return warnings + _check_money(project)
+    _check_number("horizon_km", project.horizon_km, 1, 100)
+    if project.goal not in GOALS:
+        raise ProjectError(f"goal must be one of: {', '.join(GOALS)}.")
+    return warnings if project.goal == "energy" else warnings + _check_money(project)
 
 
 def _check_money(project: Project) -> list[str]:
     if project.country not in COUNTRIES:
         raise ProjectError(f"country must be one of: {', '.join(COUNTRIES)}.")
     _check_whole("price_year", project.price_year, 1983, 2100)
+    _check_whole("price_years", project.price_years, 1, 10)
+    if project.price_source not in ("", *PRICE_SOURCES):
+        raise ProjectError(f"price_source must be one of: {', '.join(PRICE_SOURCES)}.")
     warnings = []
     if project.household is not None:
         warnings += _check_household(project)
@@ -605,18 +770,28 @@ def _check_obstacle(o: Obstacle) -> None:
     if isinstance(o, Tree):
         _check_number("trunk_height_m", o.trunk_height_m, 0, below=o.height_m, where=where)
         _check_number("growth_m_per_year", o.growth_m_per_year, 0, 5, where=where)
-        if not isinstance(o.evergreen, bool):
-            raise ProjectError(f"evergreen{where} must be true or false.")
-    if isinstance(o, Shape):
+    if isinstance(o, (Tree, Forest)) and not isinstance(o.evergreen, bool):
+        raise ProjectError(f"evergreen{where} must be true or false.")
+    if isinstance(o, (Shape, Forest)):
         _check_outline(o.outline, where)
-    pct = o.transparency_pct
+    if isinstance(o, Forest):
+        if not isinstance(o.holes, tuple):
+            raise ProjectError(f"holes{where} must be a list of outlines.")
+        for hole in o.holes:
+            _check_outline(hole, where)
+        from .shading import forest_area  # it needs the classes above
+
+        if forest_area(o).area < 0.01:
+            raise ProjectError(Message("error_no_trees", where=where))
+    name = light_field(o)
+    pct = getattr(o, name)
     if isinstance(pct, tuple):
         if len(pct) != 12:
-            raise ProjectError(f"transparency_pct{where} must be one number or twelve.")
+            raise ProjectError(f"{name}{where} must be one number or twelve.")
         for value in pct:
-            _check_number("transparency_pct", value, 0, 100, where=where)
-    elif pct is not None or not isinstance(o, Tree):
-        _check_number("transparency_pct", pct, 0, 100, where=where)
+            _check_number(name, value, 0, 100, where=where)
+    elif pct is not None or not isinstance(o, (Tree, Forest)):
+        _check_number(name, pct, 0, 100, where=where)
 
 
 def _check_outline(outline, where: str) -> None:
@@ -704,12 +879,12 @@ def _source_fields(project: Project) -> list[str]:
     """Return the key of every value whose source is recorded."""
     owners = {name: owner for name in ("location", *_SECTIONS)
               if (owner := getattr(project, name)) is not None}
-    for name in ("surfaces", "obstacles"):
+    for name in ("surfaces", "obstacles", "house"):
         owners |= {f"{name}[{i}]": item for i, item in enumerate(getattr(project, name))}
     skipped = ("name", "panel_count", "kwp")  # always entered by the user, or left out on purpose
     keys = [f"{key}.{f.name}" for key, owner in owners.items()
             for f in fields(owner) if f.name not in skipped]
-    return ["horizon_deg", "country", "price_year", *keys]
+    return ["horizon_deg", "horizon_km", "country", "price_year", "price_years", *keys]
 
 
 def _read_sources(raw: dict, known: list[str]) -> dict[str, str]:

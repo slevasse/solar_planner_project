@@ -13,6 +13,7 @@ from .value import ValueTable
 
 WORTH_IT, MARGINAL, NOT_WORTH_IT = "worth_it", "marginal", "not_worth_it"
 WORTH_IT_SHARE, MARGINAL_SHARE = 0.80, 0.50
+BAND = (10, 90)  # percentiles of the band around the cash flow: the middle 80%
 VARIED = ("cost", "consumption", "production", "price_growth")
 
 
@@ -37,6 +38,25 @@ class Verdict:
     effects: tuple[Effect, ...]   # largest first
     cases: dict[str, float]       # net present value with all inputs at their worst, base, best
     break_even_cost: float | None  # highest installed cost, battery not included
+    cash_low: np.ndarray          # sum of all payments up to each year, at the ends of BAND
+    cash_high: np.ndarray
+
+
+@dataclass(frozen=True)
+class PriceYear:
+    """The result with the sun, use and prices of one year (DS-9)."""
+
+    name: str
+    spot: float     # average price without VAT, per kWh
+    per_kwh: float  # what a kWh from the panels is worth, used at home or sold
+    saving: float   # in the first year
+    net_present_value: float
+
+
+def first_year(flow: CashFlow) -> tuple[float, float]:
+    """Return the worth of a kWh from the panels, and the saving, in the first year."""
+    saving = float(flow.purchase_saving[0, 1] + flow.export_income[0, 1])
+    return saving / float(flow.produced_kwh[0, 1]), saving
 
 
 class Scenario:
@@ -45,6 +65,7 @@ class Scenario:
     def __init__(self, project: Project, period: Period, production: ProductionResult,
                  rules: Rules | None, tree_growth: np.ndarray | float = 1.0):
         self.project, self.rules, self._tree_growth = project, rules, tree_growth
+        self._period = period
         matched = period.frame["production_kwh"].sum() / period.years
         if matched <= 0:
             raise ValueError("The installation produces nothing in the compared period.")
@@ -61,8 +82,13 @@ class Scenario:
         return self.run()
 
     def run(self, cost=0.0, consumption=0.0, production=0.0, price_growth=0.0,
-            weather=None, project: Project | None = None) -> CashFlow:
-        """Run with every input between -1 (low end), 0 (base) and 1 (high end)."""
+            weather=None, project: Project | None = None,
+            price_year: str | None = None) -> CashFlow:
+        """Run with every input between -1 (low end), 0 (base) and 1 (high end).
+
+        price_year is the name of one year of the period, to use only its sun, use and prices.
+        """
+        table = self._table if price_year is None else self._table.of_year(price_year)
         project = project or self.project
         u, f = project.uncertainty, project.finance
         weather = self.weather_years.mean() if weather is None else weather
@@ -70,21 +96,32 @@ class Scenario:
         if np.ndim(weather) == 2:
             production = np.atleast_1d(production)[:, None]
         growth = np.asarray(price_growth) * u.price_growth_points
-        return cash_flow(project, self._table, self.rules, weather * production,
+        return cash_flow(project, table, self.rules, weather * production,
                          1 + np.asarray(consumption) * u.consumption_pct / 100,
                          1 + np.asarray(cost) * u.cost_pct / 100,
                          f.purchase_growth_pct + growth, f.export_growth_pct + growth,
                          self._tree_growth)
 
-    def simulate(self) -> np.ndarray:
-        """Return the net present value of many outcomes. The same seed gives the same ones."""
+    def price_effects(self) -> tuple[PriceYear, ...]:
+        """Return what the result would be if every year had the prices of one of the years."""
+        if not self._period.starts:
+            return ()
+        years = []
+        for name, part in self._period.by_year().items():
+            flow = self.run(price_year=name)
+            years.append(PriceYear(name, float(part.frame["spot"].mean()), *first_year(flow),
+                                   float(flow.net_present_value[0])))
+        return tuple(years)
+
+    def simulate(self) -> CashFlow:
+        """Return the cash flow of many outcomes. The same seed gives the same ones."""
         u = self.project.uncertainty
         rng = np.random.default_rng(u.seed)
         draws = {name: rng.triangular(-1, 0, 1, u.outcomes) for name in VARIED}
         weather = None
         if u.weather_years:
             weather = rng.choice(self.weather_years, (u.outcomes, self.project.finance.years))
-        return self.run(**draws, weather=weather).net_present_value
+        return self.run(**draws, weather=weather)
 
     def break_even_cost(self) -> float | None:
         """Return the highest installed cost, without battery, that still pays for itself."""
@@ -105,7 +142,9 @@ class Scenario:
 
 
 def judge(scenario: Scenario) -> Verdict:
-    outcomes = scenario.simulate()
+    flow = scenario.simulate()
+    outcomes = flow.net_present_value
+    cash_low, cash_high = np.percentile(np.cumsum(flow.net, axis=1), BAND, axis=0)
     share = float((outcomes > 0).mean())
     kind = (WORTH_IT if share >= WORTH_IT_SHARE else
             MARGINAL if share >= MARGINAL_SHARE else NOT_WORTH_IT)
@@ -118,4 +157,4 @@ def judge(scenario: Scenario) -> Verdict:
     cases = {"low": value(**{name: -sign for name, sign in better.items()}), "base": value(),
              "high": value(**better)}
     return Verdict(kind, share, outcomes, tuple(sorted(effects, key=lambda e: -e.size)), cases,
-                   scenario.break_even_cost())
+                   scenario.break_even_cost(), cash_low, cash_high)

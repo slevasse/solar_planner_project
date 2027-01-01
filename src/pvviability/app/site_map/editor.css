@@ -1,0 +1,47 @@
+.site-map { font-family: var(--st-font); color: var(--st-text-color); }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.tool {
+  font: inherit; font-size: 0.875rem; padding: 6px 12px; min-height: 36px; cursor: pointer;
+  color: var(--st-text-color); background: var(--st-background-color);
+  border: 1px solid #767676; border-radius: 6px;
+}
+.tool:hover:enabled { border-color: var(--st-primary-color); }
+.tool:disabled { opacity: 0.45; cursor: default; }
+.tool[aria-pressed="true"] { background: var(--st-primary-color); color: #fff; border-color: var(--st-primary-color); }
+.tool:focus-visible, .item:focus-visible { outline: 3px solid #ffbf47; outline-offset: 2px; }
+.tool.house::before { content: "⌂ "; }
+.tool.building::before { content: "▧ "; }
+.tool.tree::before { content: "● "; color: #1f6b2c; }
+.tool.tree[aria-pressed="true"]::before { color: inherit; }
+.tool.forest::before { content: "▲ "; color: #2f5d2a; }
+.tool.forest[aria-pressed="true"]::before { color: inherit; }
+.tool.shape::before { content: "⬠ "; }
+.map { width: 100%; border: 1px solid #b8b8b8; border-radius: 6px; isolation: isolate; }
+.hint { font-size: 0.875rem; min-height: 1.4em; margin-top: 4px; color: #595959; }
+.adding .map, .adding .leaflet-grab { cursor: crosshair; }
+.adding .leaflet-interactive, .adding .handle { pointer-events: none !important; }
+.chosen { cursor: move; touch-action: none; }
+.handle { display: flex; align-items: center; justify-content: center; touch-action: none; }
+.handle::before {
+  content: ""; width: 12px; height: 12px; background: #fff; border: 3px solid #c2185b;
+  border-radius: 2px; box-sizing: border-box;
+}
+.handle.size { cursor: nwse-resize; }
+.handle.extra { cursor: copy; }
+.handle.extra::before { width: 9px; height: 9px; border-width: 2px; border-radius: 50%; opacity: 0.8; }
+.handle.turn { cursor: grab; }
+.handle.turn::before {
+  content: "⟳"; width: 22px; height: 22px; line-height: 17px; border-radius: 50%; border-width: 2px;
+  text-align: center; font-size: 16px; color: #c2185b;
+}
+.leaflet-tooltip.name {
+  background: rgba(255, 255, 255, 0.82); border: 0; box-shadow: none; padding: 0 4px;
+  font: 600 12px var(--st-font); color: #222;
+}
+.leaflet-tooltip.name::before { display: none; }
+.sun {
+  background: rgba(255, 255, 255, 0.92); color: #222; padding: 4px 9px; border-radius: 6px;
+  font: 13px var(--st-font); display: flex; align-items: center; gap: 8px;
+}
+.sun .way { display: inline-block; font-size: 22px; line-height: 1; color: #a65b00; font-weight: 700; }
+.map.hidden-sun .leaflet-tile-pane { filter: brightness(0.72); }

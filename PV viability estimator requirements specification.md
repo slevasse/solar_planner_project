@@ -1,6 +1,6 @@
 # PV viability estimator: requirements specification
 
-Dec 28, 2026 · @swann
+Dec 28, 2026 · @swann · step 5 added Dec 30, 2026
 
 ## Purpose and scope
 
@@ -11,6 +11,7 @@ The tool tells a property owner whether a specific photovoltaic (PV) installatio
 - Grid-connected, fixed-tilt installations, with one or more roof or ground surfaces
 - Optional battery storage
 - Comparison of several designs, including “do nothing”
+- Energy-only runs, which show sunlight and electricity without prices or costs
 
 **Out of scope for version 1**
 
@@ -18,6 +19,8 @@ The tool tells a property owner whether a specific photovoltaic (PV) installatio
 - Structural, wind-load and electrical-safety design
 - Live monitoring or control of an installed system, and running a public online service
 - Forecasting future electricity prices beyond user-set scenarios
+- Solar thermal systems. PR-9 keeps the sunlight apart from the conversion, so they can be added later
+- Importing 3D files of a building (IN-23)
 
 **Users and operation**
 
@@ -28,15 +31,15 @@ Requirements marked **Must** are needed for version 1. **Should** means importan
 
 ## Inputs and defaults
 
-The user must supply the location, orientation, system size, cost and electricity use. Everything else has an editable default. The default values below are proposed typical figures, to be confirmed against current datasheets before release.
+The user must supply the location, orientation, system size, cost and electricity use. An energy-only run (UX-8) needs only the first three. Everything else has an editable default. The default values below are proposed typical figures, to be confirmed against current datasheets before release.
 
 | ID | Input | Must be entered? | Default |
 | --- | --- | --- | --- |
 | IN-1 | Location: address, map point or coordinates | Yes | None |
 | IN-2 | Orientation per surface: tilt, and azimuth clockwise from north (180° = south) | Yes | None |
 | IN-3 | Size per surface: number of panels or total kWp | Yes | None |
-| IN-4 | Installed cost including VAT, with battery cost entered separately | Yes | None |
-| IN-5 | Electricity use: annual kWh, or an hourly or 15-minute meter file | Yes | Household load profile scaled to the annual figure |
+| IN-4 | Installed cost including VAT, with battery cost entered separately | Yes, for a verdict | None |
+| IN-5 | Electricity use: annual kWh, or an hourly or 15-minute meter file | Yes, for a verdict | Household load profile scaled to the annual figure |
 | IN-6 | Panel power, dimensions and efficiency | No | 440 W, 1.76 × 1.13 m, 22% |
 | IN-7 | Panel temperature behaviour | No | −0.30%/°C power coefficient, 45 °C nominal operating temperature |
 | IN-8 | Panel ageing | No | 1% in year 1, then 0.4% per year |
@@ -53,6 +56,9 @@ The user must supply the location, orientation, system size, cost and electricit
 - **IN-18 (Must):** A project can be saved, reopened and duplicated to compare designs.
 - **IN-19 (Must):** The user chooses an electricity contract type: fixed price, monthly average price, or hourly or 15-minute price. “I don’t know” uses the monthly average and says so.
 - **IN-20 (Must):** The user can enter roof dimensions and main fuse size. If either is missing, the result states which check was not done.
+- **IN-21 (Must):** A house can be built from rectangular parts that may overlap, each with a wall height and a flat, single-slope, gable or hip roof. Panels can be placed on any roof face. Only panels that lie wholly on a visible part of the face, inside its margins, are accepted as fitting.
+- **IN-22 (Must):** The user can choose the folder and file name when saving a project. The tool remembers the folder. This works only when the tool runs on the user’s own computer. Otherwise the project is downloaded through the browser.
+- **IN-23 (Could, after version 1):** Import a 3D file of a building, such as STEP, place it on the map, and pick the faces that get panels.
 
 ## Ease of use
 
@@ -61,20 +67,30 @@ A person with no solar knowledge must be able to reach a first verdict without h
 - **UX-1 (Must):** A guided setup asks only for the inputs marked “Yes” above and the contract type (IN-19). Everything else sits under advanced settings.
 - **UX-2 (Must):** Orientation can be set by choosing a compass direction and a roof pitch from pictures, as well as by typing degrees.
 - **UX-3 (Should):** The user can mark the roof on a map to get its direction and area.
-- **UX-4 (Must):** The tool works without accounts or data tokens. If market prices are unavailable, the user enters the price from an electricity bill, and the tool applies a typical hourly pattern labelled as an estimate.
+- **UX-4 (Must):** The tool works without accounts or data tokens. A new project in Sweden starts with market prices, which need neither. If they are unavailable, or the user prefers it, the user enters the price from an electricity bill, and the tool applies a typical hourly pattern labelled as an estimate.
 - **UX-5 (Must):** The verdict is written in plain language, shows its uncertainty and states that it is an estimate, not financial advice.
 - **UX-6 (Must):** In a test with five people new to solar, at least four reach a verdict within 15 minutes.
 - **UX-7 (Should):** The interface meets the WCAG 2.2 AA accessibility standard.
+- **UX-8 (Must):** The user can choose an energy-only run, which asks for place, roof and size, and nothing about electricity use, prices or cost. Switching between the two keeps everything already entered.
+- **UX-9 (Must):** While the user works on the roof, the panels or the obstacles, the 3D view is on the same page and shows every change within 1 second on an ordinary laptop, excluding downloads.
+- **UX-10 (Must):** The map shows the outline of every house part, panel field and obstacle at its true position, size and direction. An arrow shows which way each panel field faces. For a chosen date and time, the map also shows the direction of the sun and every shadow on the ground, so the user can check that shade falls where it should.
+- **UX-11 (Should):** The user can start from building outlines in OpenStreetMap, where they exist.
+- **UX-13 (Must):** The user can create all buildings that OpenStreetMap knows within a chosen distance of the site, up to 500 m, in one step. Buildings that are already drawn are not created twice, and the step can be undone. The user’s own house is never made an obstacle: until it is drawn, the building at the centre stays an outline. With 200 buildings, the limits in UX-9 and QU-6 still hold.
+- **UX-14 (Must):** The user can create the forests within a chosen distance in the same way.
+- **UX-12 (Must):** Where market prices from ENTSO-E are chosen, the tool links to the ENTSO-E website, explains step by step how to get a token and how long it takes, and can check that a token works.
 
 ## Data sources
 
-The tool downloads data and runs every calculation locally. PVGIS, the EU tool, supplies historical sunlight, weather and terrain horizon data, and ENTSO-E supplies prices. PVGIS production estimates are used only for validation, never in the user’s results. File import must be available as a fallback for every online source.
+The tool downloads data and runs every calculation locally. PVGIS, the EU tool, supplies historical sunlight and weather, Copernicus supplies terrain heights, and elprisetjustnu.se or ENTSO-E supplies prices. PVGIS production estimates are used only for validation, never in the user’s results. File import must be available as a fallback for every online source.
 
 | Data | Source | What the design must handle |
 | --- | --- | --- |
 | Long-term sun, temperature and wind | [PVGIS 5.3](https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/using-pvgis-5/api-non-interactive-service_en) | Covers [2005–2023](https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/getting-started-pvgis/pvgis-user-manual_en). Calls must come from Python, because browser calls are rejected |
 | Recent sun and cloud | [Open-Meteo](https://open-meteo.com/en/docs/satellite-radiation-api) | [Free for non-commercial use](https://open-meteo.com/en/terms) without ads or subscriptions, under 10,000 calls a day. Must be credited |
-| Terrain horizon | PVGIS horizon tool | Covers hills and mountains, not trees or buildings |
+| Terrain heights | [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/) | Needs no account. Cells of 30 m that include buildings and forest, so the nearest cells cannot be used for shade. The licence and credit line must be confirmed before use |
+| Terrain horizon | Calculated from the terrain heights, with the PVGIS horizon tool as second source | Covers hills and mountains, not trees or buildings near the house |
+| Outlines of buildings and forests | [OpenStreetMap](https://www.openstreetmap.org/copyright), through Overpass | Only when the user asks. Many are missing, and few have a height. Forests can be many kilometres wide and have clearings |
+| Day-ahead prices in Sweden | [elprisetjustnu.se](https://www.elprisetjustnu.se/elpris-api) | No account. From 1 November 2022, without VAT, in SEK and EUR. Any use is allowed, but there is no promise that the site is up. Its prices come from ENTSO-E, so OS-6 applies |
 | Day-ahead prices | [ENTSO-E](https://transparencyplatform.zendesk.com/hc/en-us/articles/12845911031188) | Needs a personal token, granted within 3 working days. Republishing prices may need permission (see OS-6). Prices are [15-minute since 1 October 2025](https://www.smard.de/en/15-minute-wholesale-prices-available-218078), hourly before |
 | Electricity use | Meter file from the grid company | Formats vary, so columns must be mappable |
 
@@ -84,6 +100,9 @@ The tool downloads data and runs every calculation locally. PVGIS, the EU tool, 
 - **DS-4 (Must):** Times are stored in UTC and shown in local time, including on daylight-saving changeover days.
 - **DS-5 (Must):** Gaps are reported. Short gaps are interpolated, and gaps over 3 hours need the user’s approval.
 - **DS-6 (Must):** Downloads are cached with their source, version and date, so a saved project can be rerun offline.
+- **DS-7 (Must):** Terrain does not depend on PVGIS. The horizon is calculated on the user’s computer from open elevation data that needs no account. PVGIS remains as a second source, and the user’s own values replace both.
+- **DS-8 (Must):** Swedish market prices can be had without an account. They come from elprisetjustnu.se, are downloaded by the user’s own computer, and are never shipped with the tool (OS-6). ENTSO-E and the user’s own file remain as other sources.
+- **DS-9 (Must):** Market prices cover several full years, each matched hour by hour with the sun of the same year, and the results are averaged. The default is 3 years, and the user can choose 1 to 10. The result shows what each year’s prices would give. If fewer years have prices, the result says so.
 
 ## Simulation requirements
 
@@ -99,6 +118,8 @@ The simulation runs in steps of one hour or less, and uses 15-minute steps where
 - **PR-6 (Could):** Suggest the tilt and azimuth with the best financial result.
 - **PR-7 (Must):** Check that the panels fit on each surface, including edge margins and spacing, and show the layout.
 - **PR-8 (Must):** Warn when the inverter’s output is too high for the main fuse, and advise the user to confirm with an electrician or the grid company.
+- **PR-9 (Must):** Give the sunlight on each surface, in W/m² for every hour and with and without shade, as a result of its own, before anything about panels is applied.
+- **PR-10 (Must):** Give the electricity that each panel delivers in an average year, so that all panels together equal the installation, and what the installation would lose without that panel.
 
 ### Obstacles and shading
 
@@ -114,8 +135,13 @@ The simulation runs in steps of one hour or less, and uses 15-minute steps where
 - **SH-10 (Could):** Let trees grow over the analysis period.
 - **SH-11 (Must):** Include the shade that panel rows cast on each other, for tilted rows on flat roofs or the ground.
 - **SH-12 (Should):** Help the user measure obstacles, by estimating height from a photo or shadow length, or by importing map height data.
+- **SH-13 (Must):** The parts of a house shade the panels on its other parts.
+- **SH-14 (Must):** The user can set how far from the site the terrain counts for the horizon, from 1 to 100 km. The default is 60 km, and the project keeps the choice.
+- **SH-15 (Must):** A forest is one object with an outline, clearings, a height above the ground and a setting for its light (SH-17). Its top follows the terrain.
+- **SH-16 (Must):** A building or a part of the house reaches down to the ground on every side, also on a slope, in the drawings and in the calculation. Its height counts from the lowest ground under it, as in OpenStreetMap.
+- **SH-17 (Must):** Light fades with the distance that it travels through a forest. The setting is the light left after 10 m, by month if wanted. The calculation, the map and the 3D view use the same rule.
 
-Proposed transparency defaults are 0% for terrain and buildings, 10% for evergreens, and 20% in leaf and 60% bare for deciduous trees.
+Proposed transparency defaults are 0% for terrain and buildings, 10% for evergreens, and 20% in leaf and 60% bare for deciduous trees. A forest counts as two such trees in a row, so 1%, 4% and 36%.
 
 ### Consumption and battery
 
@@ -151,7 +177,7 @@ Proposed transparency defaults are 0% for terrain and buildings, 10% for evergre
 
 ## Visualization and results
 
-The first result shown is a verdict with its main reasons, followed by the numbers and plots behind it.
+The first result shown is a verdict with its main reasons, followed by the numbers and plots behind it. An energy-only run shows VI-16 first and has no verdict.
 
 ### Verdict
 
@@ -168,8 +194,13 @@ The outcomes come from the simulation in EC-9. The verdict must show the percent
 - **VI-1 (Must):** Show a 3D view of the panels, buildings, trees and terrain horizon, with north marked.
 - **VI-2 (Must):** Show the sun’s position and shadows for a chosen date and time, with a slider and playback.
 - **VI-3 (Must):** Draw obstacles with a see-through appearance that matches their transparency.
-- **VI-4 (Must):** Colour each panel by yearly shading loss.
-- **VI-5 (Should):** Let the user place and resize obstacles directly in the scene.
+- **VI-4 (Must):** Colour each panel by yearly shading loss, with one colour scale for all surfaces and for all designs that are shown together.
+- **VI-19 (Must):** Draw the ground from terrain heights, and let the user zoom out to the surrounding landscape. Further from the house than the garden, the ground has its real shape and not an even slope.
+- **VI-20 (Must):** While the sun is behind the terrain, no view shows sunlight or shadows of objects at the house, and the page says why. This also holds before the first calculation.
+- **VI-21 (Must):** The landscape has contour lines, labelled in metres above sea level. It shows 5, 10 or 20 km around the house, with the shadows of the mountains for a chosen time.
+- **VI-22 (Must):** Show the yearly electricity of every panel on a drawing of each surface and in a table, next to its share of the total and the average panel, so that panels that add little stand out.
+- **VI-23 (Should):** The same drawing and table are in the report.
+- **VI-5 (Must):** Let the user add, move, turn and resize house parts and obstacles directly on the map, with the 3D view following. Everything that can be dragged can also be typed.
 
 ### Plots
 
@@ -181,11 +212,14 @@ The outcomes come from the simulation in EC-9. The verdict must show the percent
 - **VI-11 (Must):** Sensitivity chart ranking which inputs change the result most.
 - **VI-12 (Should):** Heat map of production or shading by hour and month.
 - **VI-13 (Should):** Side-by-side comparison of up to four designs.
+- **VI-17 (Must):** Show the spread between weather years as error bars on monthly and yearly production, and on the sunlight received. The default is the lowest and highest year. The user can switch to 1, 2 or 3 standard deviations, cut off at zero. The plot says what the bars mean and how many years they cover.
+- **VI-18 (Should):** Show the spread of the simulated outcomes (EC-9): the middle 80% as a band around the cash flow, and the distribution of the net present value.
 
 ### Key numbers and export
 
 - **VI-14 (Must):** Report yearly kWh, kWh per kWp, shading loss, self-use share, share of consumption covered, yearly savings, and the EC-3 measures.
 - **VI-15 (Must):** Export time series as CSV, and a report as PDF or HTML that lists every input and data source.
+- **VI-16 (Must):** Report the sunlight that reaches the panels before and after shade, in kWh and in kWh/m², next to the electricity delivered and the share converted, by month and by year. Sunlight is counted on the full panel area, not at the panels’ rated power.
 
 ## Architecture and quality
 
@@ -230,12 +264,15 @@ The reference tool is [PVGIS](https://joint-research-centre.ec.europa.eu/pvgis-o
 | VA-6 | Energy balance with battery | Energy in equals use, export, losses and stored energy | Within 0.01% in every step |
 | VA-7 | Cost per kWh | PVGIS electricity cost, with matching settings | Within 1% |
 | VA-8 | Net present value, return and payback | Independent spreadsheet with three worked cases | Within 0.1% |
+| VA-9 | Terrain horizon | Artificial terrain with a known answer, and the PVGIS horizon at one flat site and at the mountain test site | Within 0.5° for the known answers. Yearly production within 1% of that with the PVGIS horizon |
 
 For winter months that supply under 3% of yearly production, VA-2 uses an absolute limit of 0.5% of the yearly total.
 
 ### Test sites
 
 Run VA-1 to VA-3 for Malmö, Stockholm, Kiruna, Munich and Seville. At each site, test tilts of 0°, 35° and 90°, facing east, south and west.
+
+Horizon, steep ground, buildings and forests are tested at a mountain site in the French Alps, near 45.51, 6.92.
 
 ### Matching the settings
 
@@ -278,6 +315,9 @@ Before an online launch, two things must be settled: the right to use market pri
 2. **Shading:** horizon, obstacles, transparency and the 3D view, passing VA-3 to VA-5.
 3. **Household and economics:** consumption, prices, battery and tax rules, passing VA-6 to VA-8.
 4. **Finish:** Monte Carlo simulation, verdict, sensitivity, design comparison, report, guided setup, installer and public release, passing UX-6. An online version would be a separate project after this.
+5. **Site editor and energy-only runs:** everything added on 30 December 2026, except IN-23. It comes before the public release and before UX-6 is tested, because it changes the steps that the test persons go through.
+
+6. **Mountains, buildings and forests:** what the owner asked for on 30 December 2026 after trying step 5 (SH-14 to SH-16, VI-20, VI-21, UX-13 and UX-14). It also comes before the public release.
 
 ## Open questions
 

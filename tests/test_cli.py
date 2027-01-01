@@ -1,3 +1,5 @@
+import json
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
@@ -16,7 +18,7 @@ class FakeSource:
         frame = pd.concat([clear_sky(location, y) for y in range(start_year, end_year + 1)])
         return WeatherData(frame, "PVGIS 5.3", "PVGIS-SARAH3", "2026-12-29T12:00:00+00:00")
 
-    def fetch_horizon(self, location):
+    def fetch_horizon(self, location, reach_km=60):
         return HorizonData((0.0, 0.0, 15.0, 0.0), "PVGIS 5.3", "2026-12-29T12:00:00+00:00")
 
 
@@ -84,13 +86,29 @@ def test_own_horizon_replaces_the_download(capsys, tmp_path):
     assert "3° to 7° (user)" in capsys.readouterr().out
 
 
+def test_terrain_source_can_be_chosen(tmp_path):
+    from pvviability.cli import _parser, _sources
+    from pvviability.elevation import CopernicusSource
+    from pvviability.weather import PvgisSource
+
+    def horizon(*options):
+        args = _parser().parse_args([*RUN, "--cache", str(tmp_path), *options])
+        return _sources(args, None).horizon
+
+    assert isinstance(horizon(), CopernicusSource)
+    assert isinstance(horizon("--weather", "open-meteo"), CopernicusSource)
+    assert isinstance(horizon("--terrain", "pvgis"), PvgisSource)
+    assert horizon("--terrain", "none") is None and horizon("--no-horizon") is None
+
+
 def test_missing_horizon_is_explained(capsys):
     class NoHorizon(FakeSource):
-        def fetch_horizon(self, location):
+        def fetch_horizon(self, location, reach_km=60):
             raise WeatherError("PVGIS could not be reached.")
 
     assert main(RUN, source=NoHorizon()) == 1
-    assert "--no-horizon" in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert "--no-horizon" in said and "--terrain pvgis" in said
 
 
 def test_year_to_year_spread_needs_two_years(capsys):
@@ -105,9 +123,10 @@ def test_csv(tmp_path):
     f = tmp_path / "o.csv"
     assert main([*RUN, "--csv", str(f)], source=FakeSource()) == 0
     lines = f.read_text().splitlines()
-    assert lines[0] == "time_utc,time_local,production_kwh"
+    assert lines[0] == ("time_utc,time_local,production_kwh,"
+                        "sunlight_open_kwh,sunlight_kwh")
     assert len(lines) == 8761
-    assert lines[1] == "2023-01-01T00:10:00Z,2023-01-01T01:10:00+01:00,0.0000"
+    assert lines[1] == "2023-01-01T00:10:00Z,2023-01-01T01:10:00+01:00,0.0000,0.0000,0.0000"
     assert any(line.startswith("2023-07-01T10:10:00Z,2023-07-01T12:10:00+02:00,")
                for line in lines)
 
@@ -145,6 +164,7 @@ def test_scene(capsys, tmp_path):
     assert main(args, source=OfflineSource()) == 1
     assert "--no-horizon" in capsys.readouterr().err
     assert main([*args, "--no-horizon"], source=OfflineSource()) == 0
+    assert '"showSendToCloud": false' in out.read_text(encoding="utf-8")  # QU-7
 
 
 def test_filled_gaps_are_reported(capsys):
@@ -203,7 +223,8 @@ def test_verdict_errors(capsys, monkeypatch):
     monkeypatch.delenv("ENTSOE_TOKEN", raising=False)
     assert main(["verdict", EXAMPLE, "--no-horizon"], source=FakeSource()) == 1
     assert "household is missing" in capsys.readouterr().err
-    assert main([*VERDICT, "--market-prices"], source=FakeSource(), recent=FakeSource()) == 1
+    assert main([*VERDICT, "--market-prices", "--price-source", "entsoe"], source=FakeSource(),
+                recent=FakeSource()) == 1
     assert "ENTSOE_TOKEN" in capsys.readouterr().err
 
 
@@ -217,3 +238,60 @@ def test_meter_file_goes_into_the_project(capsys, tmp_path):
     assert main(["verdict", str(out), *VERDICT[2:]], source=FakeSource(),
                 recent=FakeSource()) == 0
     assert "4,380 kWh over 365 days" in capsys.readouterr().out
+
+
+def test_run_tells_how_much_sunlight_arrives(capsys):
+    assert main([*RUN, "--no-horizon"], source=FakeSource()) == 0
+    out = capsys.readouterr().out
+    for part in ("Sunlight on the panels:", "kWh per m2", "Turned into electricity:",
+                 "at rated power"):
+        assert part in out
+
+
+def test_verdict_on_an_energy_only_project(capsys, tmp_path):
+    raw = json.loads(Path(EXAMPLE).with_name("stockholm_verdict.json").read_text("utf-8"))
+    file = tmp_path / "energy.json"
+    file.write_text(json.dumps(raw | {"goal": "energy"}), "utf-8")
+    assert main(["verdict", str(file), "--years", "2022-2023", "--no-horizon",
+                 "--no-recent-year"], source=FakeSource()) == 0
+    assert "Verdict:" in capsys.readouterr().out
+
+
+def test_verdict_uses_the_prices_of_the_saved_project(capsys, tmp_path, monkeypatch):
+    """The same project must give the same verdict on the command line as in the interface."""
+    from test_matching_and_value import Market
+
+    from pvviability import cli
+
+    monkeypatch.setattr(cli, "ElprisetPrices", lambda cache, currency: Market())
+    file = tmp_path / "p.json"
+    project = replace(cli.load_project(VERDICT[1]), price_source="elprisetjustnu")
+    cli.save_project(project, file)
+    run = [*VERDICT[2:]]
+    assert main(["verdict", str(file), *run], source=FakeSource(), recent=FakeSource()) == 0
+    assert "are an estimate" not in capsys.readouterr().out
+    assert main(["verdict", str(file), *run, "--bill-price"], source=FakeSource(),
+                recent=FakeSource()) == 0
+    assert "are an estimate" in capsys.readouterr().out
+    cli.save_project(replace(project, price_source="file"), file)
+    assert main(["verdict", str(file), *run], source=FakeSource(), recent=FakeSource()) == 1
+    assert "--price-file" in capsys.readouterr().err
+
+
+def test_gaps_in_the_compared_year(capsys, tmp_path):
+    """Short gaps are filled on request, but a year that is not over is not made up."""
+    class Hole(GappySource):
+        def fetch(self, *args):
+            data = FakeSource.fetch(self, *args)
+            first = data.frame.index.searchsorted(pd.Timestamp("2025-01-05 06:00", tz="UTC"))
+            return replace(data, frame=data.frame.drop(
+                data.frame.index[first:first + self.hours]))
+
+    short = main([*VERDICT, "--accept-gaps"], source=FakeSource(), recent=Hole(8))
+    out = capsys.readouterr()
+    assert short == 0 and "8 hours" in out.out
+    assert main(VERDICT, source=FakeSource(), recent=Hole(8)) == 1
+    assert "--accept-gaps" in capsys.readouterr().err
+    assert main([*VERDICT, "--accept-gaps"], source=FakeSource(), recent=Hole(200)) == 1
+    err = capsys.readouterr().err
+    assert "--accept-gaps" not in err and "2025-01-05" in err

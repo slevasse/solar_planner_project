@@ -16,12 +16,14 @@ dependencies = [
     "numpy",
     "requests",
     "scipy",
+    "shapely>=2",
     "timezonefinder",
 ]
 
 [project.optional-dependencies]
 app = ["plotly", "streamlit", "streamlit-folium"]
 test = ["pytest", "openpyxl"]
+browser = ["playwright"]
 
 [project.scripts]
 pvviability = "pvviability.cli:main"
@@ -31,6 +33,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 pvviability = ["data/*"]
+"pvviability.app.site_map" = ["*.js", "*.css", "vendor/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

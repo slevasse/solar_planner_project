@@ -1,5 +1,6 @@
 """What the solar power is worth in a year, against the bill without it."""
 
+from copy import copy
 from dataclasses import dataclass, fields
 from functools import cached_property
 
@@ -102,7 +103,19 @@ def follow_energy(project: Project, period: Period, rules: Rules | None, product
 
 def yearly_value(project: Project, period: Period, rules: Rules | None, production_scale=1.0,
                  use_scale=1.0, health=1.0) -> YearlyValue:
-    """Run the energy balance and price it, for one or more scenarios."""
+    """Run the energy balance and price it, for one or more scenarios.
+
+    A period with several price years is calculated year by year, and averaged.
+    """
+    parts = list(period.by_year().values())
+    runs = [_priced(project, part, rules, production_scale, use_scale, health) for part in parts]
+    return YearlyValue(*(np.average([getattr(run, f.name) for run in runs], axis=0,
+                                    weights=[part.years for part in parts])
+                         for f in fields(YearlyValue)))
+
+
+def _priced(project: Project, period: Period, rules: Rules | None, production_scale, use_scale,
+            health) -> YearlyValue:
     flows = follow_energy(project, period, rules, production_scale, use_scale, health)
     produced = flows.self_used + flows.charged + flows.exported + flows.curtailed
     use = flows.self_used + flows.discharged + flows.imported - flows.from_grid
@@ -173,7 +186,8 @@ class _PeakHours:
 class ValueTable:
     """Yearly values for any production, use and battery wear, read between calculated points.
 
-    One exact run per outcome would be too slow for thousands of outcomes over 25 years.
+    One exact run per outcome would be too slow for thousands of outcomes over 25 years. The
+    table is the average of one for each price year, which of_year gives on its own.
     """
 
     def __init__(self, project: Project, period: Period, rules: Rules | None,
@@ -183,13 +197,26 @@ class ValueTable:
                       (np.linspace(OLD_BATTERY, 1, HEALTH_POINTS) if project.battery
                        else np.ones(1))]
         grid = np.meshgrid(*self._axes, indexing="ij")
-        run = yearly_value(project, period, rules, *(g.ravel() for g in grid))
-        values = np.stack([getattr(run, f.name).reshape(grid[0].shape)
-                           for f in fields(YearlyValue)], axis=-1)
         self._used_axes = [i for i, axis in enumerate(self._axes) if len(axis) > 1]
+        self._years = {}
+        parts = period.by_year()
+        for name, part in parts.items():
+            run = yearly_value(project, part, rules, *(g.ravel() for g in grid))
+            self._years[name] = np.stack([getattr(run, f.name).reshape(grid[0].shape)
+                                          for f in fields(YearlyValue)], axis=-1)
+        self._set(np.average(list(self._years.values()), axis=0,
+                             weights=[part.years for part in parts.values()]))
+
+    def _set(self, values: np.ndarray) -> None:
         self._read = RegularGridInterpolator(
             [self._axes[i] for i in self._used_axes],
             values[tuple(slice(None) if i in self._used_axes else 0 for i in range(3))])
+
+    def of_year(self, name: str) -> "ValueTable":
+        """Return the table with the sun, use and prices of one year of the period."""
+        table = copy(self)
+        table._set(self._years[name])
+        return table
 
     def __call__(self, production_scale, use_scale, health) -> YearlyValue:
         scales = np.broadcast_arrays(production_scale, use_scale, health)

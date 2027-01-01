@@ -19,7 +19,7 @@ def make(*obstacles, horizon_deg=None, **surface):
 
 
 def test_round_trip_with_every_kind(tmp_path):
-    p = make(HOUSE, OAK, SHED, horizon_deg=(0.0, 5.0, 10.0, 5.0), rows=2, x_m=1.5)
+    p = make(HOUSE, OAK, dataclasses.replace(SHED, x_m=30.0), horizon_deg=(0.0, 5.0, 10.0, 5.0), rows=2, x_m=1.5)
     assert check_project(p) == []
     save_project(p, tmp_path / "p.json")
     assert load_project(tmp_path / "p.json") == p

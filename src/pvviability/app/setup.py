@@ -1,48 +1,49 @@
 """The guided setup: only what the tool cannot know (UX-1)."""
 
-import math
 from dataclasses import replace
 
 import folium
 import streamlit as st
-from folium.plugins import Draw
 from streamlit_folium import st_folium
 
 from .. import places
 from ..consumption import read_meter
-from ..layout import check_fit, roof_from_corners, suggest_rows
 from ..localtime import timezone_of
-from ..project import CONTRACTS, Battery, ProjectError, check_project
+from ..prices import ZONES
+from ..project import CONTRACTS, GOALS, Battery, ProjectError, check_project
 from ..tables import TableError, read_table
 from ..words import number, translate
-from . import pictures
+from . import roof
 from .state import (
-    bound, calculate, choose_place, edit, explain, label_of, missing, place_changed, project_input,
-    t, with_file)
+    bound, calculate, choose_place, choose_prices, edit, energy_only, explain, harmless, in_sweden, label_of,
+    missing, needs_bill_price, place_changed, price_choice, project_input, t, with_file)
 
 STEPS = ("place", "roof", "size", "use", "cost")
-DIRECTIONS = {  # in the places of a compass, with the picture in the middle
-    "northwest": 315, "north": 0, "northeast": 45, "west": 270, None: None, "east": 90,
-    "southwest": 225, "south": 180, "southeast": 135}
-PITCHES = {"flat": 0, "low": 15, "medium": 27, "steep": 38, "very_steep": 50, "wall": 90}
+ENERGY_STEPS = STEPS[:3]
+WIDE_STEPS = (1, 2)  # with the map and the 3D view beside each other
 MIDDLE_OF_SWEDEN = (62.0, 15.5)
 
 
 def show() -> None:
     s = st.session_state
     st.header(t("page_setup"))
+    bound(st.radio, "goal", t("goal"), s.project.goal, _choose_goal, options=GOALS,
+          horizontal=True, format_func=label_of("goal_{}".format))
+    if energy_only():
+        st.caption(t("goal_note"))
+    names = ENERGY_STEPS if energy_only() else STEPS
     bound(st.radio, "step", t("page_setup"), s.step, lambda new: s.update(step=new),
-          options=range(len(STEPS)), horizontal=True, label_visibility="collapsed",
-          format_func=[f"{i}. {t(f'step_{name}')}" for i, name in enumerate(STEPS, 1)]
+          options=range(len(names)), horizontal=True, label_visibility="collapsed",
+          format_func=[f"{i}. {t(f'step_{name}')}" for i, name in enumerate(names, 1)]
           .__getitem__)
     st.subheader(t(f"step_{STEPS[s.step]}"))
-    (_place, _roof, _size, _use, _cost)[s.step]()
+    (_place, roof.roof, roof.size, _use, _cost)[s.step]()
 
     st.divider()
     back, onward, _, go = st.columns([1, 1, 1, 2])
     back.button(t("back"), disabled=s.step == 0, width="stretch",
                 on_click=lambda: s.update(step=s.step - 1))
-    onward.button(t("next"), disabled=s.step == len(STEPS) - 1, width="stretch",
+    onward.button(t("next"), disabled=s.step == len(names) - 1, width="stretch",
                   on_click=lambda: s.update(step=s.step + 1))
     left = missing()
     go.button(t("calculate"), type="primary", disabled=bool(left), width="stretch",
@@ -56,7 +57,15 @@ def show() -> None:
         st.error(explain(e))
         return
     for warning in warnings:
-        st.warning(translate(warning, s.language))
+        st.warning(harmless(translate(warning, s.language)))
+
+
+def _choose_goal(goal: str) -> None:
+    """Change the goal and nothing else, so that no value is lost."""
+    s = st.session_state
+    edit("goal", goal)
+    if goal == "energy":
+        s.step = min(s.step, len(ENERGY_STEPS) - 1)
 
 
 def _place() -> None:
@@ -78,7 +87,7 @@ def _place() -> None:
     if len(s.get("found") or []) > 1:
         st.write(t("search_pick"))
         for i, place in enumerate(s.found):
-            st.button(place.name, key=f"found{i}", type="tertiary", on_click=choose_place,
+            st.button(harmless(place.name), key=f"found{i}", type="tertiary", on_click=choose_place,
                       args=(place.latitude, place.longitude))
 
     if st.toggle(t("map_pick")):
@@ -96,8 +105,10 @@ def _place() -> None:
     if None not in (place.latitude, place.longitude):
         st.success(t("place_chosen", latitude=f"{place.latitude:.4f}",
                      longitude=f"{place.longitude:.4f}"))
-        if s.project.country == "other":
+        if s.project.country == "other" and not energy_only():
             st.warning(t("not_sweden"))
+        if s.project.house or s.project.obstacles:
+            st.caption(t("place_moves_drawing"))
 
 
 def _map() -> None:
@@ -115,129 +126,6 @@ def _map() -> None:
         if new != (place.latitude, place.longitude):
             choose_place(*new)
             st.rerun()
-
-
-def _roof() -> None:
-    surface = st.session_state.project.surfaces[0]
-    st.write(f"**{t('roof_direction')}**")
-    st.caption(t("roof_direction_help"))
-    names = list(DIRECTIONS)
-    for row in range(3):
-        for column, name in zip(st.columns(
-                4, vertical_alignment="center"), names[3 * row:3 * row + 3]):
-            with column:
-                if name is None:
-                    pictures.show(pictures.roof_from_above(surface.azimuth_deg), 110)
-                    continue
-                st.button(t(name), key=f"direction_{name}", width="stretch",
-                          type="primary" if surface.azimuth_deg == DIRECTIONS[name]
-                          else "secondary",
-                          on_click=edit, args=("surfaces[0].azimuth_deg", DIRECTIONS[name]))
-    st.write(f"**{t('roof_pitch')}**")
-    for column, (name, pitch) in zip(st.columns(len(PITCHES)), PITCHES.items()):
-        with column:
-            pictures.show(pictures.roof_from_the_side(pitch), 100)
-            st.button(f"{t(f'pitch_{name}')}  \n{pitch}°", key=f"pitch_{name}", width="stretch",
-                      type="primary" if surface.tilt_deg == pitch else "secondary",
-                      on_click=_choose_pitch, args=(pitch,))
-    left, right = st.columns(2)
-    with left:
-        project_input(st.number_input, "surfaces[0].azimuth_deg", t("degrees_direction"),
-                      decimal=True, min_value=0.0, max_value=359.9, step=1.0, format="%g")
-    with right:
-        project_input(st.number_input, "surfaces[0].tilt_deg", t("degrees_pitch"),
-                      decimal=True, min_value=0.0, max_value=90.0, step=1.0, format="%g")
-    if st.toggle(t("roof_map")):
-        _roof_map()
-    st.caption(t("more_surfaces"))
-
-
-def _roof_map() -> None:
-    """Direction and size from the corners of the roof on a map (UX-3)."""
-    s = st.session_state
-    place, surface = s.project.location, s.project.surfaces[0]
-    if None in (place.latitude, place.longitude, surface.tilt_deg) or surface.tilt_deg > 80:
-        st.info(t("roof_map_needs"))
-        return
-    st.caption(t("roof_map_note"))
-    st.caption(t("map_note"))
-    view = folium.Map((place.latitude, place.longitude), zoom_start=19)
-    others = {name: False for name in ("polyline", "rectangle", "circle", "marker",
-                                       "circlemarker")}
-    Draw(draw_options=others | {"polygon": True}).add_to(view)
-    drawn = (st_folium(view, height=420, width=None, key="roof_map", returned_objects=[
-        "last_active_drawing"]) or {}).get("last_active_drawing")
-    if not drawn or drawn["geometry"]["type"] != "Polygon":
-        return
-    ring = drawn["geometry"]["coordinates"][0][:-1]
-    azimuth, width, depth = roof_from_corners([(lat, lon) for lon, lat in ring])
-    length = depth / math.cos(math.radians(surface.tilt_deg))
-    st.success(t("roof_map_result", azimuth=f"{azimuth:.0f}",
-                 width=number(width, s.language, 1), length=number(length, s.language, 1)))
-    st.button(t("use_values"), on_click=_use_roof, args=(azimuth, width, length))
-
-
-def _use_roof(azimuth: float, width: float, length: float) -> None:
-    edit("surfaces[0].azimuth_deg", float(round(azimuth) % 360))
-    _resize("roof_width_m", round(width, 1))
-    _resize("roof_length_m", round(length, 1))
-
-
-def _choose_pitch(pitch: float) -> None:
-    edit("surfaces[0].tilt_deg", pitch)
-    if pitch == 0 and st.session_state.project.surfaces[0].azimuth_deg is None:
-        edit("surfaces[0].azimuth_deg", 180, "default")  # lying flat, the direction is no matter
-
-
-def _size() -> None:
-    s = st.session_state
-    surface = s.project.surfaces[0]
-    if surface.kwp is not None:
-        st.info(t("size_kwp", kwp=number(surface.kwp, s.language, 1)))
-    else:
-        bound(st.number_input, "surfaces[0].panel_count", t("size_panels"), surface.panel_count,
-              lambda new: _resize("panel_count", new), min_value=1, step=1, help=t("size_help"))
-        st.caption(t("size_help"))
-    known = surface.panel_count is not None or surface.kwp is not None
-    if known:
-        st.write(t("size_result", kwp=number(s.project.surface_kwp(surface), s.language, 1),
-                   power=f"{s.project.panel.power_w:g}"))
-
-    st.write(f"**{t('optional_checks')}**")
-    left, middle, right = st.columns(3)
-    for column, name in ((left, "width"), (middle, "length")):
-        value = getattr(surface, f"roof_{name}_m")
-        with column:
-            bound(st.number_input, f"surfaces[0].roof_{name}_m", t(f"roof_{name}"),
-                  None if value is None else float(value),
-                  lambda new, name=name: _resize(f"roof_{name}_m", new), min_value=0.1, step=0.5,
-                  format="%g")
-    with right:
-        project_input(st.number_input, "surfaces[0].rows", t("panel_rows"), min_value=1, step=1)
-    if known and None not in (surface.tilt_deg, surface.azimuth_deg):
-        fit = check_fit(s.project, surface)
-        if fit.fits is None:
-            st.caption(t("fit_unknown"))
-        elif fit.fits:
-            st.success(t("fit_yes", count=fit.most_panels))
-        else:
-            st.warning(t("fit_no", count=fit.most_panels))
-    project_input(st.number_input, "household.main_fuse_a", t("main_fuse"), decimal=True,
-                  min_value=1.0, step=1.0, format="%g")
-    if s.project.main_fuse_kw is None:
-        st.caption(t("fuse_unknown"))
-    elif known:
-        fine = s.project.ac_rating_kw <= s.project.main_fuse_kw
-        (st.success if fine else st.warning)(t("fuse_ok" if fine else "fuse_bad"))
-
-
-def _resize(name: str, value) -> None:
-    """Change the panels or the roof, and spread the panels over a fitting number of rows."""
-    edit(f"surfaces[0].{name}", value)
-    project = st.session_state.project
-    surface = project.surfaces[0]
-    if surface.panel_count is not None and project.source_of("surfaces[0].rows") != "user":
-        edit("surfaces[0].rows", suggest_rows(project, surface), "default")
 
 
 def _use() -> None:
@@ -267,12 +155,38 @@ def _use() -> None:
                   format_func=label_of("contract_{}".format))
     if s.project.tariff.contract == "unknown":
         st.caption(t("contract_unknown_note"))
-    if s.settings.prices == "bill":
+    if needs_bill_price():
         project_input(st.number_input, "tariff.energy_price_per_kwh", t("bill_price"),
                       decimal=True, min_value=0.0, step=0.05, format="%.3f")
         st.caption(t("bill_price_help"))
+    if price_choice() == "bill":
+        st.button(t("use_market_prices"), type="tertiary", on_click=_to_market_prices)
+    else:
+        if price_choice() != "file" or s.settings.price_file is not None:
+            st.caption(t(f"prices_now_{price_choice()}"))
+        else:
+            st.warning(t("price_file_needed"))
+            st.button(t("choose_price_file"), on_click=_to_sources)
+        if price_choice() != "file":
+            zone = s.project.tariff.zone
+            options = list(dict.fromkeys([*ZONES, *([zone] if zone else [])]))
+            project_input(st.selectbox, "tariff.zone", t("field.tariff.zone"), options=options,
+                          help=t("zone_guess") if s.project.source_of("tariff.zone") != "user"
+                          else None)
+        st.button(t("use_bill_price"), type="tertiary", on_click=choose_prices, args=("bill",))
     project_input(st.number_input, "tariff.grid_fee_per_kwh", t("grid_fee"), decimal=True,
                   min_value=0.0, step=0.01, format="%.3f")
+
+
+def _to_market_prices() -> None:
+    if in_sweden(st.session_state.project):
+        choose_prices("elprisetjustnu")
+        return
+    _to_sources()
+
+
+def _to_sources() -> None:
+    st.session_state.page, st.session_state.show_sources = "advanced", True
 
 
 def _change_use(kwh: float | None) -> None:
@@ -334,7 +248,7 @@ def _meter() -> None:
         s.project.household, meter=meter, yearly_kwh=None, heating_kwh=0.0))
     edit("household.meter", meter)
     for note in notes:
-        st.info(translate(note, s.language))
+        st.info(harmless(translate(note, s.language)))
     if not notes:
         st.rerun()
 

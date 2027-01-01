@@ -1,0 +1,20 @@
+{
+  "name": "Stockholm, L-shaped house",
+  "location": {"latitude": 59.33, "longitude": 18.07},
+  "house": [
+    {"name": "Main house", "x_m": 0, "y_m": 0, "length_m": 14, "width_m": 8,
+     "wall_height_m": 3, "roof": "gable", "pitch_deg": 35, "rotation_deg": 90},
+    {"name": "Wing", "x_m": 4, "y_m": -6, "length_m": 10, "width_m": 6,
+     "wall_height_m": 3, "roof": "gable", "pitch_deg": 35, "rotation_deg": 0}
+  ],
+  "surfaces": [
+    {"name": "Main roof, south", "tilt_deg": null, "azimuth_deg": null, "panel_count": 12,
+     "rows": 2, "part": "Main house", "face": "right", "across_m": -3.2},
+    {"name": "Wing, west", "tilt_deg": null, "azimuth_deg": null, "panel_count": 6,
+     "rows": 1, "part": "Wing", "face": "left", "across_m": 1.189}
+  ],
+  "obstacles": [
+    {"kind": "tree", "name": "Birch", "x_m": -9, "y_m": -12,
+     "height_m": 9, "crown_diameter_m": 5, "trunk_height_m": 3}
+  ]
+}

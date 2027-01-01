@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from pvviability.project import (
-    Inverter, Location, Losses, Panel, Project, ProjectError, Surface,
+    Finance, Household, Inverter, Location, Losses, Panel, Project, ProjectError, Surface,
     check_project, load_project, save_project)
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "stockholm.json"
@@ -129,3 +129,16 @@ def test_example_is_valid():
     p = load_project(EXAMPLE)
     assert check_project(p) == []
     assert p.source_of("losses.snow_pct") == "default"
+
+
+def test_energy_goal_ignores_money(tmp_path):
+    unfinished = dataclasses.replace(
+        make(), household=Household(yearly_kwh=-5), finance=Finance(None))
+    with pytest.raises(ProjectError):
+        check_project(unfinished)
+    energy = dataclasses.replace(unfinished, goal="energy")
+    assert check_project(energy) == []
+    save_project(energy, tmp_path / "energy.json")
+    assert load_project(tmp_path / "energy.json") == energy
+    with pytest.raises(ProjectError, match="goal"):
+        check_project(dataclasses.replace(make(), goal="fame"))

@@ -8,12 +8,14 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from .analysis import Analysis, Simulated
-from .layout import check_fit, panel_corners
+from .elevation import Ground
+from .house import outline_on_face, with_house
+from .layout import panel_corners
 from .localtime import to_local
 from .project import Project
 from .scene import sun_path
 from .shading import blocked_sky
-from .value import follow_energy
+from .spread import monthly_spread
 from .words import money, month_names, number, percent, short_months, text
 
 # Colours keep their meaning in every plot. Checked for colour blindness in this order.
@@ -22,14 +24,72 @@ PRODUCED, CONSUMED = "#f2a600", "#6a4ce2"
 INK, MUTED, GRID, AXIS, SURFACE = "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#ffffff"
 LOW_END, HIGH_END = "#84b9f3", "#1757ac"
 SCALE = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
+DARK_TONE = 4  # from here on, white text reads better on SCALE than black
+SHADE_ENDS = (5, 10, 20, 30, 50, 100)  # percent
+DRAWN_PX, LABEL_PX = (600, 260), (34, 16)  # the room for a drawing, and for a number in it
 FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
 
 Chart = tuple[go.Figure, pd.DataFrame]
 
 
+def production_chart(done: Simulated, language: str = "en", spread: str = "range") -> Chart:
+    """Production in each month of the long record, with its spread between years (VI-17)."""
+    months = monthly_spread(done.production.ac_kwh, spread)
+    name = text("delivered", language)
+    table = pd.DataFrame({name: months.mean})
+    _add_limits(table, months, name, language)
+    table.index = short_months(language)
+    figure = go.Figure(_spread_bars(table.index, months, name, USED, language))
+    figure.update_layout(hovermode="x unified", bargap=0.45, showlegend=False)
+    figure.update_yaxes(title="kWh")
+    return _finish(figure, language), table.round(1)
+
+
+def _add_limits(table: pd.DataFrame, months, name: str, language: str) -> None:
+    if months.shown:
+        table[text("lowest_of", language, name=name)] = months.low
+        table[text("highest_of", language, name=name)] = months.high
+
+
+def _spread_bars(x, months, name: str, colour: str, language: str) -> go.Bar:
+    """Return bars at the average, with error bars if there is any spread."""
+    shown = [number(m, language) if not months.shown else text(
+        "spread_of", language, mean=number(m, language), low=number(low, language),
+        high=number(high, language)) for m, low, high in zip(months.mean, months.low, months.high)]
+    bars = go.Bar(x=x, y=months.mean.to_numpy(), name=name, marker=_bar(colour), customdata=shown,
+                  hovertemplate="%{customdata} kWh")
+    if months.shown:
+        bars.error_y = {"type": "data", "symmetric": False, "color": INK, "thickness": 1.5,
+                        "width": 4, "array": (months.high - months.mean).to_numpy(),
+                        "arrayminus": (months.mean - months.low).to_numpy()}
+    return bars
+
+
+def energy_chart(done: Simulated, language: str = "en", spread: str = "range") -> Chart:
+    """Sunlight on the panels and the electricity it gives, for each month (VI-16, VI-17)."""
+    received = done.production.received()
+    sunlight = monthly_spread(received["shaded"], spread)
+    delivered = monthly_spread(done.production.ac_kwh, spread)
+    table = pd.DataFrame({
+        text("received_open", language): monthly_spread(received["open"], "none").mean,
+        text("received_shaded", language): sunlight.mean,
+        text("delivered", language): delivered.mean})
+    table[text("share_converted", language)] = 100 * table.iloc[:, 2] / table.iloc[:, 1]
+    names = table.columns[1:3]
+    for name, months in zip(names, (sunlight, delivered)):
+        _add_limits(table, months, name, language)
+    table.index = short_months(language)
+    figure = go.Figure([
+        _spread_bars(table.index, months, name, colour, language)
+        for name, months, colour in zip(names, (sunlight, delivered), (PRODUCED, USED))])
+    figure.update_layout(barmode="group", hovermode="x unified", bargap=0.3)
+    figure.update_yaxes(title="kWh")
+    return _finish(figure, language), table.round(1)
+
+
 def monthly_chart(a: Analysis, language: str = "en") -> Chart:
     """Solar power used and sold, and power bought, for each month (VI-7)."""
-    flows = follow_energy(a.project, a.period, a.rules, _long_term_scale(a))
+    flows = a.average_flows
     into = flows.charged.sum() + flows.from_grid.sum()
     solar = flows.charged.sum() / into if into else 1.0  # the rest of the battery is grid power
     local = a.period.frame.index.tz_convert(a.period.timezone)
@@ -51,7 +111,7 @@ def monthly_chart(a: Analysis, language: str = "en") -> Chart:
 
 def period_chart(a: Analysis, first: dt.date, days: int, language: str = "en") -> Chart:
     """Production, use, battery and price for a day or a week (VI-8)."""
-    flows = follow_energy(a.project, a.period, a.rules)
+    flows = a.flows
     frame = a.period.frame
     local = frame.index.tz_convert(a.period.timezone)
     start = pd.Timestamp(first, tz=a.period.timezone)
@@ -112,13 +172,19 @@ def loss_chart(done: Simulated, language: str = "en") -> Chart:
 
 
 def cash_chart(a: Analysis, language: str = "en") -> Chart:
-    """The sum of all payments, year by year, and when it turns positive (VI-10)."""
+    """The sum of all payments, year by year, and when it turns positive (VI-10, VI-18)."""
     total = np.cumsum(a.flow.net[0])
+    low, high = a.verdict.cash_low, a.verdict.cash_high
     years = np.arange(len(total))
     table = pd.DataFrame({text("cash_sum", language): total,
-                          text("cash_year", language): a.flow.net[0]},
+                          text("cash_year", language): a.flow.net[0],
+                          text("cash_low", language): low, text("cash_high", language): high},
                          pd.Index(years, name=text("year", language)))
     figure = go.Figure(go.Scatter(
+        x=np.r_[years, years[::-1]], y=np.r_[high, low[::-1]], fill="toself", mode="lines",
+        line={"width": 0}, fillcolor="rgba(37, 125, 224, 0.18)", hoverinfo="skip",
+        name=text("cash_band", language)))
+    figure.add_trace(go.Scatter(
         x=years, y=total, line=_line(USED), mode="lines", name=text("cash_sum", language),
         customdata=[_money(a, v, language) for v in total], hovertemplate="%{customdata}"))
     figure.add_hline(y=0, line={"color": MUTED, "width": 1.5, "dash": "6px,4px"})
@@ -134,6 +200,36 @@ def cash_chart(a: Analysis, language: str = "en") -> Chart:
     figure.update_xaxes(title=text("year", language), dtick=5)
     figure.update_yaxes(title=a.project.finance.currency)
     return _finish(figure, language), table.round(0)
+
+
+def outcome_chart(a: Analysis, language: str = "en") -> Chart:
+    """How the net present value is spread over the simulated outcomes (VI-18)."""
+    outcomes = a.verdict.outcomes
+    counts, edges = np.histogram(outcomes, bins=_bins_through_zero(outcomes))
+    middles = (edges[:-1] + edges[1:]) / 2
+    names = [f"{_money(a, low, language)} – {_money(a, high, language)}"
+             for low, high in zip(edges, edges[1:])]
+    table = pd.DataFrame({text("outcomes_here", language): counts},
+                         pd.Index(names, name=text("npv", language)))
+    figure = go.Figure(go.Bar(
+        x=middles, y=counts, width=np.diff(edges), customdata=names,
+        marker={"color": [USED if m > 0 else MUTED for m in middles],
+                "line": {"color": SURFACE, "width": 1}},
+        hovertemplate="%{customdata}: %{y}<extra></extra>"))
+    figure.add_vline(x=0, line={"color": INK, "width": 1.5, "dash": "6px,4px"})
+    figure.update_layout(showlegend=False, bargap=0)
+    figure.update_xaxes(title=a.project.finance.currency)
+    figure.update_yaxes(title=text("outcomes_here", language))
+    return _finish(figure, language, height=300), table
+
+
+def _bins_through_zero(values: np.ndarray, about: int = 30) -> np.ndarray:
+    """Return edges of equal bins, with one edge at zero, so no bar holds both signs."""
+    low, high = float(values.min()), float(values.max())
+    step = (high - low) / about
+    if step <= 1e-9 * max(1.0, abs(low), abs(high)):  # every outcome is the same
+        step = max(1.0, abs(low) / 10)
+    return np.arange(np.floor(low / step), np.floor(high / step) + 2) * step
 
 
 def effect_chart(a: Analysis, language: str = "en") -> Chart:
@@ -173,11 +269,13 @@ def heat_chart(done: Simulated, language: str = "en") -> Chart:
     return _finish(figure, language, height=480), table.round(2)
 
 
-def sun_chart(project: Project, month: int = 6, language: str = "en") -> Chart:
+def sun_chart(project: Project, month: int = 6, language: str = "en",
+              ground: Ground = Ground()) -> Chart:
     """The sun's path over the year, with terrain and obstacles as seen from the panels (VI-6)."""
+    project = with_house(project)
     names = month_names(language)
     azimuths, heights = np.arange(0, 360, 2.0), np.arange(0, 90, 1.0)
-    blocked = blocked_sky(project, azimuths, heights, month)
+    blocked = blocked_sky(project, azimuths, heights, month, ground)
     figure = go.Figure()
     if blocked.any():
         figure.add_heatmap(
@@ -215,39 +313,106 @@ def sun_chart(project: Project, month: int = 6, language: str = "en") -> Chart:
     return _finish(figure, language, height=420), table
 
 
-def layout_chart(done: Simulated, number_: int, language: str = "en") -> Chart:
-    """The panels on one surface, seen straight from above it, coloured by shade (VI-4, PR-7)."""
+def shade_scale(done: list[Simulated] | list[Analysis]) -> float:
+    """Return the end of one colour scale for the shade on every panel, in percent (VI-4).
+
+    It takes a few fixed values, so that most results have the same scale.
+    """
+    worst = 100 * max(float(loss.max()) for d in done
+                      for loss in d.simulated.production.panel_shading)
+    return next(end for end in SHADE_ENDS if worst <= end + 1e-6)
+
+
+def energy_scale(done: list[Simulated] | list[Analysis]) -> float:
+    """Return the end of one colour scale for the energy of every panel, in kWh per year."""
+    best = max(float(kwh.max()) for d in done for kwh in d.simulated.production.panel_kwh)
+    return max(50.0, 50 * np.ceil(best / 50))
+
+
+def layout_chart(done: Simulated, number_: int, language: str = "en",
+                 most: float | None = None) -> Chart:
+    """The panels on one surface, seen straight from above it, coloured by shade (VI-4, PR-7).
+
+    The colours run from 0 to most, or to shade_scale of the design.
+    """
+    loss = 100 * done.production.panel_shading[number_]
+    names = [text("panel_loses", language, number=i, share=percent(value / 100, language, 1))
+             for i, value in enumerate(loss, start=1)]
+    figure = _panel_map(done, number_, loss, most or shade_scale([done]), names,
+                        {"title": text("shade_loss", language), "ticksuffix": "%"})
+    table = pd.DataFrame({text("shade_loss", language) + " (%)": loss.round(1)},
+                         pd.RangeIndex(1, len(loss) + 1, name=text("panel", language)))
+    return _finish(figure, language, height=360), table
+
+
+def panel_chart(done: Simulated, number_: int, language: str = "en",
+                most: float | None = None) -> Chart:
+    """The yearly electricity from each panel on one surface (VI-22)."""
+    result = done.production
+    kwh, needed = result.panel_kwh[number_], result.panel_needed_kwh[number_]
+    every = np.concatenate(result.panel_kwh)
+    names = [text("panel_gives", language, number=i, kwh=number(value, language),
+                  share=percent(value / every.mean(), language))
+             for i, value in enumerate(kwh, start=1)]
+    figure = _panel_map(done, number_, kwh, most or energy_scale([done]), names,
+                        {"title": text("kwh_a_year", language)},
+                        [number(value, language) for value in kwh])
+    table = pd.DataFrame({
+        text("kwh_a_year", language): kwh.round(1),
+        text("share_of_total", language): (100 * kwh / every.sum()).round(2),
+        text("share_of_average", language): (100 * kwh / every.mean()).round(1),
+        text("lost_without", language): needed.round(1)},
+        pd.RangeIndex(1, len(kwh) + 1, name=text("panel", language)))
+    return _finish(figure, language, height=360), table
+
+
+def _panel_map(done: Simulated, number_: int, values: np.ndarray, most: float, names: list[str],
+               bar: dict, labels: list[str] | None = None) -> go.Figure:
+    """Draw the panels of one surface, coloured by a value from 0 to most."""
     project, surface = done.project, done.project.surfaces[number_]
     corners = panel_corners(project, surface)
-    loss = 100 * done.production.panel_shading[number_]
     origin = np.array([surface.x_m, surface.y_m, surface.z_m])
     right = corners[0, 1] - corners[0, 0]
     up = corners[0, 3] - corners[0, 0]
     flat = np.stack([(corners - origin) @ (v / np.linalg.norm(v)) for v in (right, up)], axis=2)
-    most = max(5.0, float(loss.max()))
     figure = go.Figure()
-    for i, (outline, value) in enumerate(zip(flat, loss), start=1):
+    for outline, value, name in zip(flat, values, names):
         x, y = np.r_[outline, outline[:1]].T
         figure.add_scatter(
             x=x, y=y, fill="toself", mode="lines", line={"color": SURFACE, "width": 2},
-            fillcolor=_shade(value / most), showlegend=False, hoveron="fills",
-            name=text("panel_loses", language, number=i, share=percent(value / 100, language, 1)),
-            hoverinfo="name")
-    fit = check_fit(project, surface)
-    if surface.roof_width_m and surface.roof_length_m and surface.row_spacing_m is None:
+            fillcolor=SCALE[_tone(value / most)], showlegend=False, hoveron="fills",
+            name=name, hoverinfo="name")
+    if surface.part is not None:
+        x, y = outline_on_face(project, surface).T
+        figure.add_scatter(x=np.r_[x, x[0]], y=np.r_[y, y[0]], mode="lines", showlegend=False,
+                           name=surface.name, line={"color": MUTED, "width": 1.5},
+                           hoverinfo="skip")
+    elif surface.roof_width_m and surface.roof_length_m and surface.row_spacing_m is None:
         half, low = surface.roof_width_m / 2, -surface.edge_margin_m
         figure.add_shape(type="rect", x0=-half, x1=half, y0=low, y1=low + surface.roof_length_m,
                          line={"color": MUTED, "width": 1.5}, layer="below")
+    if labels is not None and _room_for_labels(figure, flat):
+        middle = flat.mean(axis=1)
+        figure.add_scatter(
+            x=middle[:, 0], y=middle[:, 1], mode="text", text=labels, showlegend=False,
+            hoverinfo="skip", textfont={"size": 12, "color": [
+                SURFACE if _tone(value / most) >= DARK_TONE else INK for value in values]})
     figure.add_scatter(x=[None], y=[None], mode="markers", showlegend=False, marker={
         "colorscale": SCALE, "cmin": 0, "cmax": most, "color": [0], "showscale": True,
-        "colorbar": {"title": text("shade_loss", language), "ticksuffix": "%", "thickness": 12,
-                     "outlinewidth": 0}})
+        "colorbar": {"thickness": 12, "outlinewidth": 0} | bar})
     figure.update_xaxes(title="m", showgrid=False, zeroline=False)
     figure.update_yaxes(title="m", scaleanchor="x", showgrid=False, zeroline=False)
     figure.update_layout(hoverlabel={"namelength": -1})
-    table = pd.DataFrame({text("shade_loss", language) + " (%)": loss.round(1)},
-                         pd.RangeIndex(1, fit.panels + 1, name=text("panel", language)))
-    return _finish(figure, language, height=360), table
+    return figure
+
+
+def _room_for_labels(figure: go.Figure, panels: np.ndarray) -> bool:
+    """Return whether a number fits on every panel, in a drawing of the usual size."""
+    drawn = [(np.array(t.x, float), np.array(t.y, float)) for t in figure.data]
+    drawn += [(np.array([s.x0, s.x1]), np.array([s.y0, s.y1])) for s in figure.layout.shapes]
+    width, height = (np.ptp(np.concatenate(axis)) for axis in zip(*drawn))
+    per_metre = min(DRAWN_PX[0] / width, DRAWN_PX[1] / height)
+    return bool((np.ptp(panels, axis=1).min(axis=0) * per_metre >= LABEL_PX).all())
 
 
 def compare_chart(analyses: list[Analysis], language: str = "en") -> Chart:
@@ -268,12 +433,6 @@ def compare_chart(analyses: list[Analysis], language: str = "en") -> Chart:
     figure.update_xaxes(title=f"{text('npv', language)}, {analyses[0].project.finance.currency}")
     table = pd.DataFrame({text("npv", language): base, "10%": low, "90%": high}, names).round(0)
     return _finish(figure, language, height=140 + 60 * len(names)), table
-
-
-def _long_term_scale(a: Analysis) -> float:
-    """Return the average year in the long record, compared with the matched period."""
-    matched = a.period.frame["production_kwh"].sum() / a.period.years
-    return float(a.simulated.production.yearly().mean() / matched)
 
 
 def _finish(figure: go.Figure, language: str, height: int = 380) -> go.Figure:
@@ -299,8 +458,9 @@ def _line(colour: str, shape: str = "linear") -> dict:
     return {"color": colour, "width": 2, "shape": shape}
 
 
-def _shade(share: float) -> str:
-    return SCALE[min(len(SCALE) - 1, int(share * len(SCALE)))]
+def _tone(share: float) -> int:
+    """Return the place in SCALE for a share of the whole scale."""
+    return min(len(SCALE) - 1, int(share * len(SCALE)))
 
 
 def _money(a: Analysis, value: float, language: str) -> str:

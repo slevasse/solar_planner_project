@@ -48,7 +48,8 @@ This needs `household`, `tariff` and `finance` in the project file, as in [the e
 | Option | Effect |
 | --- | --- |
 | `--price-file FILE.csv` | Use your own spot prices, without VAT. Add `--price-unit` if they are not in SEK/kWh |
-| `--market-prices` | Use ENTSO-E prices, with your own token in the environment variable `ENTSOE_TOKEN` |
+| `--market-prices` | Use Swedish market prices from [elprisetjustnu.se](https://www.elprisetjustnu.se/), without an account. Add `--price-source entsoe` for ENTSO-E, with your own token in the environment variable `ENTSOE_TOKEN` |
+| `--bill-price` | Use the price on your bill, also if the project was saved with another source of prices |
 | `--no-recent-year` | Do not contact Open-Meteo |
 | `--rules RULES.json` | Use your own tax rules instead of [the built-in ones](src/pvviability/data/rules_SE.json) |
 
@@ -75,8 +76,9 @@ pvviability scene examples/stockholm_shaded.json --date 2026-06-21 --out scene.h
 | `--weather open-meteo` | Take the long weather record from Open-Meteo instead of PVGIS |
 | `--weather-file FILE` | Use hourly data downloaded from the PVGIS website, with slope 0 and radiation components |
 | `--cache DIR` | Keep downloaded weather in another folder |
-| `--accept-gaps` | Fill weather gaps over 3 hours with the average of other years |
-| `--no-horizon` | Leave out shade from hills and mountains |
+| `--accept-gaps` | Fill weather gaps over 3 hours with estimates, from other years or the days around |
+| `--terrain pvgis` | Take the terrain from PVGIS instead of Copernicus. `none` leaves it out |
+| `--no-horizon` | Leave out shade from hills and mountains, like `--terrain none` |
 
 ## Validation against PVGIS
 
@@ -94,10 +96,14 @@ A project is one JSON file. See [examples/stockholm.json](examples/stockholm.jso
 
 - `location`: latitude and longitude in degrees, north and east positive.
 - `surfaces`: one entry per roof or ground surface. `tilt_deg` is 0 for flat and 90 for vertical. `azimuth_deg` is clockwise from north: 90 is east, 180 is south and 270 is west. Give either `panel_count` or `kwp`.
-- `obstacles` is optional. See [examples/stockholm_shaded.json](examples/stockholm_shaded.json). Each has a `kind`: `building`, `tree` or `shape`. Positions are in metres from a point you choose, with `x_m` to the east and `y_m` to the north. The same goes for a surface, whose position is the middle of its lowest edge.
-- `transparency_pct` runs from 0 (blocks all light) to 100 (no effect), as one number or as twelve for January to December.
+- `house` is optional: the parts of the house, each with a centre, a length, a width, a `wall_height_m` and a `roof` that is `flat`, `single`, `gable` or `hip`. See [examples/stockholm_l_house.json](examples/stockholm_l_house.json). Parts may overlap, and they shade each other's panels. `rotation_deg` is the compass direction of the length, along the ridge.
+- A surface with `part` and `face` lies on that roof and gets its pitch, direction and place from it. The faces are `top` on a flat roof, `slope` on a single slope, `left` and `right` on a gable roof, and `left`, `right`, `front` and `back` on a hipped roof, as seen along the length. `across_m` and `up_m` move the panels on the face.
+- `obstacles` is optional. See [examples/stockholm_shaded.json](examples/stockholm_shaded.json). Each has a `kind`: `building`, `tree`, `shape` or `forest`. Positions are in metres from `location`, with `x_m` to the east and `y_m` to the north. The same goes for a surface, whose position is the middle of its lowest edge.
+- A `forest` has an `outline`, as corners from `x_m` and `y_m`, and a `height_m` above the ground, which its top follows. `holes` are its clearings, and `evergreen` is `true` or `false`. See [examples/mountain_forest.json](examples/mountain_forest.json).
+- `transparency_pct` runs from 0 (blocks all light) to 100 (no effect), as one number or as twelve for January to December. A forest has `light_after_10m_pct` instead: the light left after every 10 m of trees. Files with the old field for a forest are converted.
+- `price_year` is the last year of market prices, and `price_years` how many years to use, from 1 to 10. The normal values are 2025 and 3. `price_source` says where prices come from: `elprisetjustnu`, `entsoe`, `file` or `bill`. The interface saves it, and the command line uses it unless an option says otherwise.
 - `growth_m_per_year` makes a tree grow. Only the verdict counts it.
-- `horizon_deg` is optional: the height of the terrain in degrees, at equal steps clockwise from north. Without it, the terrain comes from PVGIS.
+- `horizon_deg` is optional: the height of the terrain in degrees, at equal steps clockwise from north. Without it, the terrain is calculated from Copernicus heights, out to `horizon_km` (1 to 100, normally 60).
 - `rows` splits the panels into rows. Add `row_spacing_m` for free-standing rows on flat ground, measured from the front of one row to the front of the next.
 - `roof_width_m` and `roof_length_m` are optional sizes of the roof across and up the slope. With both, the tool checks that the panels fit.
 - `per_panel` under `inverter` is `true` for optimisers or microinverters. Otherwise the panels of a surface form one string, and shaded panels can hold back the rest.
@@ -112,13 +118,14 @@ When the tool saves a project, it writes out every value and lists the ones you 
 
 ## Data sources
 
-- Sunlight, weather and terrain: PVGIS, European Commission, Joint Research Centre.
+- Sunlight and weather: PVGIS, European Commission, Joint Research Centre. It is also the second source for terrain.
+- Terrain: calculated by this tool from [Copernicus GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved". The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
 - Recent sunlight and weather: [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0, with sunlight from EUMETSAT CM SAF SARAH-3 and weather from the Copernicus Climate Change Service.
 - Typical household: house SFH11 in [WPuQ](https://zenodo.org/records/5642902) by Schlemminger and others, CC BY 4.0, scaled.
 - Typical price pattern: averaged ratios derived from [Ember](https://ember-energy.org/data/european-wholesale-electricity-price-data/), CC BY 4.0, based on ENTSO-E.
-- Market prices, only with your own token: ENTSO-E Transparency Platform. Exchange rates: European Central Bank.
+- Market prices: [elprisetjustnu.se](https://www.elprisetjustnu.se/), or with your own token the ENTSO-E Transparency Platform, with exchange rates from the European Central Bank.
 - Tax rules: Swedish law and Skatteverket, with the source of each rule in the rule file.
-- Address search and maps: OpenStreetMap contributors, through Nominatim, under the Open Database License.
+- Address search, maps and building outlines: OpenStreetMap contributors, through Nominatim and Overpass, under the Open Database License. The map is drawn with [Leaflet](https://leafletjs.com/), BSD-2-Clause, which is part of this tool.
 - Panel library: California Energy Commission list of 2019, through pvlib and NREL SAM.
 - Time zones: OpenStreetMap contributors, through timezonefinder, under the Open Database License.
 

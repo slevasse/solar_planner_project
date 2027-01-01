@@ -1,4 +1,4 @@
-"""Download the PVGIS reference data for VA-1 to VA-3 and VA-7, once.
+"""Download the PVGIS reference data for VA-1 to VA-3, VA-7 and VA-9, once.
 
 Run `python validation/record_pvgis.py`. If it stops halfway, run it again:
 finished downloads are kept in validation/data.
@@ -13,6 +13,7 @@ from pathlib import Path
 import pvlib
 import requests
 
+from pvviability.elevation import CopernicusSource
 from pvviability.project import Location
 from pvviability.weather import PVGIS_TIMEOUT_S, PVGIS_URL, PVGIS_YEARS, PvgisSource
 
@@ -25,6 +26,8 @@ SITES = {
     "Kiruna": Location(67.86, 20.23),
     "Munich": Location(48.14, 11.58),
     "Seville": Location(37.39, -5.98)}
+# For VA-9: a flat site and a mountain site.
+TERRAIN_SITES = {"Stockholm": SITES["Stockholm"], "Chamonix": Location(45.9237, 6.8694)}
 HOURLY_YEARS = (2021, 2023)
 ORIENTATIONS = [(0, 180), (35, 90), (35, 180), (35, 270), (90, 90), (90, 180), (90, 270)]
 GRID_SITES = ("Stockholm", "Seville")
@@ -44,6 +47,12 @@ def record(folder: Path = DATA) -> None:
         source.fetch(location, *HOURLY_YEARS)
         if site in GRID_SITES:
             source.fetch(location, *PVGIS_YEARS)
+
+    for site, location in TERRAIN_SITES.items():
+        print(f"{site}: terrain")
+        source.fetch(location, *HOURLY_YEARS)
+        source.fetch_horizon(location)
+        CopernicusSource(folder).fetch_horizon(location)
 
     jobs = [(hourly_tool, site, *o) for site in SITES for o in ORIENTATIONS]
     jobs += [(horizon_tool, site, *o) for site in SITES for o in ORIENTATIONS]

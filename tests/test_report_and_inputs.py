@@ -5,15 +5,17 @@ import pytest
 from test_verdict import PROJECT, TODAY, Weather
 
 pytest.importorskip("plotly")
-from pvviability.analysis import Sources, analyse  # noqa: E402
+from pvviability.analysis import Sources, analyse, simulate_production  # noqa: E402
 from pvviability.cli import default_cache_dir, default_data_dir  # noqa: E402
-from pvviability.figures import data_sources, key_numbers  # noqa: E402
+from pvviability.charts import energy_chart  # noqa: E402
+from pvviability.figures import data_sources, energy_numbers, key_numbers  # noqa: E402
 from pvviability.inputs import all_inputs, unit_of  # noqa: E402
 from pvviability.layout import suggest_rows  # noqa: E402
 from pvviability.places import likely_zone  # noqa: E402
 from pvviability.project import (  # noqa: E402
     Battery, Building, Finance, PeakFee, ProjectError, Shape, Tree)
 from pvviability.report import report_html  # noqa: E402
+from pvviability.weather import HorizonData  # noqa: E402
 from pvviability.words import texts, translate  # noqa: E402
 
 FULL = replace(
@@ -55,6 +57,18 @@ def test_report_lists_every_input_and_source(result, language):
     for rule in result.rules.applied(result.project.finance.start_date).values():
         assert rule["source"] in shown
     assert "<b>&" not in html and "Home <b>&" in shown  # the user's text is never run as code
+
+
+@pytest.mark.parametrize("source, words", [
+    ("PVGIS 5.3", "Joint Research Centre"), ("Copernicus GLO-30", "all rights reserved")])
+def test_the_terrain_is_credited(source, words):
+    class Terrain:
+        def fetch_horizon(self, location, reach_km=60):
+            return HorizonData((0.0, 5.0), source, "2026-12-30")
+
+    done = simulate_production(FULL, Sources(Weather(), Terrain()), (2021, 2021))
+    assert done.terrain.source == source
+    assert any(words in line for line in data_sources(done))
 
 
 def test_report_can_compare(result):
@@ -134,3 +148,44 @@ def test_an_unfinished_obstacle_row_is_reported_and_a_blank_one_skipped():
         'Row 3 in the table "Trees" is not finished. Still needed: North and Height.')
 
 
+
+
+@pytest.fixture(scope="module")
+def energy():
+    return simulate_production(replace(FULL, goal="energy"), Sources(Weather()), (2021, 2022))
+
+
+@pytest.mark.parametrize("language", ("en", "sv"))
+def test_report_on_energy_only(energy, language):
+    known = texts(language)
+    shown = Text(report_html([energy], language, TODAY)).cells
+    for name, value in energy_numbers(energy, language).items():
+        assert known[f"number_{name}"] in shown and value in shown
+    for line in data_sources(energy, language):
+        assert line in shown
+    for word in ("verdict", "number_npv", "section_finance", "section_household", "report_rules"):
+        assert known[word] not in shown
+    assert known["section_panel"] in shown
+
+
+def test_energy_reports_can_be_compared(energy):
+    shown = Text(report_html([energy, energy], "en", TODAY)).cells
+    assert "Compare" in shown and shown.count(energy_numbers(energy)["received"]) == 4
+
+
+def test_energy_numbers(energy):
+    received = energy.production.received().sum() / 2  # two years of weather
+    numbers = energy_numbers(energy)
+    assert list(numbers) == [
+        "received", "received_m2", "after_shade", "production", "per_kwp", "conversion"]
+    assert numbers["received"] == f"{received['open']:,.0f}\u00a0kWh"
+    assert numbers["received_m2"] == f"{received['open'] / 39.776:,.0f}\u00a0kWh/m²"
+    assert numbers["after_shade"] == f"{received['shaded']:,.0f}\u00a0kWh"
+
+
+def test_energy_chart_shows_received_and_delivered(energy):
+    figure, table = energy_chart(energy)
+    assert len(table) == 12 and len(figure.data) == 2
+    assert table.iloc[:, 2].sum() == pytest.approx(
+        energy.production.monthly().sum(), rel=1e-3)
+    assert (table.iloc[:, 0] >= table.iloc[:, 1]).all()

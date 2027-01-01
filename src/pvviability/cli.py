@@ -14,29 +14,35 @@ from pathlib import Path
 
 import pandas as pd
 
-from .analysis import Analysis, Simulated, Sources, analyse, simulate_production, with_terrain
+from .analysis import (
+    Analysis, Simulated, Sources, analyse, ground_of, simulate_production, terrain_of,
+    with_terrain)
 from .conclusion import verdict_lines
 from .consumption import read_meter
+from .elevation import CopernicusSource, ElevationSource
+from .figures import price_years
+from .house import DERIVED, can_turn
+from .inputs import ON_FACE, in_words
 from .layout import check_fit
 from .localtime import timezone_of, to_local
 from .open_meteo import OpenMeteoSource
-from .prices import TOKEN_VARIABLE, UNITS, EntsoePrices, PriceError, read_prices
+from .prices import TOKEN_VARIABLE, UNITS, ElprisetPrices, EntsoePrices, PriceError, read_prices
 from .production import ProductionResult
 from .project import (
     MeterData, Project, ProjectError, check_project, load_project, monthly_transparency,
     save_project)
 from .rules import RuleError, load_rules
 from .tables import TableError
-from .value import follow_energy
 from .weather import (
     PVGIS_YEARS, Gap, HorizonError, HorizonSource, PvgisFile, PvgisSource, WeatherError,
     WeatherGapError, WeatherSource)
 from .words import money, number, percent, text
 
 LIFETIME_YEARS = 25
+TERRAIN = ("copernicus", "pvgis", "none")
 
 STAGE_LABELS = {
-    "sunlight": "sunlight on the panels",
+    "sunlight": "what the sunlight could give at rated power",
     "shading": "after shading",
     "reflection": "after reflection",
     "low_light": "after weak-light losses",
@@ -87,10 +93,12 @@ def main(argv: list[str] | None = None, source: WeatherSource | None = None,
     except WeatherGapError as e:
         print("Error: the weather data has long gaps. The longest, in local time:",
               *_longest(e.gaps, project),
-              "Add --accept-gaps to fill them with the average of other years.",
+              "Add --accept-gaps to fill them with estimates from other years or the days around.",
               sep="\n", file=sys.stderr)
     except HorizonError as e:
-        print(f"Error: {e}\nAdd --no-horizon to leave hills and mountains out.", file=sys.stderr)
+        other = "copernicus" if args.terrain == "pvgis" else "pvgis"
+        print(f"Error: {e}\nAdd --terrain {other} to take the terrain "
+              "from another source, or --no-horizon to leave hills and mountains out.", file=sys.stderr)
     except (ProjectError, WeatherError, PriceError, RuleError, TableError) as e:
         print(f"Error: {e}", file=sys.stderr)
     except OSError as e:
@@ -125,7 +133,7 @@ def _app(args: argparse.Namespace) -> int:
 def _run(project: Project, args: argparse.Namespace, source, recent) -> int:
     done = simulate_production(project, _sources(args, source), args.years, args.accept_gaps)
     if args.csv:
-        _write_csv(done.project, done.production, args.csv)
+        write_production(done.project, done.production, args.csv)
     print(_report(done))
     return 0
 
@@ -133,13 +141,21 @@ def _run(project: Project, args: argparse.Namespace, source, recent) -> int:
 def _verdict(project: Project, args: argparse.Namespace, source, recent) -> int:
     sources = _sources(args, source)
     cache = args.cache or default_cache_dir(sys.platform, os.environ)
-    prices = None
+    prices, wanted = None, args.price_source  # --price-source alone means market prices too
+    if args.market_prices:
+        wanted = wanted or "elprisetjustnu"
+    elif not (wanted or args.price_file or args.bill_price or args.no_recent_year):
+        wanted = project.price_source  # what the project was saved with
+        if wanted == "file":
+            raise ProjectError("This project uses prices from a file. Add --price-file with that "
+                               "file, or --bill-price to use the price on the bill.")
     if args.price_file:
         prices = read_prices(args.price_file, timezone_of(project.location), args.price_unit)
     market = None
-    if args.market_prices and prices is None:
-        market = EntsoePrices(os.environ.get(TOKEN_VARIABLE), cache,
-                              project.finance.currency if project.finance else "SEK")
+    if wanted in ("elprisetjustnu", "entsoe") and prices is None:
+        currency = project.finance.currency if project.finance else "SEK"
+        market = ElprisetPrices(cache, currency) if wanted == "elprisetjustnu" else (
+            EntsoePrices(os.environ.get(TOKEN_VARIABLE), cache, currency))
     sources = replace(
         sources, market=market, price_file=prices,
         recent=None if args.no_recent_year else recent or OpenMeteoSource(cache),
@@ -182,23 +198,42 @@ def _sources(args: argparse.Namespace, source) -> Sources:
         weather = PvgisFile(args.weather_file)
     elif args.weather == "open-meteo":
         weather = source or OpenMeteoSource(cache)
-    return Sources(weather, None if args.no_horizon else pvgis)
+    return Sources(weather, _terrain_source(args, source),
+                   ground=_ground_source(args, source))
+
+
+def _terrain_source(args: argparse.Namespace, source: HorizonSource | None) -> HorizonSource | None:
+    if args.no_horizon or args.terrain == "none":
+        return None
+    cache = args.cache or default_cache_dir(sys.platform, os.environ)
+    return source or (PvgisSource if args.terrain == "pvgis" else CopernicusSource)(cache)
+
+
+def _ground_source(args: argparse.Namespace, source) -> ElevationSource | None:
+    """Return where the ground under forests comes from. PVGIS only knows the horizon."""
+    if args.no_horizon or args.terrain == "none":
+        return None
+    cache = args.cache or default_cache_dir(sys.platform, os.environ)
+    return getattr(source, "ground", None) if source else CopernicusSource(cache)
 
 
 def _scene(project: Project, args: argparse.Namespace, source: HorizonSource, recent) -> int:
     check_project(project)
     try:
-        from .scene_figure import scene_figure
+        from .scene_figure import CONFIG, scene_figure
     except ModuleNotFoundError as e:
         if e.name != "plotly":
             raise
         print('Error: the 3D view needs Plotly. Install it with: python -m pip install plotly',
               file=sys.stderr)
         return 1
-    if project.horizon_deg is None and not args.no_horizon:
-        cache = args.cache or default_cache_dir(sys.platform, os.environ)
-        project = with_terrain(project, source or PvgisSource(cache))
-    html = scene_figure(project, args.date).to_html(include_plotlyjs=True, auto_play=False)
+    terrain = _terrain_source(args, source)
+    if project.horizon_deg is None and terrain is not None:
+        project = with_terrain(project, terrain_of(
+            project.location, terrain, project.horizon_km))
+    ground = ground_of(project, _ground_source(args, source))
+    html = scene_figure(project, args.date, ground=ground).to_html(
+        include_plotlyjs=True, auto_play=False, config=CONFIG)
     args.out.write_text(html, encoding="utf-8")
     print(f"Saved the 3D view to {args.out}. Open it in a browser.")
     return 0
@@ -248,6 +283,8 @@ def _parser() -> argparse.ArgumentParser:
     for command in (run, verdict, scene):
         command.add_argument("--cache", type=Path, metavar="DIR",
                              help="folder for downloaded data")
+        command.add_argument("--terrain", choices=TERRAIN, default=TERRAIN[0],
+                             help="where hills and mountains come from (default: copernicus)")
         command.add_argument("--no-horizon", action="store_true",
                              help="leave out shade from hills and mountains")
     for command in (run, verdict):
@@ -255,13 +292,19 @@ def _parser() -> argparse.ArgumentParser:
                              help="weather years to use, such as 2005-2023 or 2023 (default: all)")
         command.add_argument("--csv", type=Path, metavar="OUT.csv", help="save the hourly values")
         command.add_argument("--accept-gaps", action="store_true",
-                             help="fill weather gaps over 3 hours with the average of other years")
+                             help="fill weather gaps over 3 hours with estimates")
         command.add_argument("--weather", choices=("pvgis", "open-meteo"), default="pvgis",
                              help="where the long weather record comes from (default: pvgis)")
         command.add_argument("--weather-file", type=Path, metavar="FILE",
                              help="hourly data downloaded from the PVGIS website")
     verdict.add_argument("--market-prices", action="store_true",
-                         help=f"use ENTSO-E prices, with your token in {TOKEN_VARIABLE}")
+                         help="use real market prices")
+    verdict.add_argument("--bill-price", action="store_true",
+                         help="use the price on the bill, also if the project was saved with "
+                              "another source of prices")
+    verdict.add_argument("--price-source", choices=("elprisetjustnu", "entsoe"),
+                         help="where market prices come from: elprisetjustnu.se, for Sweden "
+                              f"(default), or ENTSO-E, with your token in {TOKEN_VARIABLE}")
     verdict.add_argument("--price-file", type=Path, metavar="FILE.csv",
                          help="spot prices without VAT, one per hour or 15 minutes")
     verdict.add_argument("--price-unit", choices=UNITS, default="SEK/kWh")
@@ -292,10 +335,13 @@ def _years(text: str) -> tuple[int, int]:
     return int(match[1]), int(match[2] or match[1])
 
 
-def _write_csv(project: Project, result: ProductionResult, path: Path) -> None:
+def write_production(project: Project, result: ProductionResult, path: Path) -> None:
+    """Save production and the sunlight on the panels for every hour of the weather record."""
     local = to_local(result.ac_kwh.index, project.location)
     table = result.ac_kwh.to_frame()
     table.insert(0, "time_local", [time.isoformat() for time in local])
+    received = result.received()
+    table["sunlight_open_kwh"], table["sunlight_kwh"] = received["open"], received["shaded"]
     with path.open("w", encoding="utf-8", newline="") as f:
         table.to_csv(f, index_label="time_utc", float_format="%.4f",
                      date_format="%Y-%m-%dT%H:%M:%SZ")
@@ -303,7 +349,7 @@ def _write_csv(project: Project, result: ProductionResult, path: Path) -> None:
 
 def write_hours(a: Analysis, path: Path) -> None:
     """Save production, use, battery, grid and price for every step of the compared period."""
-    flows = follow_energy(a.project, a.period, a.rules)
+    flows = a.flows
     frame = a.period.frame
     table = pd.DataFrame({
         "time_local": [t.isoformat() for t in frame.index.tz_convert(a.period.timezone)],
@@ -360,6 +406,11 @@ def _verdict_report(a: Analysis) -> str:
               f"{years(flow.payback_years(discounted=True)):>14}",
               f"  {'Cost per kWh produced, panels only':<40}"
               f"{amount(a.solar_flow.cost_per_kwh[0], 2):>14}"]
+    if (table := price_years(a)) is not None:
+        lines += ["", text("chart_years")]
+        lines += ["  " + "".join(f"{cell:<26}" if i == 0 else f"{cell:>24}"
+                                 for i, cell in enumerate(row)).replace("\u00a0", " ")
+                  for row in (table[0], *table[1])]
     if (b := a.battery_flow) is not None:
         lines += ["The battery on its own",
                   f"  {'Net present value':<40}{amount(b.net_present_value[0]):>14}",
@@ -393,6 +444,7 @@ def _report(done: Simulated) -> str:
     project, warnings, result = done.project, done.warnings, done.production
     yearly = result.yearly()
     average = yearly.mean()
+    received = result.received().sum() / len(yearly)
     lifetime = result.lifetime(project.panel, LIFETIME_YEARS)
     if len(yearly) > 1:
         spread = f"{yearly.std():,.0f} kWh (standard deviation)"
@@ -409,6 +461,11 @@ def _report(done: Simulated) -> str:
         f"  Year-to-year variation:  {spread}",
         f"  Year 1, with ageing:     {lifetime[1]:,.0f} kWh",
         f"  Year {LIFETIME_YEARS}, with ageing:    {lifetime[LIFETIME_YEARS]:,.0f} kWh",
+        "",
+        f"Sunlight on the panels: {received['open']:,.0f} kWh per year, or "
+        f"{received['open'] / sum(result.area_m2):,.0f} kWh per m2",
+        f"  Left after shade:        {received['shaded']:,.0f} kWh",
+        f"  Turned into electricity: {result.conversion:.1%}",
         "",
         "This is an estimate.",
         *_shading_lines(project, result),
@@ -434,6 +491,9 @@ def _report(done: Simulated) -> str:
 def _shading_lines(project: Project, result: ProductionResult) -> list[str]:
     count = len(project.obstacles)
     included = [f"{count} obstacle{'s' if count > 1 else ''}"] if count else []
+    if project.house:
+        parts = len(project.house)
+        included.append(f"{parts} house part{'s' if parts > 1 else ''}")
     if project.horizon_deg is not None:
         included.append("the terrain horizon")
     if any(s.row_spacing_m is not None for s in project.surfaces):
@@ -470,8 +530,13 @@ def _inputs(project: Project) -> list[str]:
     for i, s in enumerate(project.surfaces):
         size = f"{s.kwp} kWp" if s.kwp is not None else f"{s.panel_count} panels"
         lines.append(f"  {f'Surface "{s.name}"':<32}{size}, tilt {s.tilt_deg}°, "
-                     f"azimuth {s.azimuth_deg}° (user)")
-        lines += _details(project, f"surfaces[{i}]", s, ("tilt_deg", "azimuth_deg"))
+                     f"azimuth {s.azimuth_deg}° "
+                     f"({'user' if can_turn(s) else 'from the house'})")
+        lines += _details(project, f"surfaces[{i}]", s, (
+            "tilt_deg", "azimuth_deg", *(DERIVED if s.part else ON_FACE)))
+    for i, part in enumerate(project.house):
+        lines.append(f'  House part "{part.name}"')
+        lines += _details(project, f"house[{i}]", part)
     for i, o in enumerate(project.obstacles):
         lines.append(f'  {type(o).__name__} "{o.name}"')
         lines += _details(project, f"obstacles[{i}]", o)
@@ -498,7 +563,7 @@ def _details(project: Project, key: str, item, shown: tuple[str, ...] = ()) -> l
     lines = []
     for f in fields(item):
         value = getattr(item, f.name)
-        if f.name == "transparency_pct" and not isinstance(value, (int, float)):
+        if f.name in ("transparency_pct", "light_after_10m_pct") and not isinstance(value, (int, float)):
             value = "/".join(f"{100 * share:g}" for share in monthly_transparency(item))
             unit_note = " from January to December"
         else:
@@ -514,6 +579,8 @@ def _details(project: Project, key: str, item, shown: tuple[str, ...] = ()) -> l
             value = f"{sum(value.kwh):,.0f} kWh over {_days(value):.0f} days"
         elif f.name == "peak_fees":
             value = "; ".join(str(fee) for fee in value) or "none"
+        elif f.name in ("outline", "holes"):
+            value = in_words(value, "en", f.name)
         if isinstance(value, bool):
             value = "yes" if value else "no"
         lines.append(f"    {label.replace('_', ' '):<30}{value}{unit}{unit_note} "

@@ -1,3 +1,4 @@
+from itertools import cycle
 from dataclasses import replace
 import datetime as dt
 
@@ -18,6 +19,7 @@ PROJECT = Project(
     finance=Finance(installed_cost=150_000))
 CERTAIN = Uncertainty(0, 0, 0, 0, weather_years=False)
 TODAY = dt.date(2027, 1, 1)
+OUTCOMES = (-45985.26847825733, -27223.342751908625, -34041.280997648806)
 
 
 class Weather:
@@ -28,7 +30,7 @@ class Weather:
     def fetch(self, location, first, last):
         Weather.calls += 1
         frames = [clear_sky(location, y) * [f, f, 1, 1]
-                  for y, f in zip(range(first, last + 1), (0.5, 0.45, 0.55))]
+                  for y, f in zip(range(first, last + 1), cycle((0.5, 0.45, 0.55)))]
         return WeatherData(pd.concat(frames), "Fake", "db", "2026-12-29T00:00:00+00:00")
 
 
@@ -52,6 +54,26 @@ def test_same_seed_gives_the_same_outcomes(result):
     np.testing.assert_array_equal(result.verdict.outcomes, again.verdict.outcomes)
     other = run(replace(PROJECT, uncertainty=Uncertainty(seed=2)))
     assert not np.array_equal(result.verdict.outcomes, other.verdict.outcomes)
+
+
+def test_cash_band_surrounds_the_middle_outcomes(result):
+    v, last = result.verdict, PROJECT.finance.years
+    assert v.cash_low.shape == v.cash_high.shape == (last + 1,)
+    assert (v.cash_low < v.cash_high).all()
+    assert v.cash_high[-1] - v.cash_low[-1] > v.cash_high[0] - v.cash_low[0]
+    base = np.cumsum(result.flow.net[0])
+    assert v.cash_low[-1] < base[-1] < v.cash_high[-1]
+
+
+def test_cash_band_without_variation_is_the_base_case():
+    a = run(replace(PROJECT, uncertainty=CERTAIN))
+    for band in (a.verdict.cash_low, a.verdict.cash_high):
+        np.testing.assert_allclose(band, np.cumsum(a.flow.net[0]))
+
+
+def test_outcomes_have_not_changed(result):
+    """The same seed gave these before the band was added."""
+    np.testing.assert_allclose(result.verdict.outcomes[:3], OUTCOMES, rtol=1e-9)
 
 
 def test_outcomes_lie_around_the_base_case(result):

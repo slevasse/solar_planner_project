@@ -4,20 +4,24 @@ code all use analyse()."""
 import datetime as dt
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 import numpy as np
 import pandas as pd
 
+from .balance import Flows
 from .economics import CashFlow
+from .elevation import NEAR_CELL_M, NEAR_M, ElevationSource, Ground, ground_near
+from .house import with_house
 from .matching import Period, build_period, with_battery
 from .prices import PriceSource
 from .production import ProductionResult, simulate
-from .project import Obstacle, Project, ProjectError, Tree, check_project
+from .project import Forest, Location, Obstacle, Project, ProjectError, Tree, check_project
 from .rules import Rules, load_rules
-from .value import YearlyValue, yearly_value
-from .verdict import Scenario, Verdict, judge
+from .value import YearlyValue, follow_energy, yearly_value
+from .verdict import PriceYear, Scenario, Verdict, judge
 from .weather import (
-    Gap, HorizonError, HorizonSource, WeatherData, WeatherError, WeatherSource, fill_gaps)
+    Gap, HorizonData, HorizonError, HorizonSource, WeatherData, WeatherError, WeatherSource, fill_gaps)
 from .words import Message
 
 GROWTH_WEATHER_YEARS = 3
@@ -34,6 +38,7 @@ class Sources:
     market: PriceSource | None = None
     price_file: pd.Series | None = None
     rules: Rules | None = None            # None: the built-in rules
+    ground: ElevationSource | None = None  # for forests, which follow it. None: it is flat
 
 
 @dataclass(frozen=True)
@@ -47,6 +52,13 @@ class Simulated:
     years: tuple[int, int]
     production: ProductionResult
     warnings: tuple[str, ...]
+    terrain: HorizonData | None = None  # as downloaded. None: left out, or the user's own
+    ground: Ground = Ground()  # under the forests, if there are any
+
+    @property
+    def simulated(self) -> "Simulated":
+        """Return itself, so that energy can be read the same way with and without money."""
+        return self
 
 
 @dataclass(frozen=True)
@@ -60,10 +72,23 @@ class Analysis:
     battery_flow: CashFlow | None  # what the battery adds
     verdict: Verdict
     warnings: tuple[str, ...]
+    price_effects: tuple[PriceYear, ...] = ()  # one for each year with market prices
 
     @property
     def project(self) -> Project:
         return self.simulated.project
+
+    @cached_property
+    def flows(self) -> Flows:
+        """The energy in every step of the matched period. Kept, as a battery takes a second."""
+        return follow_energy(self.project, self.period, self.rules)
+
+    @cached_property
+    def average_flows(self) -> Flows:
+        """The same with the sun of an average year in the long record."""
+        matched = self.period.frame["production_kwh"].sum() / self.period.years
+        scale = float(self.simulated.production.yearly().mean() / matched)
+        return follow_energy(self.project, self.period, self.rules, scale)
 
 
 def no_progress(share: float, step: str) -> None:
@@ -75,20 +100,25 @@ def simulate_production(project: Project, sources: Sources, years: tuple[int, in
                         progress: Progress = no_progress) -> Simulated:
     """Return the production over the long weather record."""
     warnings = check_project(project)
+    project = with_house(project)
     progress(0.05, "weather")
     weather = sources.long_term.fetch(project.location, *years)
+    terrain = None
     if project.horizon_deg is None and sources.horizon is not None:
-        project = with_terrain(project, sources.horizon)
+        terrain = terrain_of(project.location, sources.horizon, project.horizon_km)
+        project = with_terrain(project, terrain)
+    ground = ground_of(project, sources.ground)
     frame, gaps = fill_gaps(weather.frame, *years, accept_long=accept_gaps)
     progress(0.25, "production")
-    return Simulated(project, weather, frame, gaps, years, simulate(project, frame),
-                     tuple(warnings))
+    return Simulated(project, weather, frame, gaps, years, simulate(project, frame, ground),
+                     tuple(warnings), terrain, ground)
 
 
 def analyse(project: Project, sources: Sources, years: tuple[int, int],
             accept_gaps: bool = False, today: dt.date | None = None,
             progress: Progress = no_progress) -> Analysis:
     """Return production, savings, cash flow and verdict."""
+    project = replace(project, goal="verdict")  # so that everything about money is checked too
     for name in ("household", "finance"):
         if getattr(project, name) is None:
             raise ProjectError(f"{name} is missing from the project, so its value cannot be "
@@ -104,9 +134,9 @@ def analyse(project: Project, sources: Sources, years: tuple[int, int],
 
     progress(0.55, "matching")
     period = build_period(project, done.frame, rules, sources.recent, sources.market,
-                          sources.price_file)
+                          sources.price_file, done.ground, accept_gaps)
     progress(0.7, "economics")
-    growth = tree_growth(project, done.frame)
+    growth = tree_growth(project, done.frame, done.ground)
     scenario = Scenario(project, period, done.production, rules, growth)
     flow = scenario.base()
     battery_flow, solar_flow = None, flow
@@ -122,10 +152,11 @@ def analyse(project: Project, sources: Sources, years: tuple[int, int],
     value = yearly_value(project, period, rules, scenario.weather_years.mean())
     progress(1.0, "done")
     return Analysis(done, period, rules, value, flow, solar_flow, battery_flow, verdict,
-                    tuple(warnings))
+                    tuple(warnings), scenario.price_effects())
 
 
-def tree_growth(project: Project, weather: pd.DataFrame) -> np.ndarray | float:
+def tree_growth(project: Project, weather: pd.DataFrame,
+                ground: Ground = Ground()) -> np.ndarray | float:
     """Return the share of the production that is left in each year as the trees grow (SH-10).
 
     Production is calculated with the trees of today, of halfway and of the last year, over the
@@ -137,7 +168,7 @@ def tree_growth(project: Project, weather: pd.DataFrame) -> np.ndarray | float:
     recent = weather[weather.index.year > weather.index.year.max() - GROWTH_WEATHER_YEARS]
     ages = (0, last / 2, last)
     produced = [simulate(replace(project, obstacles=tuple(
-        grown(o, age) for o in project.obstacles)), recent).ac_kwh.sum() for age in ages]
+        grown(o, age) for o in project.obstacles)), recent, ground).ac_kwh.sum() for age in ages]
     return np.interp(np.arange(1, last + 1) - 0.5, ages, np.array(produced) / produced[0])
 
 
@@ -151,10 +182,23 @@ def grown(obstacle: Obstacle, years: float) -> Obstacle:
                    crown_diameter_m=obstacle.crown_diameter_m * (crown + more) / crown)
 
 
-def with_terrain(project: Project, source: HorizonSource) -> Project:
+def terrain_of(location: Location, source: HorizonSource, reach_km: float = 60) -> HorizonData:
     try:
-        horizon = source.fetch_horizon(project.location)
+        return source.fetch_horizon(location, reach_km)
     except WeatherError as e:
-        raise HorizonError(f"{Message('error_horizon')} {e}") from e
-    return replace(project, horizon_deg=horizon.heights_deg,
+        raise HorizonError(Message("error_horizon", reason=e)) from e
+
+
+def ground_of(project: Project, source: ElevationSource | None) -> Ground:
+    """Return the ground under the forests, or flat ground if nothing depends on it."""
+    if source is None or not any(isinstance(o, Forest) for o in project.obstacles):
+        return Ground()
+    try:
+        return ground_near(source.fetch(project.location, NEAR_M, NEAR_CELL_M))
+    except WeatherError as e:
+        raise HorizonError(Message("error_horizon", reason=e)) from e
+
+
+def with_terrain(project: Project, terrain: HorizonData) -> Project:
+    return replace(project, horizon_deg=terrain.heights_deg,
                    sources=project.sources | {"horizon_deg": "data service"})

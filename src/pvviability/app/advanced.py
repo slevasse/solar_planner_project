@@ -7,16 +7,21 @@ from typing import get_args, get_type_hints
 import pandas as pd
 import streamlit as st
 
-from .. import library
+from .. import house, inputs, library
+from ..cli import TERRAIN
 from ..inputs import from_rules, in_words, unit_of
 from ..project import (
-    CONTRACTS, COUNTRIES, STRATEGIES, Battery, PeakFee, ProjectError, Surface, check_project, value_of)
-from ..prices import UNITS, ZONES
+    CONTRACTS, COUNTRIES, STRATEGIES, Battery, PeakFee, ProjectError, Surface, check_project, value_of,
+    without)
+from ..prices import (
+    ENTSOE_HELP, ENTSOE_LOGIN, TOKEN_VARIABLE, UNITS, ZONES, EntsoePrices, PriceError)
 from ..weather import PVGIS_YEARS
 from ..words import translate
-from .state import bound, edit, explain, label_of, missing, read_numbers, rules_for, setting, t
+from .state import (
+    bound, cache_dir, choose_prices, edit, energy_only, explain, harmless, label_of, missing, price_choice, read_numbers,
+    rules_for,    setting, t, token_of)
 
-ELSEWHERE = ("name", "meter", "peak_fees")  # shown in another way or on another page
+ELSEWHERE = ("name", "meter", "peak_fees", "part", "face")  # shown in another way or on another page
 
 
 def show() -> None:
@@ -26,20 +31,24 @@ def show() -> None:
     if not missing():
         try:
             for warning in check_project(s.project):
-                st.warning(translate(warning, s.language))
+                st.warning(harmless(translate(warning, s.language)))
         except ProjectError as e:
             st.error(explain(e))
 
-    with st.expander(t("data_sources")):
+    with st.expander(t("data_sources"), expanded=s.get("show_sources", False)):
         _data_sources()
     with st.expander(t("surfaces")):
         _surfaces()
     with st.expander(t("section_panel")):
         _library()
         _group("panel", s.project.panel)
-    for name in ("inverter", "losses", "household"):
+    for name in ("inverter", "losses"):
         with st.expander(t(f"section_{name}")):
             _group(name, getattr(s.project, name))
+    if energy_only():
+        return
+    with st.expander(t("section_household")):
+        _group("household", s.project.household)
     with st.expander(t("section_battery")):
         bound(st.checkbox, "battery.on", t("want_battery"), s.project.battery is not None,
               lambda on: s.update(project=replace(s.project, battery=Battery() if on else None)))
@@ -52,14 +61,18 @@ def show() -> None:
         with st.expander(t(f"section_{name}")):
             _group(name, getattr(s.project, name))
     with st.expander(t("section_project")):
-        for name in ("country", "price_year"):
-            _field(name, f"field.{name}", {"country": str, "price_year": int}[name])
+        for name, kind in (("country", str), ("price_year", int), ("price_years", int)):
+            _field(name, f"field.{name}", kind)
 
 
 def _group(section: str, owner, path: str = "") -> None:
     kinds = get_type_hints(type(owner))
     for f in fields(owner):
-        if f.name not in ELSEWHERE:
+        on_part = getattr(owner, "part", None) is not None
+        # The place of panels on a house part follows from the house.
+        hidden = f.name in (house.DERIVED if on_part else inputs.ON_FACE) and not (
+            on_part and house.can_turn(owner) and f.name in ("tilt_deg", "azimuth_deg"))
+        if f.name not in ELSEWHERE and not hidden:
             group = path.split("[")[0] or section
             _field(f"{path or section}.{f.name}", f"field.{group}.{f.name}", kinds[f.name],
                    optional=f.default is None or f.default is MISSING)
@@ -152,17 +165,7 @@ def _add_surface() -> None:
 
 def _remove_surface(number: int) -> None:
     s = st.session_state
-    left = tuple(x for i, x in enumerate(s.project.surfaces) if i != number)
-    # The sources are stored by number, so those of later surfaces move one step down.
-    sources = {}
-    for key, source in s.project.sources.items():
-        if key.startswith("surfaces["):
-            i = int(key[9:key.index("]")])
-            if i == number:
-                continue
-            key = f"surfaces[{i - (i > number)}]{key[key.index(']') + 1:]}"
-        sources[key] = source
-    s.project = replace(s.project, surfaces=left, sources=sources)
+    s.project = without(s.project, "surfaces", number)
     s.opened += 1
 
 
@@ -225,6 +228,27 @@ def _peak_fees() -> None:
     st.rerun()
 
 
+def _token() -> None:
+    """Explain how to get an ENTSO-E token, and check it (UX-12)."""
+    s = st.session_state
+    st.write(t("entsoe_why"))
+    st.markdown("\n".join(f"{n}. {t(f'entsoe_step_{n}')}" for n in range(1, 5)))
+    left, right = st.columns(2)
+    left.link_button(t("entsoe_login"), ENTSOE_LOGIN, width="stretch")
+    right.link_button(t("entsoe_help"), ENTSOE_HELP, width="stretch")
+    st.caption(t("entsoe_official"))
+    setting(st.text_input, "token", t("entsoe_token"), type="password")
+    if not s.settings.token.strip() and token_of(s.settings):
+        st.info(t("token_from_computer", name=TOKEN_VARIABLE))
+    if st.button(t("check_token"), disabled=token_of(s.settings) is None):
+        try:
+            EntsoePrices(token_of(s.settings), cache_dir()).check_token()
+        except PriceError as e:
+            st.error(explain(e))
+        else:
+            st.success(t("token_works"))
+
+
 def _data_sources() -> None:
     s = st.session_state
     setting(st.radio, "weather", t("weather_source"), options=["pvgis", "open-meteo", "file"],
@@ -238,16 +262,23 @@ def _data_sources() -> None:
                      setattr(s.settings, "last_year", new[1])),
         min_value=PVGIS_YEARS[0], max_value=PVGIS_YEARS[1])
     setting(st.checkbox, "accept_gaps", t("accept_gaps"))
-    setting(st.checkbox, "terrain", t("use_terrain"))
+    setting(st.radio, "terrain", t("use_terrain"), options=TERRAIN,
+            format_func=label_of("terrain_{}".format), help=t("terrain_help"))
+    if energy_only():
+        return
     setting(st.checkbox, "recent", t("use_recent"))
-    setting(st.radio, "prices", t("prices_from"), options=["bill", "entsoe", "file"],
-            format_func=label_of("prices_{}".format))
-    if s.settings.prices == "entsoe":
-        setting(st.text_input, "token", t("entsoe_token"), type="password")
+    chosen = price_choice()
+    bound(st.radio, "setting.prices", t("prices_from"), chosen,
+          choose_prices,
+          options=["elprisetjustnu", "entsoe", "file", "bill"],
+          format_func=label_of("prices_{}".format))
+    if chosen in ("elprisetjustnu", "entsoe"):
+        if chosen == "entsoe":
+            _token()
         if s.project.source_of("tariff.zone") != "user":
             st.caption(f"{t('field.tariff.zone')}: {s.project.tariff.zone or t('not_set')}. "
                        + t("zone_guess"))
-    elif s.settings.prices == "file":
+    elif chosen == "file":
         if (file := st.file_uploader(t("price_file"), type=["csv", "txt"])) is not None:
             s.settings.price_file = file.getvalue()
         setting(st.selectbox, "price_unit", t("price_unit"), options=list(UNITS))
