@@ -232,7 +232,7 @@ def test_every_module_is_in_the_list():
     page = (DOCS / "develop" / "python.md").read_text("utf-8")
     package = ROOT / "src" / "pvviability"
     for path in package.rglob("*.py"):
-        module = str(path.relative_to(package))
+        module = path.relative_to(package).as_posix()
         assert module == "__init__.py" or f"[{module}]" in page, module
 
 

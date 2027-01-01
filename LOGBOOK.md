@@ -387,6 +387,7 @@ The owner gave a place in the French Alps, near 45.51, 6.92, to test the horizon
 | F52 | The guide said that the weakest panel of the example is worth SEK 280 a year. It is SEK 175, because most of what it gives is sold. The test used the same wrong average, so it agreed | Found by the independent review | Fixed. The test now calculates the house with and without the panel |
 | F53 | `python -m pytest` failed for everybody who had followed "Your first change", because the test of that page could not make the change a second time | Found by the independent review, which followed the page | Fixed with D302 |
 | F54 | The browser test `test_the_camera_stays_when_the_date_moves[near]` failed once in Chromium | One failure in the final run. It passed 31 times after that, 4 of them under the same load, and in Firefox. The details of the failure were lost, so the cause is not known. The code of the 3D view has not changed since the camera was corrected | Open. If it fails again, keep the output |
+| F55 | `test_every_module_is_in_the_list` failed on Windows, in the first run on GitHub after `documentation` was pushed | The test wrote the path of a module with the separator of the computer, and the page has `/`. The tool itself is not affected. GitHub shows the output only after signing in, so the cause was found by running the new tests here with paths written as on Windows: this one failed, and no other | Fixed in the test. The next run on Windows has to confirm it |
 
 ### 30 December 2026: planning step 6
 
@@ -625,7 +626,6 @@ The reviewer followed "Your first change" in a copy, compared the formulas with 
 
 ## Waiting for the owner
 
-- **The pull request for `step-6`** must be opened from the owner's account on GitHub.
 - **The battery that follows prices (F45):** shall it get a better plan? This changes the results for projects that use this strategy.
-- **The section "Run webapp from python" in the README** is the owner's own and is not committed. It could move into the part about installing.
+- **The section "Run webapp from python" in the README** is now committed as the owner wrote it. Its sentence "The rest of this page is about the command line" no longer fits.
 - **The documentation site** needs one setting on GitHub after `documentation` is merged: Pages, with the source "GitHub Actions".
