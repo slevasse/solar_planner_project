@@ -241,6 +241,7 @@ def _is_empty(value) -> bool:
 
 
 def written_corners(outline) -> str:
+    """Write corners as "0,0 5,0 5,3", as corners_from() reads them."""
     return " ".join(f"{x:g},{y:g}" for x, y in outline)
 
 

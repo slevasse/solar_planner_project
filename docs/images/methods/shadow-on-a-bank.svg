@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="395" viewBox="0 0 700 395" font-family="system-ui, sans-serif">
+<title>The shadow of a pole that meets a bank</title>
+<defs><marker id="1f2933" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f2933"/></marker><marker id="c77700" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c77700"/></marker><marker id="1f5fa8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fa8"/></marker></defs>
+<rect width="700" height="395" rx="8" fill="#ffffff"/>
+<polygon points="20,365 20,345 350,345 450,245 670,245 670,365" fill="#e6ebdc" stroke="none" stroke-width="1.5"/>
+<polyline points="20,345 350,345 450,245 670,245" fill="none" stroke="#7d8f63" stroke-width="3"/>
+<polyline points="150,345 350,345 435.3,259.7" fill="none" stroke="#c3c9d3" stroke-width="9"/>
+<polyline points="30,25.7 435.3,259.7" fill="none" stroke="#c77700" stroke-width="1.6" marker-end="url(#c77700)"/>
+<polyline points="435.3,259.7 583,345" fill="none" stroke="#c77700" stroke-width="1.2" stroke-dasharray="4 5"/>
+<polyline points="150,345 150,95" fill="none" stroke="#1f2933" stroke-width="6"/>
+<circle cx="435.3" cy="259.7" r="4.5" fill="#1f5fa8"/>
+<text x="440.3" y="229.7" fill="#1f5fa8" text-anchor="start" font-size="15">here, 5.71 m away</text>
+<text x="585" y="322.5" fill="#667085" text-anchor="start" font-size="15">not here</text>
+</svg>

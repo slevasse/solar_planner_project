@@ -40,6 +40,7 @@ def last_folder() -> Path:
 
 
 def remember(folder: Path) -> None:
+    """Note the folder for the next time that the tool starts."""
     try:
         _settings().parent.mkdir(parents=True, exist_ok=True)
         _settings().write_text(json.dumps({"folder": str(folder)}), encoding="utf-8")

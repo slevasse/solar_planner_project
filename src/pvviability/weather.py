@@ -30,6 +30,8 @@ HORIZON_STEPS = 48  # one height every 7.5 degrees, as PVGIS supplies
 
 @dataclass(frozen=True)
 class WeatherData:
+    """Hourly weather at a place, and where it came from."""
+
     frame: pd.DataFrame  # UTC index; columns ghi, dhi (W/m2), temp_air (C), wind_speed (m/s)
     source: str          # "PVGIS 5.3"
     database: str        # such as "PVGIS-SARAH3"
@@ -38,6 +40,8 @@ class WeatherData:
 
 @dataclass(frozen=True)
 class HorizonData:
+    """How high the land stands in every direction, and where that came from."""
+
     heights_deg: tuple[float, ...]  # at equal steps clockwise from north
     source: str
     downloaded_at: str
@@ -52,6 +56,8 @@ class WeatherError(RuntimeError):
 
 @dataclass(frozen=True)
 class Gap:
+    """Hours without weather data."""
+
     start: pd.Timestamp  # first missing hour, UTC
     hours: int
 
@@ -65,6 +71,8 @@ class HorizonError(WeatherError):
 
 
 class WeatherGapError(WeatherError):
+    """Hours are missing in a row, and nobody has agreed to fill them with averages."""
+
     def __init__(self, gaps: tuple[Gap, ...]):
         self.gaps = gaps
         shown = [f"{g.hours} hours from {g.start:%Y-%m-%d %H:%M} UTC" for g in gaps[:5]]
@@ -74,10 +82,14 @@ class WeatherGapError(WeatherError):
 
 
 class WeatherSource(Protocol):
+    """Gives hourly weather for whole years, both included."""
+
     def fetch(self, location: Location, start_year: int, end_year: int) -> WeatherData: ...
 
 
 class HorizonSource(Protocol):
+    """Gives the height of the land around a place."""
+
     def fetch_horizon(self, location: Location, reach_km: float = 60) -> HorizonData: ...
 
 
@@ -98,6 +110,7 @@ class WeatherCache:
             return None
 
     def write_table(self, name: str, frame: pd.DataFrame, info: dict) -> None:
+        """Store a table, and next to it what is known about it."""
         self.folder.mkdir(parents=True, exist_ok=True)
         # The JSON file goes last, because the cache counts only when both files exist.
         self.replace(f"{name}.csv.gz", lambda f: frame.to_csv(

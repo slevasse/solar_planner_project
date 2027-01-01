@@ -2,14 +2,16 @@
 
 ## Must be done
 
-- [ ] **Validation.** When PVGIS answers again, run the three commands under "Validation against PVGIS" in the [README](../README.md). VA-1 to VA-3, VA-7 and VA-9 must pass. If one fails, find the cause. Do not change the limit.
-- [ ] Remove the "not yet checked" notice (`not_validated`) from both text files, the README and [calculations.md](calculations.md).
+- [ ] **Validation.** When PVGIS answers again, run the three commands under "Against PVGIS" in [Tests and tools](develop/testing.md#against-pvgis). VA-1 to VA-3, VA-7 and VA-9 must pass. If one fails, find the cause. Do not change the limit.
+- [ ] Remove the "not yet checked" notice (`not_validated`) from both text files, the README, the [front page](index.md) of the documentation and [calculations.md](calculations.md). Search the pages in `docs` for "PVGIS yet".
 - [ ] **Test with five people (UX-6).** See below. Wait until the owner has accepted steps 5 to 7 (D106).
 - [x] Name a maintainer for the Swedish rule file (EC-12, D103 in the [logbook](../LOGBOOK.md)).
 - [ ] Check that the tax rules are still right on the release date.
 - [ ] Confirm that the typical price pattern from Ember may be included (D53).
 - [ ] Check the placeholder values against datasheets and price lists: free space along roof edges (D35), battery ageing (D61), inverter price (D62) and supplier fee (D60).
 - [ ] Push to GitHub. All automatic checks must pass on Windows, macOS and Linux, start scripts included.
+- [ ] Switch on GitHub Pages: on GitHub under **Settings**, **Pages**, choose **GitHub Actions** as the source. Open the site, and put its address in `DOCUMENTATION` in `src/pvviability/app/help.py` and in the README.
+- [ ] Let a programmer who does not know the code follow [Your first change](develop/first-change.md), and fix where they stop.
 - [ ] Double-click the start script on a real Windows computer and a real Mac.
 - [ ] Press **Save as…** and **Choose folder…** on Linux, Windows and Mac. The window must open in front of the browser.
 - [ ] Compare the four steps for an ENTSO-E token with the [official instructions](https://transparencyplatform.zendesk.com/hc/en-us/articles/12845911031188), and try **Check the token** and market prices once with a real token. This is less urgent now that Swedish prices need no token.

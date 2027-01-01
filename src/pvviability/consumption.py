@@ -152,4 +152,5 @@ def _fill(series: pd.Series, step_hours: float, timezone: str,
 
 
 def covers_a_year(meter: MeterData) -> bool:
+    """Return whether a meter file is long enough for a verdict, give or take a day."""
     return len(meter.kwh) * timedelta(minutes=meter.step_minutes) >= timedelta(days=364)

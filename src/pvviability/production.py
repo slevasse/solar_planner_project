@@ -24,6 +24,13 @@ PART_HOURS = 10_000  # for what is calculated for each panel at once
 
 @dataclass(frozen=True)
 class ProductionResult:
+    """What the panels produce, and what is lost on the way.
+
+    ac_kwh is the production in every hour, with new panels. stages_kwh holds the energy of an
+    average year after each loss, in order. panel_shading and panel_kwh say for every surface and
+    every panel how much light it loses to shade and how much electricity it gives.
+    """
+
     ac_kwh: pd.Series              # per hour, UTC, without ageing
     stages_kwh: dict[str, float]   # average per year after each loss, in order
     panel_shading: tuple[np.ndarray, ...]  # share of sunlight lost, per surface and panel

@@ -20,6 +20,7 @@ BY_HAND = {
     "timezonefinder-data": "ODbL-1.0 for the map data, allowed by hand"}
 # Scripts for the browser that are part of the tool, with their version and licence.
 SHIPPED = {"leaflet": ("1.9.4", "BSD-2-Clause")}
+# docs/_static/mathjax holds MathJax 3.2.2 for the documentation site: Apache-2.0, with its licence.
 VENDOR = "app/site_map/vendor"
 
 
@@ -51,7 +52,7 @@ def licence_of(package) -> str:
 
 def main() -> int:
     found = {}
-    needed("pvviability", ("app",), found)
+    needed("pvviability", ("app", "docs"), found)  # what is not installed is left out
     wrong = 0
     for name, package in sorted(found.items()):
         licence = BY_HAND.get(name) or licence_of(package)

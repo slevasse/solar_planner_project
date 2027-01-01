@@ -71,6 +71,7 @@ def average_spot(project: Project, rules: Rules | None) -> float:
 
 
 def vat_share(project: Project, rules: Rules | None) -> float:
+    """Return the VAT as a share: as entered, or else from the rules of the country."""
     if project.tariff.vat_pct is not None:
         return project.tariff.vat_pct / 100
     if rules is None:

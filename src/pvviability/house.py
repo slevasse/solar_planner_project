@@ -29,6 +29,8 @@ DERIVED = ("tilt_deg", "azimuth_deg", "x_m", "y_m", "z_m", "roof_width_m", "roof
 
 @dataclass(frozen=True)
 class Face:
+    """One flat side of a roof."""
+
     name: str
     corners: np.ndarray  # (n, 3), counter-clockwise from outside, starting at the lower left
     tilt_deg: float
@@ -36,6 +38,7 @@ class Face:
 
 
 def faces(part: RoofPart) -> tuple[Face, ...]:
+    """Return the sides of a roof that can carry panels, by the names in FACES."""
     corners, tilt = _corners(part), _tilt(part)
     found = []
     for name, turn in FACES[part.roof].items():
@@ -55,6 +58,7 @@ def planes(part: RoofPart) -> np.ndarray:
 
 
 def part_mesh(part: RoofPart) -> Mesh:
+    """Return the whole solid, with walls, roof and floor, for the 3D view and its shadow."""
     corners, points, triangles = _corners(part), [], []
     for *normal, _ in planes(part):
         right = np.cross([0, 0, 1], normal)

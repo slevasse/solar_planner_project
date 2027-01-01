@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="719" height="397" viewBox="0 0 719 397" font-family="system-ui, sans-serif">
+<title>The three kinds of light on a panel</title>
+<defs><marker id="1f2933" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f2933"/></marker><marker id="c77700" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c77700"/></marker><marker id="1f5fa8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fa8"/></marker></defs>
+<rect width="719" height="397" rx="8" fill="#ffffff"/>
+<polyline points="24.8,328.6 694.4,328.6" fill="none" stroke="#7d8f63" stroke-width="3"/>
+<polyline points="322.4,272.8 440.2,204.6" fill="none" stroke="#1f5fa8" stroke-width="8"/>
+<polyline points="337.9,266.6 337.9,328.6" fill="none" stroke="#1f2933" stroke-width="2"/>
+<polyline points="424.7,217 424.7,328.6" fill="none" stroke="#1f2933" stroke-width="2"/>
+<polyline points="80.6,24.8 377,234.4" fill="none" stroke="#c77700" stroke-width="5" marker-end="url(#c77700)"/>
+<text x="80.6" y="105.4" fill="#c77700" text-anchor="middle" font-size="15">direct light</text>
+<polyline points="202.8,153.1 351.7,222.6" fill="none" stroke="#1f5fa8" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#1f5fa8)"/>
+<polyline points="286.7,64.7 363.9,209.7" fill="none" stroke="#1f5fa8" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#1f5fa8)"/>
+<polyline points="360.2,42.9 374.5,206.6" fill="none" stroke="#1f5fa8" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#1f5fa8)"/>
+<polyline points="436.4,51.6 385.6,207.8" fill="none" stroke="#1f5fa8" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#1f5fa8)"/>
+<polyline points="500.5,87.1 394.9,213" fill="none" stroke="#1f5fa8" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#1f5fa8)"/>
+<text x="520.8" y="68.2" fill="#1f5fa8" text-anchor="start" font-size="15">light from the sky</text>
+<polyline points="93,248 142.6,326.7" fill="none" stroke="#1f2933" stroke-width="1.5" marker-end="url(#1f2933)"/>
+<polyline points="142.6,326.7 331.7,264.3" fill="none" stroke="#1f2933" stroke-width="1.5" marker-end="url(#1f2933)"/>
+<polyline points="155,248 204.6,326.7" fill="none" stroke="#1f2933" stroke-width="1.5" marker-end="url(#1f2933)"/>
+<polyline points="204.6,326.7 353.4,251.7" fill="none" stroke="#1f2933" stroke-width="1.5" marker-end="url(#1f2933)"/>
+<text x="161.2" y="365.8" fill="#1f2933" text-anchor="middle" font-size="15">light from the ground</text>
+</svg>

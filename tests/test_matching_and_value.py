@@ -22,7 +22,7 @@ PROJECT = Project(
     "Test", Location(59.33, 18.07), (Surface("South", 35, 180, panel_count=20),),
     household=Household(yearly_kwh=8000, heating_kwh=3000),
     tariff=Tariff(contract="hourly", energy_price_per_kwh=1.08, zone="SE3"),
-    finance=Finance(installed_cost=150_000), price_years=1)
+    finance=Finance(installed_cost=150_000), price_year=2025, price_years=1)
 
 
 class Recent:

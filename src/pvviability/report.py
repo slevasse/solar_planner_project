@@ -29,7 +29,11 @@ tr { break-inside: avoid; } h2, h3 { break-after: avoid; }
 
 def report_html(analyses: list[Analysis] | list[Simulated], language: str = "en",
                 today: dt.date | None = None, spread: str = "range") -> str:
-    """Return a report on one design, or on several side by side. All must be of one kind."""
+    """Return a report as one web page: one design, or several side by side.
+
+    All must come from analyse, or all from simulate_production. language is "en" or "sv". spread
+    says what the bands in the plots show, and is one of the KINDS in spread.py.
+    """
     def t(key, **values):
         return escape(text(key, language, **values))
 

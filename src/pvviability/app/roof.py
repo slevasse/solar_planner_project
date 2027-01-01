@@ -54,6 +54,7 @@ MAP_TEXTS = ("tools", "house", "building", "tree", "shape", "forest", "surface",
 
 
 def roof() -> None:
+    """Show the step Roof: the map, the 3D view and the fields for the house."""
     s = st.session_state
     if _views():
         _selected()
@@ -64,6 +65,7 @@ def roof() -> None:
 
 
 def size() -> None:
+    """Show the step Size: the same views, and the fields for the panels."""
     s = st.session_state
     drawing = _views()
     with st.container(width=NARROW):

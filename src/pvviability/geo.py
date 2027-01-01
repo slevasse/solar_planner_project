@@ -27,6 +27,7 @@ def to_map(location: Location, x_m: float, y_m: float) -> tuple[float, float]:
 
 
 def to_site(location: Location, latitude: float, longitude: float) -> tuple[float, float]:
+    """Return the metres east and north of the site origin. The opposite of to_map()."""
     north, east = metres_per_degree(location)
     apart = (longitude - location.longitude + 180) % 360 - 180
     return apart * east, (latitude - location.latitude) * north

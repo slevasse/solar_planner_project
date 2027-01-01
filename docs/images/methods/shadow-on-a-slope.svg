@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="621" height="768" viewBox="0 0 621 768" font-family="system-ui, sans-serif">
+<title>The same pole on three kinds of ground</title>
+<defs><marker id="1f2933" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f2933"/></marker><marker id="c77700" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c77700"/></marker><marker id="1f5fa8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fa8"/></marker></defs>
+<rect width="621" height="768" rx="8" fill="#ffffff"/>
+<polyline points="12.8,256 460.8,211.2" fill="none" stroke="#7d8f63" stroke-width="3"/>
+<polyline points="76.8,249.6 313,226" fill="none" stroke="#c3c9d3" stroke-width="9"/>
+<polyline points="12.8,52.6 313,226" fill="none" stroke="#c77700" stroke-width="1.6" marker-end="url(#c77700)"/>
+<polyline points="76.8,249.6 76.8,89.6" fill="none" stroke="#1f2933" stroke-width="6"/>
+<circle cx="313" cy="226" r="4.5" fill="#1f5fa8"/>
+<text x="470.4" y="216" fill="#1f2933" text-anchor="start" font-size="15">rises 10%: 7.38 m</text>
+<polyline points="12.8,473.6 460.8,473.6" fill="none" stroke="#7d8f63" stroke-width="3"/>
+<polyline points="76.8,473.6 353.9,473.6" fill="none" stroke="#c3c9d3" stroke-width="9"/>
+<polyline points="12.8,276.6 353.9,473.6" fill="none" stroke="#c77700" stroke-width="1.6" marker-end="url(#c77700)"/>
+<polyline points="76.8,473.6 76.8,313.6" fill="none" stroke="#1f2933" stroke-width="6"/>
+<circle cx="353.9" cy="473.6" r="4.5" fill="#1f5fa8"/>
+<text x="470.4" y="478.4" fill="#1f2933" text-anchor="start" font-size="15">flat: 8.66 m</text>
+<polyline points="12.8,691.2 460.8,736" fill="none" stroke="#7d8f63" stroke-width="3"/>
+<polyline points="76.8,697.6 412,731.1" fill="none" stroke="#c3c9d3" stroke-width="9"/>
+<polyline points="12.8,500.6 412,731.1" fill="none" stroke="#c77700" stroke-width="1.6" marker-end="url(#c77700)"/>
+<polyline points="76.8,697.6 76.8,537.6" fill="none" stroke="#1f2933" stroke-width="6"/>
+<circle cx="412" cy="731.1" r="4.5" fill="#1f5fa8"/>
+<text x="470.4" y="740.8" fill="#1f2933" text-anchor="start" font-size="15">falls 10%: 10.47 m</text>
+</svg>

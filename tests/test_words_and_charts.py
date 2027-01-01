@@ -20,10 +20,10 @@ from pvviability.report import report_html
 from pvviability.scene import house_mesh
 from pvviability.spread import monthly_spread
 from pvviability.weather import WeatherError
-from pvviability.words import Message, money, number, percent, text, texts, translate
+from pvviability.words import (
+    LANGUAGES, Message, money, number, percent, text, texts, translate)
 
 charts = pytest.importorskip("pvviability.charts")
-LANGUAGES = ("en", "sv")
 
 
 @pytest.fixture(scope="module")
@@ -34,11 +34,12 @@ def result():
     return analyse(project, Sources(Weather()), (2021, 2022), today=TODAY)
 
 
-def test_both_languages_have_the_same_texts():
-    en, sv = (texts(x) for x in LANGUAGES)
-    assert en.keys() == sv.keys()
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_has_the_same_texts(language):
+    en, other = texts("en"), texts(language)
+    assert en.keys() == other.keys()
     for key in en:
-        assert set(re.findall(r"\{\w+\}", en[key])) == set(re.findall(r"\{\w+\}", sv[key])), key
+        assert set(re.findall(r"\{\w+\}", en[key])) == set(re.findall(r"\{\w+\}", other[key])), key
 
 
 def test_every_setting_has_a_label():
@@ -247,3 +248,13 @@ def test_designs_in_one_report_share_the_scales(result, two_roofs):
     assert html.count(escape(text("chart_layout", name="Wall"))) == 2
     assert ends(html, text("shade_loss")) == {str(charts.shade_scale([two_roofs]))}
     assert len(ends(html, text("kwh_a_year"))) == 1
+
+
+def test_the_payback_label_stays_clear_of_the_line():
+    """The line comes from below on the left and leaves above on the right."""
+    for cost, place in ((60_000, "bottom right"), (110_000, "top left")):
+        project = replace(PROJECT, finance=Finance(installed_cost=cost))
+        done = analyse(project, Sources(Weather()), (2021, 2022), today=TODAY)
+        figure, _ = charts.cash_chart(done)
+        [label] = [t for t in figure.data if t.mode == "markers+text"]
+        assert label.textposition == place, done.flow.payback_years()

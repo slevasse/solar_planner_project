@@ -29,6 +29,7 @@ class Job:
         return isinstance(self.error, Cancelled)
 
     def cancel(self) -> None:
+        """Ask the work to stop. It does so the next time that it reports its progress."""
         self._stop.set()
 
     def wait(self, seconds: float | None = None) -> None:

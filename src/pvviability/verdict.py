@@ -32,6 +32,8 @@ class Effect:
 
 @dataclass(frozen=True)
 class Verdict:
+    """What the simulated futures say. kind is WORTH_IT, MARGINAL or NOT_WORTH_IT."""
+
     kind: str
     share_positive: float         # of the simulated outcomes
     outcomes: np.ndarray          # net present value of each
@@ -79,6 +81,7 @@ class Scenario:
             (1 - u.consumption_pct / 100, 1 + u.consumption_pct / 100))
 
     def base(self) -> CashFlow:
+        """Return the cash flow with every input as it was entered."""
         return self.run()
 
     def run(self, cost=0.0, consumption=0.0, production=0.0, price_growth=0.0,
@@ -142,6 +145,7 @@ class Scenario:
 
 
 def judge(scenario: Scenario) -> Verdict:
+    """Simulate many futures, and return the verdict with what matters most for it."""
     flow = scenario.simulate()
     outcomes = flow.net_present_value
     cash_low, cash_high = np.percentile(np.cumsum(flow.net, axis=1), BAND, axis=0)

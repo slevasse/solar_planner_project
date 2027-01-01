@@ -6,9 +6,11 @@ import pandas as pd
 import pytest
 from conftest import clear_sky
 
-from pvviability.cli import default_cache_dir, main
+from pvviability.cli import default_cache_dir, default_data_dir, main
+from pvviability.project import Project
 from pvviability.weather import HorizonData, WeatherData, WeatherError
 
+LAST = Project.price_year  # changes every January
 EXAMPLE = str(Path(__file__).parents[1] / "examples" / "stockholm.json")
 RUN = ["run", EXAMPLE, "--years", "2023"]
 
@@ -183,12 +185,20 @@ def test_malformed_years(capsys, years):
 
 
 @pytest.mark.parametrize("platform, env, expected", [
-    ("win32", {"LOCALAPPDATA": "/local"}, Path("/local/pvviability")),
+    ("win32", {"LOCALAPPDATA": "/local"}, Path("/local/pvviability/downloads")),
     ("linux", {"XDG_CACHE_HOME": "/xdg"}, Path("/xdg/pvviability")),
     ("linux", {}, Path.home() / ".cache" / "pvviability"),
     ("darwin", {}, Path.home() / "Library" / "Caches" / "pvviability")])
 def test_default_cache_folder(platform, env, expected):
     assert default_cache_dir(platform, env) == expected
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
+def test_deleting_the_downloads_leaves_the_projects(platform):
+    """The guide says that downloads can be deleted at any time."""
+    downloads, projects = default_cache_dir(platform, {}), default_data_dir(platform, {})
+    assert downloads not in projects.parents and downloads != projects
+    assert downloads not in (projects.parent / "settings.json").parents
 
 
 VERDICT = ["verdict", str(Path(EXAMPLE).with_name("stockholm_verdict.json")), "--years", "2023",
@@ -211,7 +221,7 @@ def test_verdict(capsys, tmp_path):
 
 def test_verdict_with_a_price_file(capsys, tmp_path):
     f = tmp_path / "prices.csv"
-    index = pd.date_range("2025-01-01", "2026-01-01", freq="h", tz="Europe/Stockholm")
+    index = pd.date_range(f"{LAST}-01-01", f"{LAST + 1}-01-01", freq="h", tz="Europe/Stockholm")
     f.write_text("time,price\n" + "\n".join(f"{t.isoformat()},50" for t in index))
     assert main([*VERDICT, "--price-file", str(f), "--price-unit", "öre/kWh"],
                 source=FakeSource(), recent=FakeSource()) == 0
@@ -283,7 +293,7 @@ def test_gaps_in_the_compared_year(capsys, tmp_path):
     class Hole(GappySource):
         def fetch(self, *args):
             data = FakeSource.fetch(self, *args)
-            first = data.frame.index.searchsorted(pd.Timestamp("2025-01-05 06:00", tz="UTC"))
+            first = data.frame.index.searchsorted(pd.Timestamp(f"{LAST}-01-05 06:00", tz="UTC"))
             return replace(data, frame=data.frame.drop(
                 data.frame.index[first:first + self.hours]))
 
@@ -294,4 +304,14 @@ def test_gaps_in_the_compared_year(capsys, tmp_path):
     assert "--accept-gaps" in capsys.readouterr().err
     assert main([*VERDICT, "--accept-gaps"], source=FakeSource(), recent=Hole(200)) == 1
     err = capsys.readouterr().err
-    assert "--accept-gaps" not in err and "2025-01-05" in err
+    assert "--accept-gaps" not in err and f"{LAST}-01-05" in err
+
+
+def test_every_value_of_the_equipment_is_listed():
+    from dataclasses import fields
+
+    from pvviability.cli import INPUTS
+    from pvviability.project import Inverter, Losses, Panel
+
+    for section, cls in (("panel", Panel), ("inverter", Inverter), ("losses", Losses)):
+        assert {f"{section}.{f.name}" for f in fields(cls)} <= set(INPUTS), "INPUTS in cli.py"

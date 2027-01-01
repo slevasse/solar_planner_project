@@ -17,6 +17,8 @@ class RuleError(ValueError):
 
 @dataclass(frozen=True)
 class Rules:
+    """The tax and subsidy rules of a country. Each has a list of values with their dates."""
+
     country: str
     currency: str
     last_checked: str
@@ -33,6 +35,7 @@ class Rules:
         return max(valid, key=lambda e: e["from"])
 
     def value(self, name: str, date: str) -> float:
+        """Return the value of a rule that applies on a date such as "2026-05-01"."""
         return self.entry(name, date)["value"]
 
     def applied(self, date: str) -> dict[str, dict]:
@@ -41,6 +44,7 @@ class Rules:
                 if any(e["from"] <= date <= e.get("to", "9999-12-31") for e in entries)}
 
     def age_warning(self, today: dt.date) -> str | None:
+        """Return a warning if nobody has checked the rules for a long time."""
         if (today - dt.date.fromisoformat(self.last_checked)).days <= MAX_AGE_DAYS:
             return None
         return Message("warn_rules", country=self.country, date=self.last_checked)

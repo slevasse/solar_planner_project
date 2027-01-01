@@ -91,6 +91,7 @@ class Ground:
         return float(self.at(*_across(corners).T).min())
 
     def highest(self, corners) -> float:
+        """Return the highest ground under an outline, also between its corners."""
         return float(self.at(*_across(corners).T).max())
 
 
@@ -113,6 +114,8 @@ class Terrain:
 
 
 class ElevationSource(Protocol):
+    """Gives heights in a square around a place. reach_m is half its side, cell_m the step."""
+
     def fetch(self, location: Location, reach_m: float, cell_m: float) -> Elevation: ...
 
 
@@ -232,6 +235,7 @@ class CopernicusSource:
         return cells
 
     def fetch_horizon(self, location: Location, reach_km: float = FAR_M / 1000) -> HorizonData:
+        """Return how high the land stands in every direction, up to reach_km away."""
         distance = "" if 1000 * reach_km == FAR_M else f"_{reach_km:g}km"
         name = f"{self._place(location)}_horizon{distance}.json"
         try:

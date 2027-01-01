@@ -13,6 +13,7 @@ class TableError(ValueError):
 
 
 def read_table(path: Path) -> pd.DataFrame:
+    """Read a CSV file with any separator, as texts. A title above the table is skipped."""
     try:
         text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
@@ -36,6 +37,7 @@ def read_table(path: Path) -> pd.DataFrame:
 
 
 def pick_columns(table: pd.DataFrame, time_column, use_column) -> tuple[str, str]:
+    """Return the names of the column with times and the one with values, or say what to choose."""
     names = ", ".join(table.columns)
     for name in (time_column, use_column):
         if name is not None and name not in table.columns:
@@ -49,6 +51,7 @@ def pick_columns(table: pd.DataFrame, time_column, use_column) -> tuple[str, str
 
 
 def numbers(column: pd.Series, name: str, allow_negative: bool = False) -> pd.Series:
+    """Turn texts such as "1 234,5" into numbers. Empty cells become NaN."""
     text = column.str.replace(r"[\s\u00a0]", "", regex=True)
     if text.str.contains(",").any() and not text.str.contains(".", regex=False).any():
         text = text.str.replace(",", ".")
@@ -61,6 +64,7 @@ def numbers(column: pd.Series, name: str, allow_negative: bool = False) -> pd.Se
 
 
 def utc_times(column: pd.Series, timezone: str) -> tuple[pd.DatetimeIndex, list[str]]:
+    """Turn local times into UTC. Also returns notes for the user about how they were read."""
     text = column.str.strip().str.split(r"\s+-\s+", regex=True).str[0]  # such as "00:00 - 01:00"
     try:
         if text.str.contains(r"(?:Z|[+-]\d\d:?\d\d)$", regex=True).all():

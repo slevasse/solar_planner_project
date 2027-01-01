@@ -39,11 +39,13 @@ class YearlyValue:
 
     @property
     def purchase_saving(self) -> np.ndarray:
+        """Return how much less is paid for bought electricity, peak-power fees included."""
         return (self.cost_without - self.cost_with) + (self.peak_fees_without
                                                        - self.peak_fees_with)
 
     @property
     def saving(self) -> np.ndarray:
+        """Return what the installation is worth in a year, with what is sold."""
         return self.purchase_saving + self.export_income
 
 

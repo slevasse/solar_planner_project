@@ -25,10 +25,12 @@ class CashFlow:
 
     @property
     def net(self) -> np.ndarray:
+        """Return all payments of each year together."""
         return self.purchase_saving + self.export_income + self.costs + self.loan
 
     @property
     def discounted(self) -> np.ndarray:
+        """Return the payments in today's money."""
         return self.net * self._factors
 
     @property
@@ -37,6 +39,7 @@ class CashFlow:
 
     @property
     def net_present_value(self) -> np.ndarray:
+        """Return the profit of each outcome in today's money."""
         return self.discounted.sum(axis=1)
 
     @property
@@ -50,11 +53,13 @@ class CashFlow:
         return internal_rate_of_return(self.net[outcome])
 
     def payback_years(self, outcome: int = 0, discounted: bool = False) -> float | None:
+        """Return when the money is back, or None if it is not within the years that count."""
         flow = self.discounted if discounted else self.net
         return payback_years(flow[outcome])
 
 
 def internal_rate_of_return(flow: np.ndarray) -> float | None:
+    """Return the yearly return of payments that start in year 0, or None if there is none."""
     years = np.arange(len(flow))
 
     def value(rate):
@@ -103,6 +108,7 @@ def subsidy(project: Project, rules: Rules | None, installed_cost, battery_cost)
 
 
 def inverter_replacement_cost(project: Project) -> float:
+    """Return what a new inverter costs: as entered, or else by its power."""
     cost = project.finance.inverter_replacement_cost
     return project.ac_rating_kw * INVERTER_COST_PER_KW if cost is None else cost
 

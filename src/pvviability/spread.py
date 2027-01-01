@@ -23,6 +23,7 @@ class Spread:
 
 
 def monthly_spread(hourly_kwh: pd.Series, kind: str = "range") -> Spread:
+    """Return the average months, and how much they differ between years. kind is one of KINDS."""
     index = hourly_kwh.index
     totals = hourly_kwh.groupby([index.year, index.month]).sum().unstack()
     low, high = _limits(totals, kind)

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="730" height="392" viewBox="0 0 730 392" font-family="system-ui, sans-serif">
+<title>Two ways to find a shadow</title>
+<defs><marker id="1f2933" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f2933"/></marker><marker id="c77700" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c77700"/></marker><marker id="1f5fa8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fa8"/></marker></defs>
+<rect width="730" height="392" rx="8" fill="#ffffff"/>
+<polyline points="17.6,325.6 712.8,325.6" fill="none" stroke="#7d8f63" stroke-width="3"/>
+<polyline points="220,325.6 448.6,325.6" fill="none" stroke="#c3c9d3" stroke-width="9"/>
+<polygon points="176,325.6 176,193.6 220,193.6 220,325.6" fill="#d9c3a3" stroke="#1f2933" stroke-width="1.5"/>
+<polyline points="220,193.6 448.6,325.6" fill="none" stroke="#1f5fa8" stroke-width="2" marker-end="url(#1f5fa8)"/>
+<polyline points="343.2,325.6 220,254.5" fill="none" stroke="#c77700" stroke-width="2" marker-end="url(#c77700)"/>
+<polyline points="545.6,325.6 149.6,97" fill="none" stroke="#c77700" stroke-width="2" marker-end="url(#c77700)"/>
+<circle cx="343.2" cy="325.6" r="4.5" fill="#c77700"/>
+<text x="343.2" y="358.6" fill="#c77700" text-anchor="middle" font-size="15">A, in shade</text>
+<circle cx="545.6" cy="325.6" r="4.5" fill="#c77700"/>
+<text x="545.6" y="358.6" fill="#c77700" text-anchor="middle" font-size="15">B, in the sun</text>
+<text x="325.6" y="30.8" fill="#1f5fa8" text-anchor="start" font-size="15">The drawings: from the object down</text>
+<text x="325.6" y="59.4" fill="#c77700" text-anchor="start" font-size="15">The calculation: from a point up to the sun</text>
+<text x="143" y="90.2" fill="#c77700" text-anchor="end" font-size="15">to the sun</text>
+</svg>

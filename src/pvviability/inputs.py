@@ -24,6 +24,8 @@ MOST_CORNERS = 12  # written out. The project file holds them all
 
 @dataclass(frozen=True)
 class Input:
+    """One line in the list of inputs, as texts for the reader."""
+
     section: str
     label: str
     value: str

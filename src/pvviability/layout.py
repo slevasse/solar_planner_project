@@ -14,6 +14,8 @@ POINTS_UP = 3
 
 @dataclass(frozen=True)
 class Fit:
+    """Whether the panels have room on their surface, and how many would."""
+
     fits: bool | None        # None: the roof size is unknown, so nothing was checked
     panels: int
     columns: int
@@ -25,6 +27,8 @@ class Fit:
 
 @dataclass(frozen=True)
 class Mesh:
+    """A shape in 3D, made of triangles."""
+
     vertices: np.ndarray   # (points, 3) in metres
     triangles: np.ndarray  # (triangles, 3), numbers of the points
 

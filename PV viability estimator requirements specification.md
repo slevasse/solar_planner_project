@@ -297,6 +297,9 @@ Horizon, steep ground, buildings and forests are tested at a mountain site in th
 - **OS-5 (Must):** Include a user guide, a contributor guide, an explanation of the calculations and example projects.
 - **OS-6 (Must):** Do not bundle day-ahead prices with the tool unless their owner allows it. [One licence review](https://speakerdeck.com/voltstack/can-you-republish-european-power-prices) reports that they are not on ENTSO-E’s free re-use list. This needs checking against ENTSO-E’s own terms.
 - **OS-7 (Must):** Credit every data source in the interface and in reports.
+- **OS-8 (Must):** The documentation has one part for users, and one part that explains how the tool works, enough for a newcomer to start contributing and for a programmer to keep the tool up to date.
+- **OS-9 (Must):** Every method of calculation is explained with its idea, formula, assumptions and an example with numbers. Tests compare the examples with the tool.
+- **OS-10 (Must):** The reference for the project file, the command line and Python is generated from the code.
 
 ### Ready to go online later
 

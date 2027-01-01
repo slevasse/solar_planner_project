@@ -1,4 +1,5 @@
 import dataclasses
+import re
 
 import pytest
 
@@ -76,3 +77,33 @@ def test_wrong_obstacle_structure_is_named(tmp_path, obstacles, message):
                  f'"obstacles": {obstacles}}}')
     with pytest.raises(ProjectError, match=message):
         load_project(f)
+
+
+def test_every_kind_of_obstacle_is_known_in_every_place():
+    """Names what is missing after a new kind was added. See docs/develop/common-changes.md."""
+    pytest.importorskip("streamlit")
+    pytest.importorskip("plotly")
+    from test_site_map import EVERYTHING
+
+    from pvviability import inputs
+    from pvviability.app import roof, site, site_map
+    from pvviability.project import _KINDS, Forest
+    from pvviability.words import texts
+
+    script = site_map._source("editor.js")
+    tools = re.search(r"replaceChildren\(\.\.\.\[(.*?)\]", script)[1]
+    look = re.search(r"const LOOK = \{(.*?)^\}", script, re.M | re.S)[1]
+    for kind, cls in _KINDS.items():
+        assert site_map.KINDS.get(cls) == kind, "KINDS in app/site_map/__init__.py"
+        assert kind in site_map.NEW, "NEW in app/site_map/__init__.py"
+        assert f"  {kind}: " in look, "LOOK in editor.js"
+        assert f'"{kind}"' in tools, "toolbar() in editor.js"
+        assert kind in roof.MAP_TEXTS, "MAP_TEXTS in app/roof.py"
+        assert cls in site.KINDS.values(), "KINDS in app/site.py"
+        assert cls in inputs.KINDS, "KINDS in inputs.py"
+        needed = [f"map_{kind}", inputs.KINDS[cls], *(
+            f"field.obstacles.{f.name}" for f in dataclasses.fields(cls) if f.name != "name")]
+        assert set(needed) <= set(texts("en")), "texts_en.json"
+        # Forests have their own comparison, in test_forest.py.
+        assert cls is Forest or any(type(o) is cls for o in EVERYTHING.obstacles), (
+            "EVERYTHING in test_site_map.py, which compares its shade in three ways")
